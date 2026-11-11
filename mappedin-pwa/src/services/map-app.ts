@@ -405,8 +405,6 @@ export class MapApp {
   private venueEnterInFlight = false;
   private handlingSessionExpiry = false;
   private interestOptionsLoaded = false;
-  /** One-shot: focus map search after the next UI paint (Try AR flow). */
-  private pendingMapSearchFocus = false;
   /** Skip without “don’t show again” hides the tour until the next app launch. */
   private productTourDismissedThisSession = false;
   /** In-memory only - used to obtain JWTs after email verification. */
@@ -3079,7 +3077,6 @@ export class MapApp {
   /** Confirm Try AR dialog → map with search ready for start/end. */
   async confirmArRoutePrompt(): Promise<void> {
     if (await this.blockNavigationOutsideVenue("route")) return;
-    this.pendingMapSearchFocus = true;
     this.store.patch({
       arRoutePromptOpen: false,
       arNotAtVenuePromptOpen: false,
@@ -3092,16 +3089,6 @@ export class MapApp {
     });
     // Stay on home until the map is ready — same gate as openNavigateMap.
     this.openNavigateMap();
-  }
-
-  /** Whether the map search field should be focused after render. */
-  shouldFocusMapSearch(): boolean {
-    return this.pendingMapSearchFocus;
-  }
-
-  /** Called by UI after focusing the map search field. */
-  consumeMapSearchFocus(): void {
-    this.pendingMapSearchFocus = false;
   }
 
   /** Authentication never requests GPS; contextual actions own location access. */
@@ -5603,7 +5590,6 @@ export class MapApp {
       if (hasDestination) {
         this.scheduleAutoRoute();
       } else if (continueArSetup) {
-        this.pendingMapSearchFocus = true;
         this.showToast("Now pick your destination.");
       }
     } catch (error) {
@@ -6785,7 +6771,6 @@ export class MapApp {
         await this.routePlanner.setOriginFromLocation(target, name);
         this.routePlanner.clearHighlights();
         const continueArSetup = this.store.get().arRouteSetupActive;
-        this.pendingMapSearchFocus = true;
         this.store.patch({
           searchResults: [],
           searchQuery: "",
@@ -6877,7 +6862,6 @@ export class MapApp {
       if (this.routePlanner.hasOrigin) {
         this.scheduleAutoRoute();
       } else {
-        this.pendingMapSearchFocus = true;
         this.showToast("Destination set. Choose your start point.");
       }
     } catch (error) {

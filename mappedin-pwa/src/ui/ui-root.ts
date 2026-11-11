@@ -797,11 +797,6 @@ export class UiRoot {
           searchInput.setSelectionRange(selectionStart, selectionEnd);
         }
       }
-    } else if (onNavigateMap && !tourStep && app.shouldFocusMapSearch()) {
-      app.consumeMapSearchFocus();
-      requestAnimationFrame(() => {
-        this.root.querySelector<HTMLInputElement>("#search-input")?.focus();
-      });
     }
 
     if (focusedVenueInput && !tourStep) {
