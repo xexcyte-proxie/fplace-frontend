@@ -116,3 +116,35 @@ it('uses one stable red instruction card for alignment and restores its normal t
   expect(card.classList.contains('lv-instruction-card--alignment')).toBe(false);
   expect(setFindingDirection).toHaveBeenLastCalledWith(false);
 });
+
+describe('alignment feedback visibility', () => {
+  it('keeps blocked and successful click feedback visible through navigation updates', () => {
+    const h = fixture(); h.update(false);
+    for (const isError of [true, false]) {
+      const message = isError ? 'Compass heading unavailable.' : 'Route aligned.';
+      h.c.FplacesLiveViewHud.showAlignmentFeedback(message, isError);
+      h.update(false); h.update(false);
+      expect(h.elements.status.textContent).toBe(message);
+      expect(h.elements.status.classList.contains('hidden')).toBe(false);
+      expect(h.elements.status.classList.contains('lv-status--error')).toBe(isError);
+    }
+    h.update(true);
+    expect(h.elements.status.classList.contains('hidden')).toBe(true);
+  });
+});
+
+describe('alignment request loader guidance', () => {
+  it('keeps waiting guidance visible through updates without asking for another tap', () => {
+    const h = fixture(); h.update(false);
+    h.c.FplacesAlignmentRequest = { pending: true, message: 'Steadying the arrows. Hold your phone still.' };
+    h.c.FplacesLiveViewHud.showAlignmentFeedback('Old failure', true);
+    h.update(false); h.update(false);
+    expect(h.elements.status.textContent).toBe(h.c.FplacesAlignmentRequest.message);
+    expect(h.elements.status.classList.contains('hidden')).toBe(false);
+    expect(h.elements.status.classList.contains('lv-status--error')).toBe(false);
+    expect(h.elements['distance-bar'].textContent).toBe(h.c.FplacesAlignmentRequest.message);
+    h.c.FplacesAlignmentRequest.pending = false;
+    h.c.FplacesLiveViewHud.showAlignmentFeedback('Route aligned.', false); h.update(false);
+    expect(h.elements.status.textContent).toBe('Route aligned.');
+  });
+});

@@ -64,6 +64,7 @@
 
   function parkLiveView() {
     window.__fplacesLiveViewParked = true;
+    window.FplacesAlignmentRequest?.cancel?.();
     window.__fplacesLiveViewRequested = false;
     try {
       window.XR8?.stop?.();

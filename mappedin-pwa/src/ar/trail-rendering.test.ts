@@ -34,7 +34,7 @@ const forward = (yaw: number) => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) });
   });
 
   it.each([6, 8])('retains slots and disposes resources with a %i-arrow cap', count => {
-    const { c, tick } = runtime({ incrementalPathMaxVisible: count, nearFieldMaxArrows: count });
+    const { c, tick } = runtime({ incrementalPathHorizonM: count * 2, incrementalPathMaxVisible: count, nearFieldMaxArrows: count });
     const scene = new THREE.Group();
     const route = JSON.stringify(straight);
     const nav = { _displayAlongPathM: 123 };

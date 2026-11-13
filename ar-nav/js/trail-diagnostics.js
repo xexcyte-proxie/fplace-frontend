@@ -46,6 +46,9 @@
       }
       return { id, slot: child.userData.segmentKey, alongM: child.userData.alongM,
         position: { x: child.position.x, y: child.position.y, z: child.position.z },
+        scale: { x: child.scale.x, y: child.scale.y, z: child.scale.z },
+        cameraDistanceM: camera?.position ? Math.hypot(child.position.x - camera.position.x,
+          child.position.y - camera.position.y, child.position.z - camera.position.z) : null,
         visible: child.visible, insideFrustum, opacity: child.children[0]?.material?.opacity ?? null };
     });
     const nav = window.__fplacesNavigator;
@@ -57,6 +60,8 @@
       fusedAlongM: window.FplacesSlamPose?.getDiagnosticAlongPathMeters?.() ?? null,
       route: window.FplacesWorldRoute?.getDiagnosticIdentity?.() ?? null,
       calibration: { valid: !!window.FplacesAnchorEngine?.isCalibrated, revision: window.FplacesAnchorEngine?.instance?.revision ?? null },
+      scaleMode: window.__fplacesXrScaleMode ?? 'unconfigured',
+      groundY: window.FplacesAnchorEngine?.instance?.ground?.y ?? null,
       trackingStatus: window.FplacesSpatialAlignment?.status ?? 'UNKNOWN', arrows,
     });
   }

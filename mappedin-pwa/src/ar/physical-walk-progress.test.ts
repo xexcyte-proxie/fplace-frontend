@@ -51,11 +51,11 @@ describe('AR consumes committed physical-walk progress', () => {
     expect(h.nav.getState().distanceRemainingMeters).toBeCloseTo(h.engine.remaining, 8);
     expect(h.nav.getTargetBearingDegrees()).toBeCloseTo(90, 1);
   });
-  it('updates the existing six-arrow trail from committed metres, preserving fixed spacing and retained meshes', () => {
+  it('updates the existing short trail from committed metres, preserving fixed spacing and retained meshes', () => {
     const h = setup(); h.update();
-    const initial = [...h.trail().children]; expect(initial).toHaveLength(6);
+    const initial = [...h.trail().children]; expect(initial).toHaveLength(4);
     h.walk(4); h.update();
-    const next = h.trail().children; expect(next).toHaveLength(6);
+    const next = h.trail().children; expect(next).toHaveLength(4);
     expect(next).not.toContain(initial[0]); expect(next.some((m: any) => initial.includes(m))).toBe(true);
     for (let i = 1; i < next.length; i++) {
       const a = next[i - 1].position, b = next[i].position;
@@ -106,7 +106,7 @@ describe('AR consumes committed physical-walk progress', () => {
   });
 });
 
-it('Align Route recalibrates at committed simulation progress and resumes the six-arrow trail without mutating the simulation', () => {
+it('Align Route recalibrates at committed simulation progress and resumes the short trail without mutating the simulation', () => {
   const h = setup(); h.walk(12); const committed = h.snapshot();
   h.c.FplacesCameraStart = { isStarted: () => true };
   let heading = 90;
@@ -122,7 +122,7 @@ it('Align Route recalibrates at committed simulation progress and resumes the si
   expect(h.c.FplacesAnchorEngine.instance.origin.latitude).toBeCloseTo(h.engine.at().latitude, 10);
   expect(h.c.FplacesAnchorEngine.instance.origin.longitude).toBeCloseTo(h.engine.at().longitude, 10);
   expect(h.snapshot()).toEqual(committed); expect(h.nav.isParentPhysicalWalkAuthority()).toBe(true);
-  expect(h.trail().children).toHaveLength(6);
+  expect(h.trail().children).toHaveLength(4);
   h.walk(3); h.update(); expect(h.nav.getDisplayAlongPathMeters()).toBe(15); expect(h.engine.progress).toBe(15);
 });
 

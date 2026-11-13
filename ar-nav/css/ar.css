@@ -970,6 +970,29 @@ body.lv-arrived #hud, body.lv-arrived #trip-footer, body.lv-arrived #scan-overla
   transform: translate(-50%, -50%) scale(0.98);
 }
 
+.calibrate-ar-btn[aria-busy="true"] {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: progress;
+}
+
+.calibrate-ar-btn[aria-busy="true"]::before {
+  content: "";
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  border: 2px solid rgb(4 32 40 / 25%);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: alignment-spin 0.8s linear infinite;
+}
+
+@keyframes alignment-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .calibrate-ar-btn[aria-busy="true"]::before { animation: none; }
+}
+
 /* Compact camera-only preview while the parent shows the map + PiP chrome. */
 body.lv-minimized #lv-chrome,
 body.lv-minimized #hud,
@@ -1019,3 +1042,36 @@ body.lv-minimized #hud::before {
   outline: 3px solid #80caff;
   outline-offset: 3px;
 }
+
+.floor-height-btn {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 70px);
+  right: 16px;
+  z-index: 30;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid rgba(255,255,255,.35);
+  border-radius: 22px;
+  background: var(--lv-chrome-bg);
+  color: white;
+  font: inherit;
+}
+body.lv-arrived .floor-height-btn, body.lv-minimized .floor-height-btn { display: none; }
+#floor-height-dialog {
+  width: min(360px, calc(100vw - 48px));
+  max-height: calc(100dvh - 48px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 24px;
+  border: 0;
+  border-radius: 20px;
+  background: #1c1c1e;
+  color: white;
+  font: inherit;
+}
+#floor-height-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+#floor-height-dialog h2 { margin-top: 0; font-size: 1.25rem; }
+#floor-height-dialog p { line-height: 1.5; }
+#floor-height-dialog input { display: block; box-sizing: border-box; width: 100%; margin: 12px 0; padding: 12px; font: inherit; }
+#floor-height-dialog button { min-height: 44px; margin: 4px; padding: 10px 14px; border: 0; border-radius: 12px; font: inherit; }
+#floor-height-apply { background: var(--lv-cyan); color: #111; }
