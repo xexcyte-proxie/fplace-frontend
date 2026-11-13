@@ -149,6 +149,10 @@
       this.watchId = null;
       this.onUpdate = null;
       this.lastPosition = null;
+      this._guidancePositionAt = null;
+      this._guidanceSyncAt = null;
+      this._guidanceTracker = null;
+      this._guidanceRoute = null;
       this.positionSource = "none";
       this.externalHeadingDegrees = null;
       this.pathSegmentIndex = 0;
@@ -166,6 +170,11 @@
       this._lastAlongTickAt = null;
       this._gpsOffRouteMeters = Infinity;
       this._parentSimulatorAuthority = false;
+      this._parentLiveAuthority = false;
+      this._liveSequence = -1;
+      this._physicalSessionId = null;
+      this._physicalSequence = -1;
+      this._retiredPhysicalSessions = this._retiredPhysicalSessions || new Set();
       this._authoritativeAlongPathM = null;
       this._authoritativeAlongAt = 0;
       this._authoritativeSimSpeedMps = PARENT_SIM_WALK_MPS;
@@ -197,6 +206,7 @@
         this._arrivalNotifiedToParent = false;
         return;
       }
+      if (this.isParentCommittedAuthority() && !window.__fplacesNavigationProgress?.routeSimulationComplete) return;
       if (options?.forceComplete) {
         this.lockArrived();
         return;
@@ -232,6 +242,8 @@
       window.FplacesRouteLaneHeading?.reset?.();
       this.stopGps();
       this.route = route;
+      window.__fplacesParentSimulatorAuthority = false;
+      window.__fplacesNavigationProgress = null;
       if (route?.pathCoordinates?.length) {
         route.pathCoordinates =
           window.FplacesFloorTransitions?.ensurePathFloors?.(
@@ -243,6 +255,10 @@
       this.offPathMessage = "";
       this._warnedShortPath = false;
       this.lastPosition = null;
+      this._guidancePositionAt = null;
+      this._guidanceSyncAt = null;
+      this._guidanceTracker = null;
+      this._guidanceRoute = null;
       this.positionSource = "none";
       this.externalHeadingDegrees = null;
       this.pathSegmentIndex = 0;
@@ -263,6 +279,11 @@
       this._lastAlongTickAt = null;
       this._gpsOffRouteMeters = Infinity;
       this._parentSimulatorAuthority = false;
+      this._parentLiveAuthority = false;
+      this._liveSequence = -1;
+      this._physicalSessionId = null;
+      this._physicalSequence = -1;
+      this._retiredPhysicalSessions = this._retiredPhysicalSessions || new Set();
       this._authoritativeAlongPathM = null;
       this._authoritativeAlongAt = 0;
       this._authoritativeSimSpeedMps = PARENT_SIM_WALK_MPS;
@@ -342,7 +363,20 @@
       return cfg.useGpsProgress === false;
     }
 
+    isParentPhysicalWalkAuthority() {
+      return this._physicalSessionId != null;
+    }
+
+    isParentLiveAuthority() {
+      return this._parentLiveAuthority === true;
+    }
+
+    isParentCommittedAuthority() {
+      return this.isParentLiveAuthority() || this.isParentPhysicalWalkAuthority();
+    }
+
     isParentSimulatorAuthority() {
+      if (this.isParentCommittedAuthority()) return true;
       if (!this.isParentEmbeddedNav()) return false;
       return (
         this._parentSimulatorAuthority ||
@@ -391,6 +425,12 @@
         ? window.FplacesRouteGeometry.totalPathLengthMeters(path)
         : 0;
       const auth = this._authoritativeAlongPathM ?? 0;
+      if (this.isParentCommittedAuthority()) {
+        // Committed walking distance is the only clock. Never extrapolate on time or SLAM.
+        this._simDisplayAlongPathM = auth;
+        this._lastSimDisplayTickAt = now;
+        return Math.max(0, Math.min(total, auth));
+      }
       const authAt = this._authoritativeAlongAt ?? now;
       const speed = this._authoritativeSimSpeedMps ?? PARENT_SIM_WALK_MPS;
       const progress = window.__fplacesNavigationProgress || {};
@@ -443,13 +483,14 @@
         }
         this.applyArrivalLatch(0, { forceComplete: true });
         const total = window.FplacesRouteGeometry.totalPathLengthMeters(path);
-        this._authoritativeAlongPathM = total;
-        this._simDisplayAlongPathM = total;
+        this._authoritativeAlongPathM = this.isParentLiveAuthority() ? along : total;
+        this._simDisplayAlongPathM = this._authoritativeAlongPathM;
         this._smoothDistRemaining = 0;
         this._smoothDistToTarget = 0;
         return;
       }
 
+      if (this.isParentCommittedAuthority()) return; // Parent alone commits arrival.
       const total = window.FplacesRouteGeometry.totalPathLengthMeters(path);
       this.applyArrivalLatch(Math.max(0, total - along));
     }
@@ -459,7 +500,38 @@
      * @param {{ alongPathMeters: number, routeSimulating?: boolean, routeSimulationComplete?: boolean, latitude?: number, longitude?: number, heading?: number, floorId?: string, source?: string }} progress
      */
     applyNavigationSync(progress) {
-      if (!progress || typeof progress.alongPathMeters !== "number") return;
+      if (!progress || !Number.isFinite(progress.alongPathMeters)) return;
+      if (progress.routeId && this.route?.routeId && progress.routeId !== this.route.routeId) return;
+      if (progress.routeVersion != null && this.route?.routeVersion != null && progress.routeVersion !== this.route.routeVersion) return;
+      const live = progress.navigationAuthority === 'parent-live';
+      if (this.isParentLiveAuthority() && !live) return;
+      if (live) {
+        // The existing 2D provider alone owns progress and arrival. AR is a consumer.
+        if (progress.routeId !== this.route?.routeId || progress.routeVersion !== this.route?.routeVersion ||
+            !Number.isInteger(progress.navigationSequence) || progress.navigationSequence <= this._liveSequence) return;
+        this._parentLiveAuthority = true;
+        this._liveSequence = progress.navigationSequence;
+        this.stopGps();
+      }
+      const physical = progress.navigationAuthority === 'parent-physical-walk';
+      if (physical) {
+        const id = progress.simulationSessionId;
+        if (!id || this._retiredPhysicalSessions.has(id)) return;
+        if (this._physicalSessionId === id && (progress.simulationSequence < this._physicalSequence || progress.alongPathMeters < (this._authoritativeAlongPathM ?? 0))) return;
+        if (this._physicalSessionId !== id) {
+          if (this._physicalSessionId) this._retiredPhysicalSessions.add(this._physicalSessionId);
+          this.applyArrivalLatch(null, { forceClear: true });
+          this._smoothDistToTarget = null; this._smoothDistRemaining = null;
+        }
+        this._physicalSessionId = id;
+        this._physicalSequence = progress.simulationSequence ?? 0;
+      } else if (this.isParentPhysicalWalkAuthority()) {
+        // Only an explicit matching release may replace this walking session.
+        if (progress.navigationAuthority !== 'local' || progress.simulationSessionId !== this._physicalSessionId) return;
+        this._retiredPhysicalSessions.add(this._physicalSessionId);
+        this._physicalSessionId = null; this._parentSimulatorAuthority = false;
+        window.__fplacesParentSimulatorAuthority = false; this.positionSource = 'none';
+      }
 
       const path = this.route?.pathCoordinates || [];
       if (!path.length) {
@@ -486,13 +558,16 @@
 
       if (latitude == null || longitude == null) return;
 
+      this._guidanceSyncAt = performance.now();
+      this._guidanceParentReliable = progress.positionReliable;
       window.__fplacesNavigationProgress = {
         ...progress,
         alongPathMeters: along,
       };
 
       const useParentSimulator =
-        progress.navigationAuthority === "parent-simulator" ||
+        live || progress.navigationAuthority === "parent-simulator" ||
+        progress.navigationAuthority === "parent-physical-walk" ||
         (this.isParentEmbeddedNav() &&
           (progress.source === "simulator" || progress.routeSimulating));
 
@@ -583,6 +658,7 @@
     }
 
     resetProgressAtSnap(snap) {
+      if (this.isParentCommittedAuthority()) return;
       if (!snap || snap.latitude == null || snap.longitude == null) return;
 
       const path = this.route?.pathCoordinates || [];
@@ -656,6 +732,7 @@
      * @param {{ latitude: number, longitude: number, heading?: number, accuracy?: number, floorId?: string, source?: string }} pos
      */
     applyPosition(pos, options = {}) {
+      if (this.isParentCommittedAuthority()) return; // No competing GPS or position writer.
       if (!pos || pos.latitude == null || pos.longitude == null) {
         window.FplacesArDebug?.warn(
           "Navigator",
@@ -678,6 +755,7 @@
         },
       );
 
+      this._guidancePositionAt = performance.now();
       this.lastPosition = {
         latitude: Number(pos.latitude),
         longitude: Number(pos.longitude),
@@ -738,6 +816,7 @@
 
     /** Parent PWA simulator - lock to polyline progress (same as 2D blue dot). */
     applySimulatorPosition(pos, options = {}) {
+      if (this.isParentLiveAuthority() && options.parentClock !== true) return;
       const path = this.route?.pathCoordinates || [];
       const total = path.length
         ? window.FplacesRouteGeometry.totalPathLengthMeters(path)
@@ -767,6 +846,7 @@
       }
 
       this.positionSource = "simulator";
+      this._guidancePositionAt = performance.now();
       this.lastPosition = {
         latitude: Number(pos.latitude),
         longitude: Number(pos.longitude),
@@ -1239,6 +1319,7 @@
     /** Live distance to next maneuver - updates every frame with 0.1 m precision. */
     getDisplayDistanceMeters() {
       const raw = this.distanceToCurrentTargetMeters();
+      if (this.isParentCommittedAuthority()) return raw;
       if (raw == null) return this._smoothDistToTarget;
 
       const now = performance.now();
@@ -1518,9 +1599,8 @@
     }
 
     /**
-     * Live instruction from heading alignment + progress.
-     * Aligned → head straight (no advance turn callouts). Misaligned →
-     * turn left/right/around until facing the path again.
+     * Main instructions follow facing relative to the current path.
+     * Unreliable sensors suppress walking instructions.
      */
     getLiveGuidance(deviceHeading) {
       const distRaw = this.getDisplayDistanceMeters();
@@ -1528,53 +1608,35 @@
         deviceHeading != null
           ? this.getAlignmentDeltaDegrees(deviceHeading)
           : null;
-      const resolve = window.FplacesLiveGuidance?.resolveLiveGuidance;
-      if (typeof resolve === "function") {
-        return resolve({
+      const api = window.FplacesLiveGuidance;
+      if (typeof api?.createGuidanceTracker === "function") {
+        if (this._guidanceRoute !== this.route) {
+          this._guidanceRoute = this.route;
+          this._guidanceTracker = api.createGuidanceTracker();
+        }
+        const accuracy = this.lastPosition?.accuracy;
+        const local = !this.isParentCommittedAuthority() && !this.isParentSimulatorAuthority();
+        const fresh = local
+          ? this._guidancePositionAt != null && performance.now() - this._guidancePositionAt <= 10000
+          : this._guidanceSyncAt != null && performance.now() - this._guidanceSyncAt <= 10000 && this._guidanceParentReliable !== false;
+        return this._guidanceTracker.update({
           arrived: this.arrived,
           destinationName: this.route?.destinationName,
           alignmentDeltaDeg: delta,
           distanceToTargetMeters: distRaw,
           remainingMeters: this.distanceRemainingToDestinationMeters(),
-        });
+          positionReliable: !!this.lastPosition && fresh && (!local || (Number.isFinite(accuracy) && accuracy <= 20 && this.positionSource !== 'routeOrigin')),
+          offRoute: Number.isFinite(this._gpsOffRouteMeters) && this._gpsOffRouteMeters > this.offRouteThresholdMeters(),
+        }, performance.now());
       }
 
-      // Fallback if live-guidance.js failed to load.
-      if (this.arrived) {
-        return {
-          primary: {
-            label: `Arrived at ${this.route?.destinationName || "destination"}`,
-            symbol: "flag",
-          },
-          then: null,
-          distanceLabel: "You have reached your destination",
-          distanceMeters: 0,
-          alignmentDelta: null,
-        };
-      }
-      if (delta != null && Math.abs(delta) >= 18) {
-        const primary =
-          Math.abs(delta) >= 135
-            ? { label: "Turn around", symbol: "u_turn_right" }
-            : delta > 0
-              ? { label: "Turn right", symbol: "turn_right" }
-              : { label: "Turn left", symbol: "turn_left" };
-        return {
-          primary,
-          then: null,
-          distanceLabel: "Face the path",
-          distanceMeters: distRaw,
-          alignmentDelta: delta,
-          distToTurn: distRaw,
-        };
-      }
+      // A missing guidance module must not issue an unverified walking command.
       return {
-        primary: { label: "Head straight", symbol: "straight" },
-        then: null,
-        distanceLabel: "",
-        distanceMeters: distRaw,
-        alignmentDelta: delta,
-        distToTurn: distRaw,
+        primary: { label: 'Navigation unavailable', symbol: 'explore' },
+        distanceLabel: 'Use the map to continue',
+        alignmentDelta: null,
+        alignmentPrompt: null,
+        uncertain: true,
       };
     }
 
@@ -1583,6 +1645,7 @@
     }
 
     startGps() {
+      if (this.isParentCommittedAuthority()) return;
       if (!navigator.geolocation || !this.route?.pathCoordinates?.length) {
         window.FplacesArDebug?.warn("Navigator", "startGps skipped", {
           hasGeolocation: !!navigator.geolocation,
@@ -1611,7 +1674,11 @@
             positionSource: this.positionSource,
           });
           if (this.positionSource === "none") {
-            this.offPathMessage = `GPS: ${err.message}`;
+            this.offPathMessage = err.code === 3
+              ? "Finding your location took too long. Try again near a clearer signal."
+              : err.code === 2
+                ? "Your position is temporarily unavailable. Try near a clearer signal."
+                : "Location is unavailable. Check device and browser location access.";
             this.notify();
           }
         },
@@ -1748,7 +1815,8 @@
         this._lastMinimapAt = now;
         window.FplacesMinimap?.update?.(this, minimapHeading ?? null);
       }
-      if (!window.__fplacesXrSessionActive) {
+      // Confirmed arrival/reset must render even if XR's frame loop is paused.
+      if (!window.__fplacesXrSessionActive || state.arrived || window.document?.body?.classList?.contains('lv-arrived')) {
         window.FplacesLiveViewHud?.update?.(state, this);
       }
       window.FplacesArDebug?.logNavStateThrottled(

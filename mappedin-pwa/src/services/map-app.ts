@@ -1,4 +1,7 @@
-import { recordLocationDiagnostic } from '../location/domain/location-diagnostics';
+import { AR_MOBILE_MESSAGE, isDesktopArDevice } from '../ar/domain/device-access';
+import { classifyLocationFailure } from "../location/domain/geolocation-permission";
+import { setArArrivalPresentation } from "../position/ar-pip-shell";
+import { recordLocationDiagnostic } from "../location/domain/location-diagnostics";
 import { show3dMap } from "@mappedin/mappedin-js";
 import type { MapData, MapView } from "@mappedin/mappedin-js";
 
@@ -18,6 +21,7 @@ import {
   setArMaximized,
   setArMinimized,
   syncNavigationToAr,
+  resetArRoutePresentation,
   warmArIframe,
   type NavigationProgressSnapshot,
 } from "./ar-service";
@@ -31,7 +35,10 @@ import {
   LiveAlongPathStabilizer,
   resolveLiveNavigationStartAlongMeters,
 } from "../routing/route-progress";
-import { isUsableLiveFix, isUsableRouteSnap } from "../position/domain/live-fix-quality";
+import {
+  isUsableLiveFix,
+  isUsableRouteSnap,
+} from "../position/domain/live-fix-quality";
 import type { PositionProviderStatus } from "../position/positionProvider";
 import { DEFAULT_MAX_ALONG_DELTA_METERS } from "../routing/snap-along-continuity";
 import { isArrivalLocked } from "../routing/arrival-lock";
@@ -224,10 +231,12 @@ import {
   type LocationCardSelection,
   type SocialMapMarkerService,
 } from "../map/social-map-markers";
-import { LocationService } from "./location-service";
+import {
+  LocationService,
+  type GeolocationPermissionState,
+} from "./location-service";
 import {
   isLocationGateAuthStep,
-  resolveLocationGateEntry,
   resolveLocationGateFailure,
   resolveLocationGatePreflight,
 } from "../location/domain/location-gate";
@@ -346,8 +355,18 @@ export class MapApp {
   private autoRoutePending = false;
   private locationPromptShown = false;
   private locationGateRequestId = 0;
+  private locationSyncGeneration = 0;
+  private locationSyncInFlight = false;
+  private locationSyncDisposed = false;
+  private locationSyncPending = false;
+  private locationSyncPendingPermission?: GeolocationPermissionState;
+  private locationAttempted = false;
+  private pendingLocationAction: ((ready: boolean) => void) | null = null;
+  private stopLocationPermissionSync: (() => void) | null = null;
+  private removeLocationVisibilityListener: (() => void) | null = null;
+  private navigationSyncSequence = 0;
   private lastProgressUiAt = 0;
-  /** True while GPS/live navigation is actively tracking along the route (Begin pressed or mid-switch). */
+  /** True while GPS/live navigation is tracking a ready route or resuming after an AR switch. */
   private liveRouteTracking = false;
   /** Holds remaining distance/time while indoor GPS jitters and the user is standing still. */
   private readonly alongPathStabilizer = new LiveAlongPathStabilizer();
@@ -357,8 +376,11 @@ export class MapApp {
   private stopUserLocationWatch: (() => void) | null = null;
   private lastPublishedUserLocation: UserLocationCoords | null = null;
   private lastUserLocationPublishAt = 0;
-  private lastProviderFix: { latitude: number; longitude: number; timestamp?: number } | null =
-    null;
+  private lastProviderFix: {
+    latitude: number;
+    longitude: number;
+    timestamp?: number;
+  } | null = null;
   private mapGestureGuard: {
     dispose: () => void;
     shouldIgnoreMapClick: () => boolean;
@@ -370,11 +392,11 @@ export class MapApp {
   /** When session dies during splash, finish map load then open sign-in or create-account. */
   private pendingSessionRecovery: AuthSessionClearedReason | null = null;
   private authResumeInFlight = false;
+  private authSessionGeneration = 0;
+  private logoutInFlight: Promise<void> | null = null;
   private venueEnterInFlight = false;
   private handlingSessionExpiry = false;
   private interestOptionsLoaded = false;
-  /** One-shot: focus map search after the next UI paint (Try AR flow). */
-  private pendingMapSearchFocus = false;
   /** Skip without “don’t show again” hides the tour until the next app launch. */
   private productTourDismissedThisSession = false;
   /** In-memory only - used to obtain JWTs after email verification. */
@@ -428,58 +450,229 @@ export class MapApp {
       productTourEnabled: tourPreference.enabled,
       locationPermission: storedLocation,
     });
-    if (storedLocation === "granted") {
-      this.startLiveUserLocationWatch();
-    }
     onAuthSessionCleared((reason) => {
       this.handleAuthSessionExpired(reason);
     });
     if (typeof document !== "undefined") {
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") {
-          this.restoreVenueMapView();
-          void this.refreshLocationGateAfterBrowserSettingsChange();
-        }
-      });
-      window.addEventListener("focus", () => {
-        void this.refreshLocationGateAfterBrowserSettingsChange();
-      });
-      window.setInterval(() => {
-        void this.refreshLocationGateAfterBrowserSettingsChange();
-      }, 750);
+      const restore = () => {
+        if (document.visibilityState === "visible") this.restoreVenueMapView();
+      };
+      document.addEventListener("visibilitychange", restore);
+      this.removeLocationVisibilityListener = () =>
+        document.removeEventListener("visibilitychange", restore);
+      this.stopLocationPermissionSync =
+        this.locationService.observePermissionChanges((permission, resumed) => {
+          void this.refreshLocationGateAfterBrowserSettingsChange(
+            permission,
+            resumed,
+          );
+        });
     }
   }
 
-  /**
-   * Browser permission changes happen outside the app. Re-check when the tab
-   * returns so a stale Location is off dialog closes after the user allows it.
-   */
-  private async refreshLocationGateAfterBrowserSettingsChange(): Promise<void> {
-    const state = this.store.get();
-    if (
-      state.authStep !== "location-required" ||
-      !state.locationPermanentlyDenied ||
-      state.locationGateLoading
-    ) return;
-    // Keep the dialog visibly checking while the browser applies a changed
-    // site permission. This also catches settings changes without a reload.
-    this.store.patch({ locationGateLoading: true });
-    const permission = await this.locationService.queryPermission();
-    if (permission !== "granted") {
-      if (this.store.get().authStep === "location-required") {
-        this.store.patch({ locationGateLoading: false });
-      }
+  /** Release application-lifetime permission listeners when replacing the app. */
+  disposeLocationPermissionSync(): void {
+    this.locationSyncDisposed = true;
+    this.stopLocationPermissionSync?.();
+    this.stopLocationPermissionSync = null;
+    this.removeLocationVisibilityListener?.();
+    this.removeLocationVisibilityListener = null;
+    this.locationSyncGeneration += 1;
+    this.locationGateRequestId += 1;
+    this.stopLiveUserLocationWatch();
+    this.finishPendingLocationAction(false);
+  }
+
+  private async refreshLocationGateAfterBrowserSettingsChange(
+    observed?: GeolocationPermissionState,
+    resumed = false,
+  ): Promise<void> {
+    if (this.locationSyncDisposed) return;
+    // A permission event supersedes queries/fixes already in flight.
+    if (observed !== undefined) {
+      this.stopLiveUserLocationWatch();
+      this.locationSyncGeneration += 1;
+      this.locationGateRequestId += 1;
+    }
+    if (this.locationSyncInFlight) {
+      this.locationSyncPending = true;
+      if (observed !== undefined) this.locationSyncPendingPermission = observed;
+      // Apply revocation immediately, even if a GPS read is still outstanding.
+      if (observed === "denied" || observed === "prompt")
+        this.applyLocationRevocation(observed);
       return;
     }
-    await this.runLocationGateRequest({
-      fromPermissionRequired: false,
-      forceRequestWhenDenied: true,
+    this.locationSyncInFlight = true;
+    const generation = this.locationSyncGeneration;
+    const gateRequest = this.locationGateRequestId;
+    const current = () =>
+      generation === this.locationSyncGeneration &&
+      gateRequest === this.locationGateRequestId;
+    try {
+      const permission =
+        observed ?? (await this.locationService.queryPermission());
+      if (!current()) return;
+      const state = this.store.get();
+      const gate = isLocationGateAuthStep(state.authStep);
+      const settingsRecovery = resumed && gate && this.locationAttempted;
+      recordLocationDiagnostic("lifecycle-refresh", {
+        permission,
+        resumed,
+        gate,
+      });
+      if (permission === "denied") {
+        this.applyLocationRevocation(permission);
+        return;
+      }
+      if (observed === "prompt" && state.locationPermission === "granted") {
+        this.applyLocationRevocation("prompt");
+        return;
+      }
+      if (permission !== "granted") {
+        if (gate && !state.locationGateLoading)
+          this.store.patch({
+            authStep:
+              permission === "prompt"
+                ? "location-permission"
+                : "location-required",
+            locationPermanentlyDenied: false,
+          });
+        // An unknown or prompt result needs an explicit tap, including after
+        // settings return; a native prompt cannot be suppressed by a web app.
+        if (settingsRecovery)
+          recordLocationDiagnostic("recovery-needs-user-action", {
+            permission,
+          });
+        return;
+      }
+      if (permission === "granted") {
+        // Permission approval is independent of whether the device can get a fix.
+        permissionChoiceLocalDatasource.saveLocation("granted");
+        this.store.patch({
+          locationPermission: "granted",
+          locationPermanentlyDenied: false,
+        });
+        if (gate) await this.dismissLocationGate(true);
+        if (generation !== this.locationSyncGeneration) return;
+        // dismissLocationGate invalidates older gate work; this attempt owns the new id.
+      }
+      const fixGeneration = this.locationSyncGeneration;
+      const fixGateRequest = this.locationGateRequestId;
+      const fixCurrent = () =>
+        fixGeneration === this.locationSyncGeneration &&
+        fixGateRequest === this.locationGateRequestId;
+      if (
+        !this.locationAttempted ||
+        this.store.get().routeSimulating
+      ) {
+        this.finishPendingLocationAction(false);
+        return;
+      }
+      if (!gate && this.stopUserLocationWatch && permission === "granted")
+        return;
+      this.store.patch({ locationGateLoading: true });
+      try {
+        const coords = await this.locationService.requestLocation({
+          maximumAgeMs: 0,
+        });
+        if (!fixCurrent()) return;
+        if (permission !== "granted" && gate)
+          await this.dismissLocationGate(true);
+        if (fixGeneration !== this.locationSyncGeneration) return;
+        this.persistLocationChoice("granted");
+        // Acquisition is for location availability; leave navigation providers in charge.
+        if (
+          !this.liveRouteTracking &&
+          !this.positionProvider?.isRunning
+        ) {
+          this.store.patch({ userLocation: coords });
+        }
+        this.store.patch({
+          locationGateLoading: false,
+          locationGateError: null,
+        });
+        this.finishPendingLocationAction(true);
+      } catch (error) {
+        if (!fixCurrent()) return;
+        this.finishPendingLocationAction(false);
+        if (this.locationService.isPermissionDeniedError(error)) {
+          const browserPermission =
+            await this.locationService.queryPermission();
+          if (!fixCurrent()) return;
+          if (browserPermission === "granted") {
+            this.store.patch({
+              locationGateLoading: false,
+              locationGateError: "Location access could not be confirmed.",
+              locationFailure: "restricted",
+            });
+            this.showToast(
+              "Your browser reports access is allowed, but fplaces could not access a position. Check device and browser location settings.",
+            );
+          } else if (browserPermission === "denied") {
+            this.applyLocationRevocation("denied");
+          } else {
+            this.store.patch({
+              locationGateLoading: false,
+              locationFailure: "restricted",
+            });
+            this.showToast(
+              "Location access could not be confirmed. Use the location control to try again.",
+            );
+          }
+        } else {
+          this.store.patch({
+            locationGateLoading: false,
+            locationGateError: this.locationService.geolocationErrorMessage(
+              error as Error,
+            ),
+          });
+          // Keep approval intact: GPS failure does not mean permission denial.
+          this.showToast(
+            this.locationService.geolocationErrorMessage(error as Error) +
+              " Use the location control to try again.",
+          );
+        }
+      }
+    } finally {
+      this.locationSyncInFlight = false;
+      if (this.locationSyncPending) {
+        this.locationSyncPending = false;
+        const pendingPermission = this.locationSyncPendingPermission;
+        this.locationSyncPendingPermission = undefined;
+        void this.refreshLocationGateAfterBrowserSettingsChange(
+          pendingPermission,
+        );
+      }
+    }
+  }
+
+  private applyLocationRevocation(permission: "denied" | "prompt"): void {
+    this.locationGateRequestId += 1;
+    this.stopLiveUserLocationWatch();
+    permissionChoiceLocalDatasource.saveLocation(
+      permission === "denied" ? "denied" : "undecided",
+    );
+    this.store.patch({
+      locationPermission: permission === "denied" ? "denied" : "undecided",
+      locationPermanentlyDenied: permission === "denied",
+      locationGateLoading: false,
+      ...(!this.store.get().routeSimulating
+        ? { userLocation: null }
+        : {}),
+      ...(isLocationGateAuthStep(this.store.get().authStep)
+        ? {
+            authStep:
+              permission === "denied"
+                ? ("location-required" as const)
+                : ("location-permission" as const),
+          }
+        : {}),
     });
   }
 
   private syncSocialMapMarkers(state = this.store.get()): void {
     const posts = state.socialLocation
-      ? this.homeFeedSnapshot?.posts ?? []
+      ? (this.homeFeedSnapshot?.posts ?? [])
       : state.venueFeedPosts;
     this.socialMapMarkers?.syncState({ ...state, venueFeedPosts: posts });
   }
@@ -647,12 +840,14 @@ export class MapApp {
     }
 
     const visitedIds = venueVisitRepository.listVisited();
-    const recentVenueId = [...visitedIds].reverse()
+    const recentVenueId = [...visitedIds]
+      .reverse()
       .find((id) =>
         state.forumVenues.some((venue) => String(venue.id) === id.trim()),
       );
     const homeFallbackVenue =
-      state.homeContent?.recentlyVisited[0] ?? state.homeContent?.otherVenues[0];
+      state.homeContent?.recentlyVisited[0] ??
+      state.homeContent?.otherVenues[0];
     const venue =
       (recentVenueId
         ? state.forumVenues.find((item) => String(item.id) === recentVenueId)
@@ -893,9 +1088,8 @@ export class MapApp {
 
       warmArIframe();
       this.mapGestureGuard?.dispose();
-      this.mapGestureGuard = installCameraFollowRelease(
-        mapContainer,
-        () => this.releaseCameraFollowFromUserPan(),
+      this.mapGestureGuard = installCameraFollowRelease(mapContainer, () =>
+        this.releaseCameraFollowFromUserPan(),
       );
 
       this.maybePromptLocation();
@@ -929,8 +1123,8 @@ export class MapApp {
           recovery === "guest-expired"
             ? "Your guest trial has ended. You can still view the map."
             : recovery === "invalid-token"
-            ? "Create an account to continue."
-            : "Your session expired. Please log in again.";
+              ? "Create an account to continue."
+              : "Your session expired. Please log in again.";
         this.store.patch({
           authUser: null,
           onboardingComplete: isGuestReadonly
@@ -1197,9 +1391,12 @@ export class MapApp {
       });
       return;
     }
-
     // Tapping Navigate again from the indoor map returns to venue home.
-    if (tab === "map" && state.activeTab === "map" && state.navigateView === "map") {
+    if (
+      tab === "map" &&
+      state.activeTab === "map" &&
+      state.navigateView === "map"
+    ) {
       this.store.patch({
         navigateView: "home",
         homeExperience: this.resolveHomeExperience(state.selectedVenueId),
@@ -1242,7 +1439,7 @@ export class MapApp {
     if (openingSocialTab && wasInConversation) {
       this.restoreHomeFeedSnapshot();
       this.venueWideFeedSnapshot = null;
-    } else if (leavingSocial) {
+    } else if (leavingSocial && wasInConversation) {
       this.restoreHomeFeedSnapshot();
     }
 
@@ -1336,7 +1533,7 @@ export class MapApp {
       this.showToast("No matching venues.");
       return;
     }
-    this.selectHomeRecentVenue(match.id);
+    void this.selectNavigateVenue(match.id);
   }
 
   openNavigateDiscoverVenuePicker(): void {
@@ -1348,6 +1545,10 @@ export class MapApp {
   }
 
   openNavigateArVenuePicker(): void {
+    if (isDesktopArDevice()) {
+      this.showToast(AR_MOBILE_MESSAGE);
+      return;
+    }
     // AR is one product capability even though it has Home and Navigate entry
     // points. Remember the contextual tour as soon as it is shown so moving
     // between those entry points cannot show the same tour twice.
@@ -1369,6 +1570,10 @@ export class MapApp {
   }
 
   async openArForNavigateVenue(venueId: string): Promise<void> {
+    if (isDesktopArDevice()) {
+      this.showToast(AR_MOBILE_MESSAGE);
+      return;
+    }
     if (this.store.get().navigateDiscoverVenuePickerLoading) return;
     const state = this.store.get();
     const { forumVenue: matchedForumVenue } = this.resolveVenueSelection(
@@ -1393,7 +1598,7 @@ export class MapApp {
         });
         await this.loadOnboardingSections(String(matchedForumVenue.id));
         if (!this.store.get().selectedGateId) {
-          this.showToast("This venue has no sections yet.");
+          this.showToast("This venue has no entry sections available yet. Please choose another venue.");
           this.store.patch({ navigateDiscoverVenuePickerLoading: false });
           return;
         }
@@ -1444,7 +1649,7 @@ export class MapApp {
         });
         await this.loadOnboardingSections(String(matchedForumVenue.id));
         if (!this.store.get().selectedGateId) {
-          this.showToast("This venue has no sections yet.");
+          this.showToast("Sorry, this venue has no sections yet.");
           this.store.patch({ navigateDiscoverVenuePickerLoading: false });
           return;
         }
@@ -1453,6 +1658,7 @@ export class MapApp {
           welcomeToast: false,
           homeExperience: "returning",
           landOn: "home",
+          activeTab: "map",
         });
       }
 
@@ -1530,12 +1736,25 @@ export class MapApp {
   }
 
   selectFirstVisitVenue(venueId: string): void {
-    if (venueId === this.store.get().selectedVenueId) return;
+    if (venueId === this.store.get().selectedVenueId && this.store.get().venueSwitchStatus !== "error") return;
     void this.openHomeVenue(venueId, false, true);
   }
 
-  selectNavigateVenue(venueId: string): void {
-    void this.openHomeVenue(venueId, true);
+  async selectNavigateVenue(venueId: string): Promise<void> {
+    if (
+      this.venueEnterInFlight ||
+      this.store.get().navigateDiscoverVenuePickerLoading
+    )
+      return;
+    this.store.patch({ navigateDiscoverVenuePickerLoading: true });
+    try {
+      await this.openHomeVenue(venueId, true);
+    } finally {
+      this.store.patch({
+        navigateDiscoverVenuePickerOpen: false,
+        navigateDiscoverVenuePickerLoading: false,
+      });
+    }
   }
 
   private async openHomeVenue(
@@ -1543,7 +1762,7 @@ export class MapApp {
     fromNavigate = false,
     stayOnFirstVisit = false,
   ): Promise<void> {
-    const state = this.store.get();
+    const state = { ...this.store.get() };
     const { listVenue: fromLists, forumVenue: matchedForumVenue } =
       this.resolveVenueSelection(venueId, "home");
 
@@ -1587,9 +1806,9 @@ export class MapApp {
     if (
       String(matchedForumVenue.id) === state.selectedVenueId &&
       state.mapStatus === "ready" &&
-      this.mapView
+      this.mapView && state.venueSwitchStatus !== "error"
     ) {
-      this.openNavigateMap();
+      if (!stayOnFirstVisit) this.openNavigateMap();
       return;
     }
 
@@ -1599,10 +1818,37 @@ export class MapApp {
     }
 
     this.venueEnterInFlight = true;
+    this.store.patch({ venueSwitchStatus: "loading", venueSwitchMessage: `Opening ${venueName}…` });
+    const slowTimer = setTimeout(() => {
+      this.store.patch({
+        venueSwitchStatus: "slow",
+        venueSwitchMessage: `Opening ${venueName} is taking longer than expected. We're still trying. Please check your connection.`,
+      });
+    }, 15_000);
+    const fail = (message: string) => {
+      appWarn("Venue", "Venue switch failed; keeping the previous venue", message);
+      // Cancel the failed map request before restoring the original selection.
+      this.teardownMappedinScene({ cancelInFlight: true });
+      this.loadedMapKey = null;
+      this.loadedVenueMapId = null;
+      this.store.patch({
+        ...state,
+        venueSwitchStatus: "idle",
+        venueSwitchMessage: "",
+        toast: undefined,
+        // The original map scene was disposed during the switch. Rebuild it
+        // when the user next opens the map, rather than displaying a blank map.
+        mapStatus: "error",
+        mapError: undefined,
+        loadingMessage: "",
+      });
+    };
     try {
       // Stay on home until sections + map credentials succeed — never land on
       // the orange map boot / error chrome mid-fetch.
-      const mapLoad = this.beginBackgroundVenueMapSwitch(matchedForumVenue);
+      const mapLoad = this.beginBackgroundVenueMapSwitch(matchedForumVenue).catch((error) => {
+        appWarn("VenueMap", "Could not load venue map", error);
+      });
       await this.loadOnboardingSections(String(matchedForumVenue.id));
       if (
         String(this.store.get().selectedVenueId) !==
@@ -1611,14 +1857,15 @@ export class MapApp {
         return;
       }
       if (!this.store.get().selectedGateId) {
-        this.showToast("This venue has no sections yet.");
+        fail("This venue has no entry sections available yet. Please choose another venue.");
         return;
       }
       await this.enterSelectedVenue({
         skipLocationGate: true,
         welcomeToast: false,
         homeExperience: stayOnFirstVisit ? "first-visit" : "returning",
-        landOn: fromNavigate ? "map" : "home",
+        landOn: "home",
+        ...(fromNavigate ? { activeTab: "map" as const } : {}),
         holdEnterLock: true,
       });
       await mapLoad;
@@ -1627,7 +1874,7 @@ export class MapApp {
         const message = resolveMapBootErrorMessage(
           this.store.get().loadingMessage || this.store.get().mapError,
         );
-        this.showToast(message);
+        fail(message);
         return;
       }
 
@@ -1636,6 +1883,7 @@ export class MapApp {
         navigateView: stayOnFirstVisit ? "home" : "map",
         homeVenueSearchQuery: "",
       });
+      this.store.patch({ venueSwitchStatus: "idle", venueSwitchMessage: "" });
       this.showToast(`Welcome to ${venueName}. You're in.`);
     } catch (error) {
       appWarn("Home", "Could not open venue", error);
@@ -1643,8 +1891,12 @@ export class MapApp {
         error instanceof Error ? error.message : null,
         "Could not open that venue. Please try again.",
       );
-      this.showToast(message);
+      fail(message);
     } finally {
+      clearTimeout(slowTimer);
+      if (["loading", "slow"].includes(this.store.get().venueSwitchStatus)) {
+        this.store.patch({ venueSwitchStatus: "idle", venueSwitchMessage: "" });
+      }
       this.venueEnterInFlight = false;
     }
   }
@@ -1669,7 +1921,7 @@ export class MapApp {
       selectedGateId: null,
       forumSections: [],
       forumCategories: [],
-      activeTab: "home",
+      activeTab: this.store.get().activeTab === "map" ? "map" : "home",
       navigateView: "home",
       mapStatus: "loading",
       mapError: undefined,
@@ -2299,7 +2551,8 @@ export class MapApp {
       guestContinueLoading: false,
       locationGateLoading: false,
       locationGateError: null,
-      activeTab: options?.activeTab ?? (options?.landOn === "map" ? "map" : "home"),
+      activeTab:
+        options?.activeTab ?? (options?.landOn === "map" ? "map" : "home"),
       navigateView: options?.landOn ?? "home",
       homeExperience,
       homeVenueSearchQuery: "",
@@ -2413,10 +2666,7 @@ export class MapApp {
       saveProductTourPreference({
         ...preference,
         seenContextualStepIds: [
-          ...new Set([
-            ...preference.seenContextualStepIds,
-            ...activeStepIds,
-          ]),
+          ...new Set([...preference.seenContextualStepIds, ...activeStepIds]),
         ],
       });
       this.dismissProductTourOverlay();
@@ -2543,6 +2793,8 @@ export class MapApp {
       arNotAtVenuePromptOpen: false,
     };
     switch (surface) {
+      case "ar":
+        return {}; // Keep the live AR presentation and route untouched.
       case "home":
         return { ...common, activeTab: "home", navigateView: "home" };
       case "navigate":
@@ -2578,6 +2830,10 @@ export class MapApp {
 
   /** Try AR from the first-visit venue home. */
   async openVenueArFromHome(): Promise<void> {
+    if (isDesktopArDevice()) {
+      this.showToast(AR_MOBILE_MESSAGE);
+      return;
+    }
     if (this.maybeShowContextualProductTour("try-ar")) return;
     if (!(await this.ensureUserLocationForVenuePresence())) return;
     if (await this.blockNavigationOutsideVenue("ar")) return;
@@ -2612,7 +2868,10 @@ export class MapApp {
     }
 
     const tourPreference = loadProductTourPreference();
-    if (tourPreference.seenContextualStepIds.includes(AR_ROUTE_PROMPT_TOUR_ID)) {
+    if (
+      !tourPreference.enabled ||
+      tourPreference.seenContextualStepIds.includes(AR_ROUTE_PROMPT_TOUR_ID)
+    ) {
       // The explanatory AR route dialog is a one-time product-tour step.
       // Continue directly to route setup after it has already been shown.
       await this.confirmArRoutePrompt();
@@ -2761,10 +3020,11 @@ export class MapApp {
   }
 
   private async ensureUserLocationForVenuePresence(): Promise<boolean> {
-    const state = this.store.get();
+    let state = this.store.get();
+    this.locationAttempted = true;
     if (state.locationPermission !== "granted") {
-      await this.ensureLocationEnabledForAction();
-      return false;
+      if (!(await this.ensureLocationEnabledForAction())) return false;
+      state = this.store.get();
     }
     if (!this.locationService) return true;
     const now =
@@ -2773,16 +3033,19 @@ export class MapApp {
       ? now - this.lastUserLocationPublishAt
       : Number.POSITIVE_INFINITY;
     if (state.userLocation && ageMs < 15_000) return true;
+    const permissionGeneration = this.locationSyncGeneration;
     this.store.patch({ locationGateLoading: true });
     try {
       const coords = await this.locationService.requestLocation({
-        timeoutMs: 8_000,
+        timeoutMs: 15_000,
       });
+      if (permissionGeneration !== this.locationSyncGeneration) return false;
       this.lastPublishedUserLocation = coords;
       this.lastUserLocationPublishAt = now;
       this.store.patch({ userLocation: coords });
       return true;
     } catch (error) {
+      if (permissionGeneration !== this.locationSyncGeneration) return false;
       await this.showLocationGateForRequiredAction(error);
       return false;
     } finally {
@@ -2795,7 +3058,6 @@ export class MapApp {
   /** Confirm Try AR dialog → map with search ready for start/end. */
   async confirmArRoutePrompt(): Promise<void> {
     if (await this.blockNavigationOutsideVenue("route")) return;
-    this.pendingMapSearchFocus = true;
     this.store.patch({
       arRoutePromptOpen: false,
       arNotAtVenuePromptOpen: false,
@@ -2810,19 +3072,9 @@ export class MapApp {
     this.openNavigateMap();
   }
 
-  /** Whether the map search field should be focused after render. */
-  shouldFocusMapSearch(): boolean {
-    return this.pendingMapSearchFocus;
-  }
-
-  /** Called by UI after focusing the map search field. */
-  consumeMapSearchFocus(): void {
-    this.pendingMapSearchFocus = false;
-  }
-
-  /** After auth + venue setup, gate the main app on geolocation. */
+  /** Authentication never requests GPS; contextual actions own location access. */
   beginLocationPermissionGate(): Promise<void> {
-    return this.openLocationPermissionGate();
+    return this.continueAfterLocationGranted();
   }
 
   private persistLocationChoice(choice: PermissionChoice): void {
@@ -2835,17 +3087,45 @@ export class MapApp {
     this.stopLiveUserLocationWatch();
     this.store.patch({
       locationPermission: choice,
-      userLocation: null,
+      ...(!this.store.get().routeSimulating
+        ? { userLocation: null }
+        : {}),
     });
   }
 
   private startLiveUserLocationWatch(): void {
+    if (
+      !this.locationAttempted ||
+      this.store.get().routeSimulating
+    )
+      return;
     if (this.stopUserLocationWatch) return;
     if (this.store.get().locationPermission !== "granted") return;
+    const generation = this.locationSyncGeneration;
     this.stopUserLocationWatch = this.locationService.watchLocation(
-      (coords) => this.publishUserLocation(coords),
+      (coords) => {
+        if (
+          generation === this.locationSyncGeneration &&
+          this.store.get().locationPermission === "granted"
+        )
+          this.publishUserLocation(coords);
+      },
       (error) => {
         appWarn("Location", "Live user location watch failed", error);
+        if (
+          generation === this.locationSyncGeneration &&
+          this.locationService.isPermissionDeniedError(error)
+        ) {
+          void this.locationService.queryPermission().then((permission) => {
+            if (generation !== this.locationSyncGeneration) return;
+            if (permission !== "granted")
+              this.applyLocationRevocation("denied");
+            else
+              this.showToast(
+                "fplaces could not access a position. Check device and browser location settings.",
+              );
+          });
+        }
       },
     );
   }
@@ -2932,48 +3212,6 @@ export class MapApp {
     // path. A new route always starts at the origin: never pretends the user
     // has already walked it.
     return { traveled: 0, remaining: remainingFallback };
-  }
-
-  /**
-   * Show Enable Location only on the first choice. Later visits reuse grant
-   * silently or skip GPS after a deny so the browser is not prompted again.
-   */
-  private async openLocationPermissionGate(): Promise<void> {
-    const state = this.store.get();
-    const underlyingStep = isLocationGateAuthStep(state.authStep)
-      ? (state.authStepBeforeLocation ?? "none")
-      : state.authStep;
-
-    const browser = await this.locationService.queryPermission();
-    const stored = permissionChoiceLocalDatasource.loadLocation();
-    const entry = resolveLocationGateEntry(browser, stored);
-
-    if (entry.action === "error-unsupported" || entry.action === "skip") {
-      if (entry.action === "skip") {
-        this.persistLocationChoice("denied");
-      }
-      await this.continueAfterLocationGranted();
-      return;
-    }
-
-    if (entry.action === "silent-request") {
-      await this.runLocationGateRequest({
-        fromPermissionRequired: false,
-        silent: true,
-      });
-      return;
-    }
-
-    this.store.patch({
-      onboardingComplete: false,
-      authStep: "location-permission",
-      authStepBeforeLocation: underlyingStep,
-      authLoading: false,
-      guestContinueLoading: false,
-      locationGateLoading: false,
-      locationPermanentlyDenied: false,
-      locationGateError: null,
-    });
   }
 
   showArTeaser(): void {
@@ -3232,8 +3470,13 @@ export class MapApp {
   selectOnboardingFloor(floorId: string): void {
     const state = this.store.get();
     if (state.selectedFloorId === floorId) return;
-    this.store.patch({ selectedFloorId: floorId, selectedGateId: null, forumSections: [] });
-    if (state.selectedVenueId) void this.loadOnboardingSections(state.selectedVenueId);
+    this.store.patch({
+      selectedFloorId: floorId,
+      selectedGateId: null,
+      forumSections: [],
+    });
+    if (state.selectedVenueId)
+      void this.loadOnboardingSections(state.selectedVenueId);
   }
 
   submitVenueSelect(): void {
@@ -3290,7 +3533,10 @@ export class MapApp {
     }
   }
 
-  private async loadOnboardingSections(venueId: string, autoSelectFloor = true): Promise<void> {
+  private async loadOnboardingSections(
+    venueId: string,
+    autoSelectFloor = true,
+  ): Promise<void> {
     const numericId = Number(venueId);
     if (!Number.isFinite(numericId) || numericId <= 0) return;
 
@@ -3300,9 +3546,13 @@ export class MapApp {
       const state = this.store.get();
       if (state.selectedVenueId !== venueId) return;
 
-      const selectedFloorId = floors.some((floor) => String(floor.id) === state.selectedFloorId)
+      const selectedFloorId = floors.some(
+        (floor) => String(floor.id) === state.selectedFloorId,
+      )
         ? state.selectedFloorId
-        : autoSelectFloor && floors[0] ? String(floors[0].id) : null;
+        : autoSelectFloor && floors[0]
+          ? String(floors[0].id)
+          : null;
       const sections = selectedFloorId
         ? await listAllSections(numericId, Number(selectedFloorId))
         : [];
@@ -3312,7 +3562,12 @@ export class MapApp {
       );
 
       this.store.patch({
-        forumFloors: floors.map((floor) => ({ id: floor.id, venue: floor.venue, name: floor.name, order: floor.order })),
+        forumFloors: floors.map((floor) => ({
+          id: floor.id,
+          venue: floor.venue,
+          name: floor.name,
+          order: floor.order,
+        })),
         selectedFloorId,
         forumSections: sections.map((section) =>
           this.toSectionSummary(section),
@@ -3331,9 +3586,10 @@ export class MapApp {
           ? state.selectedGateId
           : defaultSectionId(sections),
         authLoading: false,
-        authFieldErrors: !selectedFloorId || sections.length
-          ? {}
-          : { _form: "This venue has no sections yet." },
+        authFieldErrors:
+          !selectedFloorId || sections.length
+            ? {}
+            : { _form: "This venue has no sections yet." },
       });
     } catch (error) {
       this.handleAuthFailure(error, "Could not load sections for this venue.");
@@ -3341,6 +3597,7 @@ export class MapApp {
   }
 
   private async enterSelectedVenue(options?: EnterVenueOptions): Promise<void> {
+    const sessionGeneration = this.authSessionGeneration;
     if (!options?.holdEnterLock && this.venueEnterInFlight) return;
 
     const state = this.store.get();
@@ -3382,6 +3639,7 @@ export class MapApp {
     this.store.patch({
       authLoading: options?.holdEnterLock ? state.authLoading : true,
       authFieldErrors: {},
+      venueFeedLoading: true,
     });
     try {
       if (!venue) {
@@ -3393,6 +3651,7 @@ export class MapApp {
             venue,
           ];
         } catch (error) {
+          if (sessionGeneration !== this.authSessionGeneration) return;
           appWarn("Venue", "Could not load venue name", error);
         }
       }
@@ -3417,6 +3676,7 @@ export class MapApp {
       }
 
       const feed = await loadInitialVenueFeed(venueId);
+      if (sessionGeneration !== this.authSessionGeneration) return;
       const venueFeedPosts = mapForumPostsToVenueFeed(
         feed.results,
         sections,
@@ -3434,6 +3694,7 @@ export class MapApp {
       const refreshedUser = user
         ? await this.refreshProfileQuietly(user)
         : null;
+      if (sessionGeneration !== this.authSessionGeneration) return;
 
       this.store.patch({
         authUser: refreshedUser ?? user,
@@ -3443,6 +3704,7 @@ export class MapApp {
         selectedVenueId: selection.venueId,
         selectedGateId: selection.sectionId,
         venueFeedPosts,
+        venueFeedLoading: false,
         forumFeedNext: feed.next,
         forumFeedCount: feed.count,
         upvotedPostIds,
@@ -3471,6 +3733,7 @@ export class MapApp {
       this.connectVenueLiveFeed(venueId);
       void this.bootstrapPersonalNotifications();
       await this.ensureMapForSelectedVenue();
+      if (sessionGeneration !== this.authSessionGeneration) return;
       if (this.store.get().mapStatus === "error") {
         const message =
           this.store.get().mapError ||
@@ -3499,6 +3762,9 @@ export class MapApp {
         this.beginLocationPermissionGate();
       }
     } catch (error) {
+      if (sessionGeneration !== this.authSessionGeneration) return;
+      this.store.patch({ venueFeedLoading: false });
+      if (options?.holdEnterLock) throw error;
       this.handleAuthFailure(
         error,
         "Could not load the venue feed. Please try again.",
@@ -3537,6 +3803,7 @@ export class MapApp {
   }
 
   private async bootstrapPersonalNotifications(): Promise<void> {
+    const sessionGeneration = this.authSessionGeneration;
     if (!hasStoredAuthTokens()) return;
     if (!this.store.get().notificationsEnabled) return;
     if (this.personalNotificationsBootstrapInFlight) return;
@@ -3544,6 +3811,7 @@ export class MapApp {
     this.personalNotificationsBootstrapInFlight = true;
     try {
       const page = await loadInitialNotifications();
+      if (sessionGeneration !== this.authSessionGeneration) return;
       const notifications = page.results.map(mapNotificationToItem);
       this.store.patch({
         notifications,
@@ -3552,6 +3820,7 @@ export class MapApp {
       });
       this.connectPersonalNotifications();
     } catch (error) {
+      if (sessionGeneration !== this.authSessionGeneration) return;
       appWarn("Notifications", "Initial inbox fetch failed", error);
       // Still open the socket so live badge updates can arrive.
       this.connectPersonalNotifications();
@@ -3806,6 +4075,7 @@ export class MapApp {
   private async restoreReturningSession(
     snapshot: ReturningSessionSnapshot,
   ): Promise<void> {
+    const sessionGeneration = this.authSessionGeneration;
     let venueId = snapshot.selectedVenueId;
     let gateId = snapshot.selectedGateId;
     const storedUser = loadStoredUser();
@@ -3836,6 +4106,7 @@ export class MapApp {
     if (hasStoredAuthTokens()) {
       try {
         const user = await fetchCurrentUser();
+        if (sessionGeneration !== this.authSessionGeneration) return;
         this.persistSessionUser(user);
         this.store.patch({
           authUser: user,
@@ -3866,6 +4137,7 @@ export class MapApp {
         });
         return;
       } catch (error) {
+        if (sessionGeneration !== this.authSessionGeneration) return;
         clearStoredAuthTokens();
         clearStoredAuthUser();
         this.store.patch({ authUser: null });
@@ -3966,6 +4238,7 @@ export class MapApp {
   }
 
   private async resumeAuthSession(): Promise<void> {
+    const sessionGeneration = this.authSessionGeneration;
     if (this.authResumeInFlight) return;
 
     const state = this.store.get();
@@ -3987,6 +4260,7 @@ export class MapApp {
     this.store.patch({ authLoading: true, authFieldErrors: {} });
     try {
       const user = await fetchCurrentUser();
+      if (sessionGeneration !== this.authSessionGeneration) return;
       this.persistSessionUser(user);
       this.store.patch({
         authUser: user,
@@ -4000,6 +4274,7 @@ export class MapApp {
         promptLocation: false,
       });
     } catch (error) {
+      if (sessionGeneration !== this.authSessionGeneration) return;
       clearStoredAuthTokens();
       clearStoredAuthUser();
       markDeviceHasUsedApp();
@@ -4334,7 +4609,7 @@ export class MapApp {
     termsAccepted: boolean,
   ): Promise<void> {
     const fieldErrors: Record<string, string> = {};
-    const trimmedEmail = email.trim();
+    const trimmedEmail = email.trim().toLowerCase();
 
     if (!trimmedEmail) {
       fieldErrors.email = "Email is required.";
@@ -4543,7 +4818,7 @@ export class MapApp {
 
   async submitLogin(email: string, password: string): Promise<void> {
     const fieldErrors: Record<string, string> = {};
-    const trimmedEmail = email.trim();
+    const trimmedEmail = email.trim().toLowerCase();
 
     if (!trimmedEmail) {
       fieldErrors.email = "Email is required.";
@@ -4634,17 +4909,20 @@ export class MapApp {
   }
 
   async logout(): Promise<void> {
-    this.store.patch({ authLoading: true, settingsConfirm: "logout" });
-    this.disconnectVenueLiveFeed();
-    this.disconnectLocationLiveFeed();
-    this.disconnectPersonalNotifications();
-    try {
-      await logoutUser();
-    } catch (error) {
-      clearStoredAuthTokens();
-      appWarn("Auth", "Logout request failed; cleared local session", error);
-    }
+    if (this.logoutInFlight && !hasStoredAuthTokens()) return this.logoutInFlight;
+    // Capture/send the old credentials before clearing them locally. The UI must
+    // not depend on a successful or timely response from the logout endpoint.
+    const request = logoutUser();
+    clearStoredAuthTokens();
+    this.pendingSessionRecovery = null;
     this.resetAuthState({ showLogin: true, toast: "Logged out." });
+    const pending = request.catch((error) => {
+      appWarn("Auth", "Logout request failed; local session is already cleared", error);
+    }).finally(() => {
+      if (this.logoutInFlight === pending) this.logoutInFlight = null;
+    });
+    this.logoutInFlight = pending;
+    return pending;
   }
 
   async deleteAccount(): Promise<void> {
@@ -4686,6 +4964,7 @@ export class MapApp {
     /** After account deletion, allow marketing onboarding again. */
     preserveAsNewDevice?: boolean;
   }): void {
+    this.authSessionGeneration = (this.authSessionGeneration ?? 0) + 1;
     this.pendingAuthPassword = null;
     clearStoredAuthUser();
     clearAllVenueSelections();
@@ -4795,9 +5074,8 @@ export class MapApp {
     if (options?.toast) {
       this.showToast(options.toast);
     }
-    if (storedLocation === "granted") {
-      this.startLiveUserLocationWatch();
-    }
+    this.locationAttempted = false;
+    this.finishPendingLocationAction(false);
   }
 
   private handleAuthSessionExpired(
@@ -4931,13 +5209,14 @@ export class MapApp {
   private async refreshProfileQuietly(
     fallback: RegisteredUser,
   ): Promise<RegisteredUser> {
+    const sessionGeneration = this.authSessionGeneration;
     try {
       const user = await fetchCurrentUser();
-      this.persistSessionUser(user);
+      if (sessionGeneration === this.authSessionGeneration) this.persistSessionUser(user);
       return user;
     } catch (error) {
       appWarn("Auth", "Could not refresh profile after onboarding step", error);
-      this.persistSessionUser(fallback);
+      if (sessionGeneration === this.authSessionGeneration) this.persistSessionUser(fallback);
       return fallback;
     }
   }
@@ -5035,7 +5314,9 @@ export class MapApp {
   private handleAuthFailure(error: unknown, fallbackMessage: string): void {
     if (isInvalidAccessTokenFailure(error)) {
       if (this.shouldRecoverAuthFailureAsReadonlyGuest()) {
-        this.showToast("Your guest trial has ended. You can still view the map.");
+        this.showToast(
+          "Your guest trial has ended. You can still view the map.",
+        );
         void this.routeExpiredGuestToReadonlyMap();
         return;
       }
@@ -5288,7 +5569,6 @@ export class MapApp {
       if (hasDestination) {
         this.scheduleAutoRoute();
       } else if (continueArSetup) {
-        this.pendingMapSearchFocus = true;
         this.showToast("Now pick your destination.");
       }
     } catch (error) {
@@ -5338,7 +5618,10 @@ export class MapApp {
 
   async setVenueFeedFilter(filter: VenueFeedFilter): Promise<void> {
     const categoryId = filter === "all" ? undefined : Number(filter);
-    if (filter !== "all" && (!Number.isFinite(categoryId) || categoryId! <= 0)) {
+    if (
+      filter !== "all" &&
+      (!Number.isFinite(categoryId) || categoryId! <= 0)
+    ) {
       return;
     }
     const state = this.store.get();
@@ -5369,7 +5652,9 @@ export class MapApp {
       const response = await listVenuePosts({
         venue: venueId,
         category: categoryId,
-        section: state.socialSectionId ? Number(state.socialSectionId) : undefined,
+        section: state.socialSectionId
+          ? Number(state.socialSectionId)
+          : undefined,
         latest: true,
         page: 1,
       });
@@ -5411,7 +5696,9 @@ export class MapApp {
 
     const venueId = Number(state.selectedVenueId);
     const categoryId =
-      state.venueFeedFilter === "all" ? undefined : Number(state.venueFeedFilter);
+      state.venueFeedFilter === "all"
+        ? undefined
+        : Number(state.venueFeedFilter);
     if (
       state.venueFeedFilter !== "all" &&
       (!Number.isFinite(categoryId) || categoryId! <= 0)
@@ -5670,7 +5957,9 @@ export class MapApp {
           state.venueFeedFilter === "all"
             ? undefined
             : Number(state.venueFeedFilter),
-        section: state.socialSectionId ? Number(state.socialSectionId) : undefined,
+        section: state.socialSectionId
+          ? Number(state.socialSectionId)
+          : undefined,
         latest: true,
         page,
       });
@@ -5748,7 +6037,9 @@ export class MapApp {
         venue: venueId,
         category: categoryId,
         content,
-        section: state.socialSectionId ? Number(state.socialSectionId) : undefined,
+        section: state.socialSectionId
+          ? Number(state.socialSectionId)
+          : undefined,
       });
       this.mergeForumPostIntoFeed(created);
     } catch (error) {
@@ -6031,7 +6322,9 @@ export class MapApp {
       0;
 
     const authUser = this.withUpvotedRecentPosts(
-      state.authUser, postId, nextCount(currentCount),
+      state.authUser,
+      postId,
+      nextCount(currentCount),
     );
     const posts = state.venueFeedPosts.map((entry) => {
       if (entry.id !== postId) return entry;
@@ -6068,21 +6361,31 @@ export class MapApp {
       Number(postId),
       upvotesCount,
     );
-    const recent = user.recent_posts?.find((post) => String(post.id) === postId);
-    const feedPost = this.store.get().venueFeedPosts.find((post) => post.id === postId)
-      ?? this.venueWideFeedSnapshot?.posts.find((post) => post.id === postId)
-      ?? this.homeFeedSnapshot?.posts.find((post) => post.id === postId);
+    const recent = user.recent_posts?.find(
+      (post) => String(post.id) === postId,
+    );
+    const feedPost =
+      this.store.get().venueFeedPosts.find((post) => post.id === postId) ??
+      this.venueWideFeedSnapshot?.posts.find((post) => post.id === postId) ??
+      this.homeFeedSnapshot?.posts.find((post) => post.id === postId);
     const previousCount = recent?.upvotes_count ?? feedPost?.upvotes;
     const ownsPost = Boolean(recent) || feedPost?.authorId === user.id;
-    const delta = ownsPost && previousCount != null
-      ? Math.max(0, Math.floor(upvotesCount)) - previousCount : 0;
-    if (recent_posts === user.recent_posts && (!delta || !user.stat)) return user;
+    const delta =
+      ownsPost && previousCount != null
+        ? Math.max(0, Math.floor(upvotesCount)) - previousCount
+        : 0;
+    if (recent_posts === user.recent_posts && (!delta || !user.stat))
+      return user;
     return {
       ...user,
       recent_posts,
-      stat: user.stat && delta
-        ? { ...user.stat, upvotes_count: Math.max(0, user.stat.upvotes_count + delta) }
-        : user.stat,
+      stat:
+        user.stat && delta
+          ? {
+              ...user.stat,
+              upvotes_count: Math.max(0, user.stat.upvotes_count + delta),
+            }
+          : user.stat,
     };
   }
 
@@ -6101,7 +6404,9 @@ export class MapApp {
       post.upvotes_count,
     );
     this.patchParkedFeedPosts(postId, (entry) => ({
-      ...entry, upvotes: post.upvotes_count, hasUpvoted: post.has_upvoted,
+      ...entry,
+      upvotes: post.upvotes_count,
+      hasUpvoted: post.has_upvoted,
     }));
     const venueId = Number(state.selectedVenueId);
     const otherVenue =
@@ -6116,8 +6421,7 @@ export class MapApp {
       return;
     }
 
-    const showingConversations =
-      Boolean(state.socialLocation);
+    const showingConversations = Boolean(state.socialLocation);
     const existing = showingConversations
       ? this.homeFeedSnapshot?.posts.find((entry) => entry.id === postId)
       : state.venueFeedPosts.find((entry) => entry.id === postId);
@@ -6284,7 +6588,8 @@ export class MapApp {
     const postId = String(comment.post);
     const state = this.store.get();
     this.patchParkedFeedPosts(postId, (post) => ({
-      ...post, comments: post.comments + 1,
+      ...post,
+      comments: post.comments + 1,
     }));
     const threadOpen =
       state.postCommentsOpen && state.postCommentsPostId === postId;
@@ -6325,7 +6630,7 @@ export class MapApp {
 
   private captureVenueFeedDraft(): string {
     return (
-      document.querySelector<HTMLInputElement>("#venue-feed-input")?.value ??
+      (typeof document !== "undefined" ? document.querySelector<HTMLInputElement>("#venue-feed-input")?.value : undefined) ??
       this.store.get().venueFeedDraft
     );
   }
@@ -6404,7 +6709,7 @@ export class MapApp {
 
   private captureSocialDraft(): string {
     return (
-      document.querySelector<HTMLInputElement>("#social-input")?.value ??
+      (typeof document !== "undefined" ? document.querySelector<HTMLInputElement>("#social-input")?.value : undefined) ??
       this.store.get().socialDraft
     );
   }
@@ -6441,7 +6746,6 @@ export class MapApp {
         await this.routePlanner.setOriginFromLocation(target, name);
         this.routePlanner.clearHighlights();
         const continueArSetup = this.store.get().arRouteSetupActive;
-        this.pendingMapSearchFocus = true;
         this.store.patch({
           searchResults: [],
           searchQuery: "",
@@ -6533,11 +6837,12 @@ export class MapApp {
       if (this.routePlanner.hasOrigin) {
         this.scheduleAutoRoute();
       } else {
-        this.pendingMapSearchFocus = true;
         this.showToast("Destination set. Choose your start point.");
       }
     } catch (error) {
-      this.showToast(toUserFacingRouteError(error, "Could not open that section."));
+      this.showToast(
+        toUserFacingRouteError(error, "Could not open that section."),
+      );
     }
   }
 
@@ -6665,6 +6970,11 @@ export class MapApp {
   }
 
   async goToMyLocation(): Promise<void> {
+    if (this.store.get().routeSimulating) {
+      this.blueDotService?.focusOnUser();
+      return;
+    }
+    if (this.store.get().locationGateLoading) return;
     if (!this.mapView || !this.blueDotService) {
       this.showToast("Map is still loading. Try again in a moment.");
       return;
@@ -6672,7 +6982,7 @@ export class MapApp {
 
     if (this.maybeShowContextualProductTour("my-location")) return;
 
-    if (!(await this.ensureLocationEnabledForAction())) return;
+    if (!(await this.ensureLocationEnabledForAction("my-location"))) return;
 
     if (this.isAwayFromSelectedVenue()) {
       const state = this.store.get();
@@ -6683,11 +6993,13 @@ export class MapApp {
       return;
     }
 
+    const permissionGeneration = this.locationSyncGeneration;
     try {
       this.store.patch({ locationGateLoading: true });
       const coords = await this.locationService.requestLocation({
         timeoutMs: 15_000,
       });
+      if (permissionGeneration !== this.locationSyncGeneration) return;
       this.persistLocationChoice("granted");
       this.publishUserLocation(coords);
 
@@ -6698,7 +7010,7 @@ export class MapApp {
         );
         this.blueDotService.stopFollow();
         this.store.patch({ blueDotFollowing: false });
-      this.showToast(myLocationNotAtVenueCopy(venue?.name).body);
+        this.showToast(myLocationNotAtVenueCopy(venue?.name).body);
         return;
       }
 
@@ -6764,6 +7076,7 @@ export class MapApp {
           : "You are here.",
       );
     } catch (error) {
+      if (permissionGeneration !== this.locationSyncGeneration) return;
       await this.showLocationGateForRequiredAction(error);
     } finally {
       if (!isLocationGateAuthStep(this.store.get().authStep)) {
@@ -6795,6 +7108,12 @@ export class MapApp {
   }
 
   async clearRoute(): Promise<void> {
+    const clearedRoute = this.store.get().route;
+    if (this.store.get().arPresentation === "minimized") {
+      closeArFullscreen();
+      this.store.patch({ arPresentation: "closed" });
+    }
+    resetArRoutePresentation(clearedRoute);
     if (!this.routePlanner) return;
     this.routePlanner.clearRoute();
     this.routePlanner.endGuidedNavigation();
@@ -6835,6 +7154,10 @@ export class MapApp {
   }
 
   async openAr(): Promise<void> {
+    if (isDesktopArDevice()) {
+      this.showToast(AR_MOBILE_MESSAGE);
+      return;
+    }
     if (await this.blockNavigationOutsideVenue("ar")) return;
     const state = this.store.get();
     if (!state.route) {
@@ -6846,7 +7169,7 @@ export class MapApp {
       // Same-origin Live View owns getUserMedia in the iframe. Parent priming
       // races the iframe on iOS and surfaces as "Camera blocked".
       beginArMediaPermissionPrime({
-        camera: isArSameOrigin() ? 'reuse-only' : 'request',
+        camera: isArSameOrigin() ? "reuse-only" : "request",
       });
     }
 
@@ -6893,6 +7216,10 @@ export class MapApp {
    * backend immediately, then open AR.
    */
   async confirmGuestArOneTimeTrial(): Promise<void> {
+    if (isDesktopArDevice()) {
+      this.showToast(AR_MOBILE_MESSAGE);
+      return;
+    }
     if (await this.blockNavigationOutsideVenue("ar")) return;
     if (!isGuestMode()) {
       this.store.patch({ guestArGatePrompt: null });
@@ -6907,7 +7234,7 @@ export class MapApp {
     }
 
     beginArMediaPermissionPrime({
-      camera: isArSameOrigin() ? 'reuse-only' : 'request',
+      camera: isArSameOrigin() ? "reuse-only" : "request",
     });
 
     this.store.patch({
@@ -6918,6 +7245,10 @@ export class MapApp {
   }
 
   private async enterArFullscreen(): Promise<void> {
+    if (isDesktopArDevice()) {
+      this.showToast(AR_MOBILE_MESSAGE);
+      return;
+    }
     if (await this.blockNavigationOutsideVenue("ar")) return;
     const state = this.store.get();
     if (!state.route) {
@@ -6970,12 +7301,13 @@ export class MapApp {
       guestArGatePrompt: null,
       guestArGateLoading: false,
     });
+    this.maybeShowContextualProductTour("ar-map-view");
     void this.consumeGuestArTrialAfterLaunch();
     void this.resumeRouteNavigation(progress);
     appLog("AR", "Opened", { url, alongPathMeters: progress.alongPathMeters });
 
     void consumeArMediaPermissionPrime({
-      camera: isArSameOrigin() ? 'reuse-only' : 'request',
+      camera: isArSameOrigin() ? "reuse-only" : "request",
     }).then((permissions) => {
       const cameraReady = shouldReuseGrantedArCamera(
         permissions.camera,
@@ -7008,6 +7340,11 @@ export class MapApp {
   }
 
   private async warmArSensors(): Promise<void> {
+    if (this.positionProvider?.isRunning) {
+      // Keep the existing live provider in charge of 2D positions during AR launch.
+      await this.blueDotService?.enableHeading({ forceDuringSimulator: true });
+      return;
+    }
     const pendingSource = PositionProviderRegistry.resolveActiveSource();
     if (
       (pendingSource === "gps" || pendingSource === "apple_indoor") &&
@@ -7025,8 +7362,19 @@ export class MapApp {
     }
   }
 
+  private dismissArMapTour(): void {
+    const state = this.store.get();
+    if (
+      state.productTourStepIndex != null &&
+      this.activeProductTourSteps()[state.productTourStepIndex]?.id ===
+        "ar-map-view"
+    )
+      this.skipProductTour();
+  }
+
   minimizeAr(): void {
     if (!isArSessionActive(this.store.get().arPresentation)) return;
+    this.dismissArMapTour();
     setArMinimized();
     this.store.patch({ arPresentation: "minimized" });
     this.maybeRevealArrivalDialog(this.store.get().routeSimulationComplete);
@@ -7034,6 +7382,10 @@ export class MapApp {
   }
 
   maximizeAr(): void {
+    if (isDesktopArDevice()) {
+      this.showToast(AR_MOBILE_MESSAGE);
+      return;
+    }
     if (!isArSessionActive(this.store.get().arPresentation)) return;
     setArMaximized();
     this.store.patch({ arPresentation: "fullscreen" });
@@ -7042,6 +7394,7 @@ export class MapApp {
   }
 
   closeAr(): void {
+    this.dismissArMapTour();
     closeArFullscreen();
     this.store.patch({ arPresentation: "closed" });
     // Arrival already locked from AR or 2D progress - reveal the 2D dialog
@@ -7063,7 +7416,8 @@ export class MapApp {
    */
   lockNavigationArrival(): void {
     const state = this.store.get();
-    if (state.arrivalDialogHandled) return;
+    if (state.arrivalDialogHandled || !state.routeSimulationComplete) return;
+    setArArrivalPresentation(true);
     this.liveRouteTracking = false;
     const showDialog = state.arPresentation !== "fullscreen";
     this.store.patch({
@@ -7105,7 +7459,9 @@ export class MapApp {
   }
 
   private resolveNavigationSource(): PositionSourceType {
-    return PositionProviderRegistry.resolveNavigationSource(this.loadedVenueMapId ?? undefined);
+    return PositionProviderRegistry.resolveNavigationSource(
+      this.loadedVenueMapId ?? undefined,
+    );
   }
 
   /**
@@ -7294,6 +7650,13 @@ export class MapApp {
       heading,
       floorId,
       source,
+      navigationAuthority: state.route ? "parent-live" : "local",
+      navigationSequence: this.navigationSyncSequence = (this.navigationSyncSequence ?? 0) + 1,
+      routeId: state.route?.routeId,
+      routeVersion: state.route?.routeVersion,
+      positionReliable: state.blueDotStatus === "active" &&
+        this.lastProviderFix?.timestamp != null &&
+        Date.now() - this.lastProviderFix.timestamp <= 10_000,
     };
   }
 
@@ -7303,8 +7666,7 @@ export class MapApp {
   ): Promise<void> {
     const state = this.store.get();
     if (!state.route?.pathCoordinates?.length) return;
-
-    if (this.liveRouteTracking || state.routeSimulating) {
+    if (state.routeSimulationComplete || this.liveRouteTracking || state.routeSimulating) {
       this.syncRouteProgress(true);
       syncNavigationToAr(this.getNavigationProgressSnapshot());
       return;
@@ -7315,7 +7677,9 @@ export class MapApp {
       progress.alongPathMeters > 0.05 ||
       progress.routeSimulationComplete
     ) {
-      await this.startRouteMovement({ alongPathMeters: progress.alongPathMeters });
+      await this.startRouteMovement({
+        alongPathMeters: progress.alongPathMeters,
+      });
       return;
     }
 
@@ -7353,6 +7717,13 @@ export class MapApp {
     if (!(await this.ensureLocationEnabledForAction())) {
       return;
     }
+    // Permission prompts may outlive a route reset or provider handoff.
+    if (this.store.get().routeSimulating) return;
+    if (
+      this.store.get().route !== state.route ||
+      this.store.get().isCalculatingRoute
+    )
+      return;
     this.alongPathStabilizer.reset(targetAlong);
     this.applyNavigationPositionMode({
       path: state.route.pathCoordinates,
@@ -7475,11 +7846,14 @@ export class MapApp {
       alongPathMeters: traveled,
       offRouteMeters: options?.offRouteMeters,
     });
-    const atEnd = options?.accuracyMeters != null && options.accuracyMeters <= 10 && hasArrivedAtDestination({
-      totalPathMeters: total,
-      alongPathMeters: traveled,
-      offRouteMeters: options?.offRouteMeters,
-    });
+    const atEnd =
+      options?.accuracyMeters != null &&
+      options.accuracyMeters <= 10 &&
+      hasArrivedAtDestination({
+        totalPathMeters: total,
+        alongPathMeters: traveled,
+        offRouteMeters: options?.offRouteMeters,
+      });
 
     if (atEnd && traveled > 0) {
       this.liveRouteTracking = false;
@@ -7534,9 +7908,10 @@ export class MapApp {
           id: item.id,
           name: item.name,
           type: item.type,
-          floor: typeof item.floor === "object"
-            ? (item.floor as Record<string, unknown> | null)?.id
-            : item.floor,
+          floor:
+            typeof item.floor === "object"
+              ? (item.floor as Record<string, unknown> | null)?.id
+              : item.floor,
           coordinate: item.coordinate,
         };
       };
@@ -7716,9 +8091,14 @@ export class MapApp {
     } finally {
       this.store.patch({ isCalculatingRoute: false });
     }
+    // Use the existing movement lifecycle as soon as the selected route is ready.
+    if (this.store.get().route && !this.store.get().routeNotFound) {
+      await this.startRouteMovement();
+    }
   }
 
   private applyRoute(route: RoutePayload): void {
+    setArArrivalPresentation(false);
     if (!this.routePlanner) return;
     this.routePlanner.setRoutePlanningPaused(true);
     const instructions = legInstructions(route.legs[0]);
@@ -7747,8 +8127,8 @@ export class MapApp {
       arRouteSetupActive: false,
     });
 
-    this.startPositionProvider(route.pathCoordinates);
     this.routePlanner.beginGuidedNavigation(route.distanceMeters ?? null);
+    this.startPositionProvider(route.pathCoordinates);
     warmArIframe();
 
     if (wasArOpen) {
@@ -7999,9 +8379,10 @@ export class MapApp {
   }
 
   /**
-   * Prefer projecting the real finger position through the map canvas.
-   * SDK click raycasts can land on the wrong 3D surface and place the pin
-   * across the venue from where the guest tapped.
+   * Project the browser pointer onto the current floor, after checking bounds.
+   * The installed SDK subtracts its container's viewport offset internally, so
+   * its screen-to-coordinate API must receive client pixels, not canvas-local
+   * pixels. Subtracting here too shifts taps on maps beside the desktop rail.
    */
   private resolveTapCoordinateFromPointer(
     pointer: { x: number; y: number } | null | undefined,
@@ -8016,8 +8397,8 @@ export class MapApp {
     try {
       return (
         this.mapView.createCoordinateFromScreenCoordinate?.(
-          canvasPoint.x,
-          canvasPoint.y,
+          pointer.x,
+          pointer.y,
           this.mapView.currentFloor ?? undefined,
         ) ?? null
       );
@@ -8028,19 +8409,21 @@ export class MapApp {
   }
 
   private handleLivePositionStatus(status: PositionProviderStatus): void {
-    if (status === 'active') return; // Only accepted fixes restore live UI status.
+    if (status === "active") return; // Only accepted fixes restore live UI status.
     const previous = this.store.get().blueDotStatus;
     this.store.patch({ blueDotStatus: status });
-    if ((status === 'error' || status === 'inactive') && previous !== status) {
+    if ((status === "error" || status === "inactive") && previous !== status) {
       this.lastProviderFix = null;
       this.lastProjectedAlongMeters = null;
-      if (status === 'error') {
+      if (status === "error") {
         void this.showLocationGateForRequiredAction(
-          new Error('Location unavailable. Check location permission and try again.'),
+          new Error(
+            "Location unavailable. Check location permission and try again.",
+          ),
         );
       } else {
         this.showToast(
-          'Location signal is weak or lost. Progress is paused until it recovers.',
+          "Location signal is weak or lost. Progress is paused until it recovers.",
         );
       }
     }
@@ -8048,17 +8431,19 @@ export class MapApp {
 
   private handleProviderFrame(frame: FplacesPositionFrame): void {
     if (!isUsableLiveFix(frame)) {
-      this.handleLivePositionStatus('inactive');
+      this.handleLivePositionStatus("inactive");
       return;
     }
     const projected = this.projectFrameOntoRoute(frame);
     if (this.store.get().route && !isUsableRouteSnap(projected)) {
-      this.handleLivePositionStatus('inactive');
+      this.handleLivePositionStatus("inactive");
       return;
     }
-    this.store.patch({ blueDotStatus: 'active' });
-    if (isHeadingOnlyPositionFix(this.lastProviderFix, frame) &&
-        frame.timestamp === this.lastProviderFix?.timestamp) {
+    this.store.patch({ blueDotStatus: "active" });
+    if (
+      isHeadingOnlyPositionFix(this.lastProviderFix, frame) &&
+      frame.timestamp === this.lastProviderFix?.timestamp
+    ) {
       this.blueDotService?.applyHeadingOnly(frame.heading);
       if (
         isArFrameVisible() ||
@@ -8151,6 +8536,11 @@ export class MapApp {
 
   private async maybeAutoStartBlueDot(): Promise<void> {
     if (
+      !this.locationAttempted ||
+      this.store.get().routeSimulating
+    )
+      return;
+    if (
       !this.blueDotService ||
       !navigator.permissions?.query ||
       this.store.get().locationPermission !== "granted"
@@ -8187,34 +8577,81 @@ export class MapApp {
     }
   }
 
-  private async ensureLocationEnabledForAction(): Promise<boolean> {
+  private async ensureLocationEnabledForAction(
+    source = "navigation",
+  ): Promise<boolean> {
+    recordLocationDiagnostic("contextual-action", {
+      source,
+      userInitiated: true,
+      positioning: this.store.get().routeSimulating ? "simulated" : "physical",
+    });
     const state = this.store.get();
+    this.locationAttempted = true;
     if (state.locationPermission === "granted") return true;
     if (isLocationGateAuthStep(state.authStep)) return false;
 
-    await this.showLocationGateForRequiredAction();
-    return false;
+    if (this.pendingLocationAction) return false;
+    const ready = new Promise<boolean>((resolve) => {
+      this.pendingLocationAction = resolve;
+    });
+    try {
+      await this.showLocationGateForRequiredAction();
+    } catch {
+      this.finishPendingLocationAction(false);
+    }
+    return ready;
   }
 
-  private async showLocationGateForRequiredAction(error?: unknown): Promise<void> {
+  private async showLocationGateForRequiredAction(
+    error?: unknown,
+  ): Promise<void> {
     const state = this.store.get();
     if (isLocationGateAuthStep(state.authStep)) return;
 
     const underlyingStep = state.authStep;
+    const generation = this.locationSyncGeneration;
+    const requestId = this.locationGateRequestId;
     const deniedError =
       this.locationService?.isPermissionDeniedError(error) ?? false;
-    const permanentlyDenied =
-      deniedError || !error
-        ? (await this.locationService?.isPermanentlyDenied()) === true
-        : false;
+    const browserPermission = await this.locationService.queryPermission();
+    if (
+      generation !== this.locationSyncGeneration ||
+      requestId !== this.locationGateRequestId ||
+      this.store.get().authStep !== underlyingStep
+    ) {
+      this.finishPendingLocationAction(false);
+      return;
+    }
+    recordLocationDiagnostic("dialog-shown", {
+      permission: browserPermission,
+      source: "contextual-action",
+    });
+    const permanentlyDenied = browserPermission === "denied";
+    this.store.patch({
+      locationFailure: error
+        ? classifyLocationFailure(error, browserPermission)
+        : null,
+    });
+    if (browserPermission === "unsupported") {
+      this.store.patch({
+        authStep: "location-error",
+        authStepBeforeLocation: underlyingStep,
+        locationGateLoading: false,
+        locationFailure: "unsupported",
+        locationGateError:
+          "Geolocation is not supported. Use HTTPS and a supported browser.",
+      });
+      return;
+    }
 
-    if (deniedError) {
+    if (deniedError && permanentlyDenied) {
       this.persistLocationChoice("denied");
     }
 
-    if (error && !deniedError) {
+    if (error && !deniedError && !permanentlyDenied) {
       const message =
-        error instanceof GeolocationPositionError || error instanceof Error
+        error instanceof Error ||
+        (typeof error === "object" && error !== null && "code" in error)
           ? (this.locationService?.geolocationErrorMessage(
               error as GeolocationPositionError | Error,
             ) ?? "Could not get your location.")
@@ -8230,7 +8667,10 @@ export class MapApp {
     }
 
     this.store.patch({
-      authStep: permanentlyDenied ? "location-required" : "location-permission",
+      authStep:
+        permanentlyDenied || deniedError
+          ? "location-required"
+          : "location-permission",
       authStepBeforeLocation: underlyingStep,
       locationGateLoading: false,
       locationPermanentlyDenied: permanentlyDenied,
@@ -8238,17 +8678,28 @@ export class MapApp {
     });
   }
 
+  private finishPendingLocationAction(ready: boolean): void {
+    const complete = this.pendingLocationAction;
+    this.pendingLocationAction = null;
+    complete?.(ready);
+  }
+
   /** Leave location optional and invalidate any pending permission/GPS result. */
-  async dismissLocationGate(): Promise<void> {
+  async dismissLocationGate(recovering = false): Promise<void> {
     const state = this.store.get();
     if (!isLocationGateAuthStep(state.authStep)) return;
-    recordLocationDiagnostic('dialog-dismissed');
+    recordLocationDiagnostic("dialog-dismissed", { recovering });
+    if (!recovering) {
+      this.locationAttempted = false;
+      this.finishPendingLocationAction(false);
+    }
     this.locationGateRequestId += 1;
     this.store.patch({
       authStep: state.authStepBeforeLocation ?? "none",
       authStepBeforeLocation: null,
       locationGateLoading: false,
       locationGateError: null,
+      locationFailure: null,
       locationPermanentlyDenied: false,
       authLoading: false,
       guestContinueLoading: false,
@@ -8262,6 +8713,7 @@ export class MapApp {
    * Enable Location CTA - request permission via Geolocation API, then read coords.
    */
   async enableLocationPermission(): Promise<void> {
+    if (this.store.get().locationPermanentlyDenied) return;
     appLog("LocationGate", "enableLocationPermission invoked");
     await this.runLocationGateRequest({
       fromPermissionRequired: false,
@@ -8271,6 +8723,7 @@ export class MapApp {
 
   /** Try Again on Location Permission Required. */
   async retryLocationPermission(): Promise<void> {
+    if (this.store.get().locationPermanentlyDenied) return;
     appLog("LocationGate", "retryLocationPermission invoked");
     await this.runLocationGateRequest({
       fromPermissionRequired: true,
@@ -8280,6 +8733,7 @@ export class MapApp {
 
   /** Retry on Location Error - permission already granted; re-read position. */
   async retryLocationRetrieval(): Promise<void> {
+    if (this.store.get().locationPermanentlyDenied) return;
     appLog("LocationGate", "retryLocationRetrieval invoked");
     await this.runLocationGateRequest({
       fromPermissionRequired: false,
@@ -8297,8 +8751,11 @@ export class MapApp {
       return;
     }
 
+    this.locationAttempted = true;
+    this.stopLiveUserLocationWatch();
+    this.locationSyncGeneration += 1;
     const requestId = ++this.locationGateRequestId;
-    recordLocationDiagnostic('gate-attempt', { requestId, ...options });
+    recordLocationDiagnostic("gate-attempt", { requestId, ...options });
     const isCurrent = () => requestId === this.locationGateRequestId;
     const silent = Boolean(options.silent);
     const gateStartState = this.store.get();
@@ -8380,7 +8837,10 @@ export class MapApp {
           preflight.action === "required-permanent" &&
           !options.forceRequestWhenDenied
         ) {
-          appLog("LocationGate", "preflight denied; not forcing browser request");
+          appLog(
+            "LocationGate",
+            "preflight denied; not forcing browser request",
+          );
           this.persistLocationChoice("denied");
           if (silent) {
             this.store.patch({ locationGateLoading: false });
@@ -8404,15 +8864,23 @@ export class MapApp {
           });
           return;
         }
-
       } else {
-        recordLocationDiagnostic('direct-location-request', { source: 'location-button' });
+        recordLocationDiagnostic("direct-location-request", {
+          source: "location-button",
+        });
       }
 
       appLog("LocationGate", "calling requestLocation");
       const coords = await this.locationService.requestLocation();
       if (!isCurrent()) return;
-      appLog("LocationGate", "requestLocation succeeded", coords);
+      this.store.patch({ locationFailure: null });
+      if (this.store.get().routeSimulating) {
+        await this.dismissLocationGate();
+        return;
+      }
+      appLog("LocationGate", "requestLocation succeeded", {
+        accuracyMeters: coords.accuracy,
+      });
       this.persistLocationChoice("granted");
       // Keep the dialog + underlying screen until continueAfterLocationGranted
       // swaps authStep in one patch (avoids flashing Find places behind).
@@ -8430,20 +8898,27 @@ export class MapApp {
           authStepBeforeLocation: null,
           locationGateLoading: false,
         });
+        this.finishPendingLocationAction(true);
         void this.maybeAutoStartBlueDot();
         return;
       }
       appLog("LocationGate", "location granted; continuing onboarding");
       await this.continueAfterLocationGranted();
+      this.finishPendingLocationAction(true);
       void this.maybeAutoStartBlueDot();
     } catch (error) {
       if (!isCurrent()) return;
       appWarn("LocationGate", "request failed", error);
-      const permanentlyDenied = this.locationService.isPermissionDeniedError(
-        error,
-      )
-        ? await this.locationService.isPermanentlyDenied()
-        : false;
+      const browserPermission = await this.locationService.queryPermission();
+      const permanentlyDenied = browserPermission === "denied";
+      if (!isCurrent()) return;
+      this.store.patch({
+        locationFailure: classifyLocationFailure(error, browserPermission),
+      });
+      if (browserPermission === "granted") {
+        permissionChoiceLocalDatasource.saveLocation("granted");
+        this.store.patch({ locationPermission: "granted" });
+      }
       if (!isCurrent()) return;
       appLog("LocationGate", "failure classification", {
         isPermissionDenied: this.locationService.isPermissionDeniedError(error),
@@ -8466,7 +8941,7 @@ export class MapApp {
 
       if (failure.action === "required") {
         appLog("LocationGate", "routing to location-required", failure);
-        this.persistLocationChoice("denied");
+        if (failure.permanentlyDenied) this.persistLocationChoice("denied");
         this.store.patch({ locationGateLoading: false });
         if (returnToApp) {
           this.store.patch({
@@ -8477,9 +8952,12 @@ export class MapApp {
           return;
         }
         if (silent || !options.fromPermissionRequired) {
-          appLog("LocationGate", "permission denied from non-required/silent path; continuing without location");
+          appLog(
+            "LocationGate",
+            "permission denied from non-required/silent path; continuing without location",
+          );
           this.showToast(
-            "Location is off. Tap ⊕ anytime if you want to turn it on.",
+            "Location access is unavailable. Tap ⊕ to review access or try again.",
           );
           await this.continueAfterLocationGranted();
           return;
@@ -8493,7 +8971,11 @@ export class MapApp {
       }
 
       if (silent) {
-        appLog("LocationGate", "silent location request failed; continuing without location", failure);
+        appLog(
+          "LocationGate",
+          "silent location request failed; continuing without location",
+          failure,
+        );
         this.store.patch({ locationGateLoading: false });
         await this.continueAfterLocationGranted();
         return;

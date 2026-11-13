@@ -1,4 +1,5 @@
 export type PositionSourceType =
+  | 'physical-gps-transformed'
   | 'simulator'
   | 'gps'
   | 'apple_indoor'
@@ -21,7 +22,7 @@ export interface FplacesPositionFrame {
 }
 
 /** Who owns the navigation clock for the AR child. */
-export type NavigationAuthority = 'parent-simulator' | 'local';
+export type NavigationAuthority = 'parent-simulator' | 'parent-physical-walk' | 'parent-live' | 'local';
 
 /**
  * Shared navigation progress for 2D ↔ AR handoff and live sync.
@@ -29,6 +30,8 @@ export type NavigationAuthority = 'parent-simulator' | 'local';
  * from that clock.
  */
 export interface NavigationProgressSnapshot {
+  /** Current sensor readiness, independent of committed walking distance. */
+  positionReliable?: boolean;
   alongPathMeters: number;
   routeTraveledMeters: number;
   routeRemainingMeters: number | null;
@@ -42,4 +45,11 @@ export interface NavigationProgressSnapshot {
   source?: FplacesPositionFrame['source'] | 'pwa';
   /** When `parent-simulator`, AR must not advance maneuvers autonomously. */
   navigationAuthority?: NavigationAuthority;
+  /** Identity of the committed physical-walk stream, independent of AR lifecycle. */
+  simulationSessionId?: string;
+  simulationSequence?: number;
+  /** Monotonic ordering within the current live route. */
+  navigationSequence?: number;
+  routeId?: string;
+  routeVersion?: number;
 }

@@ -1,3 +1,4 @@
+import { isDesktopArDevice } from './ar/domain/device-access';
 import { registerSW } from 'virtual:pwa-register';
 import { AppStore } from './state/app-store';
 import { MapApp } from './services/map-app';
@@ -18,6 +19,8 @@ import '@fontsource/plus-jakarta-sans/500.css';
 import '@fontsource/plus-jakarta-sans/600.css';
 import '@fontsource/plus-jakarta-sans/700.css';
 import './styles.css';
+import '../../ar-nav/css/arrival-fonts.css';
+import '../../ar-nav/css/arrival-dialog.css';
 import './styles/social-map-markers.css';
 import './styles/profile-screen.css';
 import './styles/settings-screen.css';
@@ -30,6 +33,9 @@ import './styles/returning-home-screen.css';
 import './styles/first-visit-venue-screen.css';
 import './styles/navigate-hub-screen.css';
 import './styles/product-tour.css';
+import './styles/desktop.css';
+
+document.documentElement.dataset.arDevice = isDesktopArDevice() ? 'desktop' : 'mobile';
 
 // Capture /reset-password?uid=&token= before boot/routing can drop the query.
 capturePasswordResetLinkFromLocation();
@@ -81,6 +87,9 @@ if (import.meta.env.DEV) {
 
 const store = new AppStore();
 const app = new MapApp(store);
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => app.disposeLocationPermissionSync());
+}
 installArMessageBridge(app);
 installArPipShell({
   maximizeAr: () => app.maximizeAr(),

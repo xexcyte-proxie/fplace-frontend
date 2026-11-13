@@ -1,3 +1,7 @@
+import { renderDesktopBrand } from './desktop-brand';
+import { captureLocationDialogFocus, restoreLocationDialogFocus } from './location-dialog-focus';
+import { canPatchSocialUpvotes, patchSocialUpvotes } from './social-upvote-patch';
+import { userVenuePresence } from "../location/domain/venue-presence";
 import {
   isLocationGateAuthStep,
 } from "../location/domain/location-gate";
@@ -23,7 +27,7 @@ import { renderCheckEmailScreen } from "./check-email-screen";
 import { renderVerifyEmailScreen } from "./verify-email-screen";
 import { renderPseudoNameScreen } from "./pseudo-name-screen";
 import { buildSearchResultViews } from "./search-results-data";
-import { renderContentLoadingOverlay } from "./content-loading-overlay";
+import { renderBusyLabel, renderContentLoadingOverlay } from "./content-loading-overlay";
 import { renderMapBootOverlay } from "./map-boot-overlay";
 import {
   applyVenueSelectGatePatch,
@@ -90,7 +94,6 @@ import {
   applyToastUiPatch,
   classifyUiStateChange,
   myLocationFabPresentation,
-  routeNavigationPresencePresentation,
   renderToastHtml,
 } from "./live-navigation-ui";
 import { buildReturningHomeViewModel } from "../home/presentation/returning-home-data";
@@ -127,6 +130,7 @@ export class UiRoot {
   private verifyResendEndsAt: number | null = null;
   private verifyResendInterval: number | null = null;
   private lastRenderedState: AppState | null = null;
+  private venueSwitchPreviousState: AppState | null = null;
   private app: MapApp | null = null;
 
   constructor(container: HTMLElement) {
@@ -189,7 +193,42 @@ export class UiRoot {
   }
 
   render(state: AppState, app: MapApp): void {
+    captureLocationDialogFocus(this.root);
     this.app = app;
+    const venueSwitchLoading = state.venueSwitchStatus === "loading" || state.venueSwitchStatus === "slow";
+    if (venueSwitchLoading) {
+      // Keep the rendered venue intact while the services prepare the next one.
+      // Intermediate catalog, feed and map updates must never paint a partial venue.
+      this.venueSwitchPreviousState ??= this.lastRenderedState;
+      let overlay = this.root.querySelector<HTMLElement>(".venue-switch-overlay");
+      if (!overlay) {
+        for (const child of Array.from(this.root.children)) {
+          if (child instanceof HTMLElement) child.inert = true;
+        }
+        overlay = document.createElement("div");
+        overlay.className = "venue-switch-overlay";
+        overlay.innerHTML = `${renderContentLoadingOverlay('Opening venue')}<p class="venue-switch-overlay-message" role="status" aria-live="polite"></p>`;
+        this.root.append(overlay);
+      }
+      const message = overlay.querySelector<HTMLElement>(".venue-switch-overlay-message");
+      if (message) message.textContent = state.venueSwitchMessage || "Opening venue…";
+      return;
+    }
+    if (this.venueSwitchPreviousState) {
+      if (state.venueSwitchStatus === "error") {
+        state = {
+          ...this.venueSwitchPreviousState,
+          venueSwitchStatus: "idle",
+          venueSwitchMessage: "",
+          toast: undefined,
+        };
+      }
+      if (state.venueSwitchStatus !== "error") this.venueSwitchPreviousState = null;
+      this.root.querySelector(".venue-switch-overlay")?.remove();
+      for (const child of Array.from(this.root.children)) {
+        if (child instanceof HTMLElement) child.inert = false;
+      }
+    }
     // Keep the splash DOM intact while only loading progress changes so the
     // bottom loader stays visible.
     if (this.patchSplashProgress(state)) {
@@ -200,6 +239,10 @@ export class UiRoot {
     }
 
     if (this.lastRenderedState) {
+      if (canPatchSocialUpvotes(this.lastRenderedState, state) && patchSocialUpvotes(this.root, state)) {
+        this.lastRenderedState = state;
+        return;
+      }
       if (canPatchProfileUpvotes(this.lastRenderedState, state) && patchProfileUpvotes(this.root, state)) {
         this.lastRenderedState = state;
         return;
@@ -348,7 +391,7 @@ export class UiRoot {
       ? productTourStepsByIds(state.productTourStepIds)
       : initialProductTourSteps();
     const tourStep =
-      showOverlays && state.productTourStepIndex != null
+      (showOverlays || (startupShell === "app" && arFullscreen && tourSteps[state.productTourStepIndex ?? -1]?.surface === "ar")) && state.productTourStepIndex != null
         ? (tourSteps[state.productTourStepIndex] ?? null)
         : null;
     const onNotificationDetail =
@@ -514,9 +557,10 @@ export class UiRoot {
         : null;
 
     this.root.innerHTML = `
+      ${showOnboardingFlow && !showOnboardingScreen ? renderDesktopBrand() : ""}
       ${this.loadingOverlay(state)}
       ${state.locationGateLoading && !isLocationGateAuthStep(state.authStep)
-        ? renderLocationPermissionScreen({ locationGateLoading: true })
+        ? `<div class="location-acquisition-status" role="status" aria-live="polite">${renderBusyLabel("Getting location…")}</div>`
         : ""}
       ${onNavigateMap && showMapBootOverlay ? renderMapBootOverlay(state) : ""}
       ${showOnboardingScreen ? renderOnboardingScreen({
@@ -594,15 +638,18 @@ export class UiRoot {
       ${showLocationRequired ? renderLocationPermissionRequiredScreen({
         locationGateLoading: state.locationGateLoading,
         locationPermanentlyDenied: state.locationPermanentlyDenied,
+        locationPermission: state.locationPermission,
       }) : ""}
       ${showLocationError ? renderLocationErrorScreen({
         locationGateLoading: state.locationGateLoading,
         locationGateError: state.locationGateError,
+        locationFailure: state.locationFailure,
+        locationPermission: state.locationPermission,
       }) : ""}
       ${onFirstVisitHome ? renderFirstVisitVenueScreen(state) : ""}
       ${onReturningHome ? renderReturningHomeScreen(state) : ""}
       ${onNavigateHome ? renderNavigateHubScreen(state) : ""}
-      ${onNavigateMap ? this.homeHeader(state) : ""}
+      ${onNavigateMap ? this.homeHeader(state, app) : ""}
       ${onNavigateMap && !showMapBootOverlay && state.searchQuery.trim() ? this.searchResults(state) : ""}
       ${onNavigateMap ? this.fabs(state, app) : ""}
       ${onNavigateMap && state.locationActionPrompt ? renderLocationActionSheet(state.locationActionPrompt, Boolean(state.markers.origin)) : ""}
@@ -636,7 +683,7 @@ export class UiRoot {
       }) : ""}
       ${showOverlays && onProfileAbout ? renderAboutSettingsScreen() : ""}
       ${showOverlays && onProfilePrivacy ? renderPrivacySettingsScreen() : ""}
-      ${showOverlays && !onProfileOverlay && !onNotificationsInbox ? this.bottomNav(state) : ""}
+      ${showOverlays ? this.bottomNav(state, onProfileOverlay || onNotificationsInbox) : ""}
       ${
         showOverlays && state.guestArGatePrompt
           ? renderGuestArGateDialog(state.guestArGatePrompt, {
@@ -645,7 +692,7 @@ export class UiRoot {
           : ""
       }
       ${
-        onNavigateMap && state.arrivalDialogOpen
+        onNavigateMap && state.arrivalDialogOpen && state.arPresentation !== "fullscreen"
           ? renderArrivalDialog(
               state.route?.destinationName ?? state.markers.destinationLabel,
             )
@@ -681,6 +728,7 @@ export class UiRoot {
       }
     }
 
+    queueMicrotask(() => restoreLocationDialogFocus(this.root));
     this.afterFullRender();
     this.bindOtpInputs(app, focusedOtpIndex);
     this.restoreLoginPasswordDraft(showLogin);
@@ -749,11 +797,6 @@ export class UiRoot {
           searchInput.setSelectionRange(selectionStart, selectionEnd);
         }
       }
-    } else if (onNavigateMap && !tourStep && app.shouldFocusMapSearch()) {
-      app.consumeMapSearchFocus();
-      requestAnimationFrame(() => {
-        this.root.querySelector<HTMLInputElement>("#search-input")?.focus();
-      });
     }
 
     if (focusedVenueInput && !tourStep) {
@@ -863,11 +906,18 @@ export class UiRoot {
     `;
   }
 
-  private homeHeader(state: AppState): string {
+  private homeHeader(state: AppState, app: MapApp): string {
+    const presence = userVenuePresence(state.locationPermission, state.userLocation, app.selectedVenuePresenceAnchor());
+    const notice = presence === "away"
+      ? "Your navigation may be inaccurate because you’re not currently at this venue."
+      : presence === "unknown"
+        ? "Your navigation may be inaccurate because we couldn’t verify that you’re at this venue."
+        : "";
     return `
       <div class="home-header">
         ${this.searchBar(state)}
         ${this.categoryFilters(state)}
+        ${notice ? `<div class="venue-navigation-notice" role="status">${notice}</div>` : ""}
       </div>
     `;
   }
@@ -1060,19 +1110,11 @@ export class UiRoot {
 
   private routeSheet(state: AppState, _app: MapApp): string {
     const summary = buildRouteSheetSummary(state);
-    const navigationPresence = routeNavigationPresencePresentation(state);
     const resetDisabled = summary.isCalculating;
-    const beginDisabled =
-      summary.isCalculating ||
-      state.routeSimulating ||
-      summary.needsReset ||
-      !state.route ||
-      !navigationPresence.enabled;
     const arDisabled =
       summary.isCalculating ||
       summary.needsReset ||
-      !state.route ||
-      !navigationPresence.enabled;
+      !state.route;
 
     return `
       <div class="route-sheet ${summary.isCalculating ? "route-sheet--calculating" : ""} ${summary.needsReset ? "route-sheet--needs-reset" : ""}">
@@ -1097,28 +1139,21 @@ export class UiRoot {
             type="button"
             id="reset-route-sheet-btn"
             class="route-sheet-reset-btn route-sheet-reset-btn--primary"
-          >Reset &amp; start over</button>
+          >Reset route</button>
               `
               : `
-          <button
-            type="button"
-            id="begin-route-btn"
-            class="route-sheet-begin-btn ${beginDisabled ? "is-disabled" : ""}"
-            title="${escapeHtml(navigationPresence.label)}"
-            ${beginDisabled ? "disabled" : ""}
-          >${escapeHtml(summary.beginLabel)}</button>
           <button
             type="button"
             id="reset-route-sheet-btn"
             class="route-sheet-reset-btn ${resetDisabled ? "is-disabled" : ""}"
             ${resetDisabled ? "disabled" : ""}
           >Reset</button>
-          <button type="button" id="open-ar-btn" class="route-sheet-ar-btn" title="${escapeHtml(navigationPresence.label)}" ${arDisabled ? "disabled" : ""}>
+          <button type="button" id="open-ar-btn" class="route-sheet-ar-btn" title="Open AR for this route" ${arDisabled ? "disabled" : ""}>
             <svg class="ar-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M12 3.5 20 8v8l-8 4.5L4 16V8l8-4.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"></path>
               <path d="M12 12.5 20 8M12 12.5v8.5M12 12.5 4 8" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"></path>
             </svg>
-            AR Mode
+            <span class="ar-mobile-copy">AR Mode</span><span class="ar-desktop-copy">AR on mobile</span>
           </button>
               `
           }
@@ -1127,7 +1162,7 @@ export class UiRoot {
     `;
   }
 
-  private bottomNav(state: AppState): string {
+  private bottomNav(state: AppState, desktopOnly = false): string {
     const homeActive = state.activeTab === "home";
     const mapActive = state.activeTab === "map";
     const socialActive = state.activeTab === "social";
@@ -1135,10 +1170,13 @@ export class UiRoot {
     const showNavigateTab = state.homeExperience !== "first-visit";
 
     return `
-      <nav class="bottom-nav" aria-label="Main navigation">
+      <nav class="bottom-nav${desktopOnly ? " bottom-nav--desktop-only" : ""}" aria-label="Main navigation">
+        <div class="desktop-nav-brand"><span class="desktop-nav-mark" aria-hidden="true">f</span><span>fplaces<small>Your places, connected.</small></span></div>
+        <span class="desktop-nav-section">Your space</span>
         <button
           type="button"
           id="nav-home"
+          aria-current="${homeActive ? "page" : "false"}"
           class="bottom-nav-item ${homeActive ? "bottom-nav-item--active" : ""}"
         >
           ${bottomNavHomeIcon}
@@ -1147,6 +1185,7 @@ export class UiRoot {
         ${showNavigateTab ? `<button
           type="button"
           id="nav-map"
+          aria-current="${mapActive ? "page" : "false"}"
           class="bottom-nav-item ${mapActive ? "bottom-nav-item--active" : ""}"
         >
           ${bottomNavNavigateIcon}
@@ -1155,6 +1194,7 @@ export class UiRoot {
         <button
           type="button"
           id="nav-social"
+          aria-current="${socialActive ? "page" : "false"}"
           class="bottom-nav-item ${socialActive ? "bottom-nav-item--active" : ""}"
         >
           ${bottomNavSocialIcon}
@@ -1163,11 +1203,13 @@ export class UiRoot {
         <button
           type="button"
           id="nav-profile"
+          aria-current="${profileActive ? "page" : "false"}"
           class="bottom-nav-item ${profileActive ? "bottom-nav-item--active" : ""}"
         >
           ${bottomNavProfileIcon}
           <span class="bottom-nav-label">Profile</span>
         </button>
+        <div class="desktop-nav-footer"><span class="desktop-nav-footer-icon" aria-hidden="true">↗</span><strong>A new perspective.</strong><span>There’s more to every place.</span></div>
       </nav>
     `;
   }

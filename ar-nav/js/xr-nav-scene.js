@@ -2,9 +2,9 @@
  * 8th Wall camera pipeline + map-anchored world route (demo-grade floor AR).
  */
 (function () {
+  if (window.__fplacesArDesktopBlocked) return;
   const SLOG = () => window.FplacesSlamDiagnostics;
   function injectCalibrationUi() {
-    if (document.getElementById('fplaces-calibrate-btn')) return;
     if (
       new URLSearchParams(window.location.search).get('preload') === '1' &&
       !window.__fplacesLiveViewRequested
@@ -12,16 +12,54 @@
       return;
     }
 
-    const btn = document.createElement('button');
+    const existing = document.getElementById('fplaces-calibrate-btn');
+    const btn = existing || document.createElement('button');
     btn.id = 'fplaces-calibrate-btn';
     btn.type = 'button';
     btn.className = 'calibrate-ar-btn';
     btn.textContent = 'Align route';
-    btn.hidden = !window.FplacesSpatialAlignment?.needsManual;
-    btn.addEventListener('click', () => {
-      window.executeDemoCalibrationFlow?.({ manual: true });
-    });
-    document.body.appendChild(btn);
+    btn.hidden = true;
+    if (!btn.__fplacesAlignBound) {
+      btn.addEventListener('click', () => { window.FplacesAlignmentRequest?.start?.(); });
+      btn.__fplacesAlignBound = true;
+    }
+    if (!existing) document.body.appendChild(btn);
+    if (!document.getElementById('fplaces-floor-height-btn')) {
+      const floorButton = document.createElement('button');
+      floorButton.id = 'fplaces-floor-height-btn';
+      floorButton.type = 'button';
+      floorButton.className = 'floor-height-btn';
+      floorButton.textContent = 'Floor height';
+      const dialog = document.createElement('dialog');
+      dialog.id = 'floor-height-dialog';
+      dialog.setAttribute('aria-labelledby', 'floor-height-title');
+      dialog.innerHTML = `<h2 id="floor-height-title">Place arrows on the floor</h2>
+        <p>Stand still, face the path, and hold your phone at your usual viewing height.</p>
+        <label for="floor-phone-height">Phone height above the floor (meters)</label>
+        <input id="floor-phone-height" type="number" min="0.5" max="2.2" step="0.05" required value="1.35">
+        <p>This estimates a flat floor. Increase the height to lower floating arrows. Keep the phone at that height when applying.</p>
+        <p id="floor-height-feedback" role="status"></p>
+        <button type="button" id="floor-height-apply">Apply floor height</button>
+        <button type="button" id="floor-height-cancel">Cancel</button>`;
+      document.body.appendChild(dialog);
+      const input = dialog.querySelector('input');
+      floorButton.addEventListener('click', () => {
+        input.value = String(window.FPLACES_AR_CONFIG?.phoneHeightM ?? 1.35);
+        dialog.querySelector('#floor-height-feedback').textContent = '';
+        dialog.showModal();
+      });
+      dialog.querySelector('#floor-height-cancel').addEventListener('click', () => dialog.close());
+      dialog.querySelector('#floor-height-apply').addEventListener('click', () => {
+        if (!input.reportValidity()) return;
+        if (window.executeDemoCalibrationFlow?.({ manual: true, phoneHeightM: input.valueAsNumber })) {
+          window.FPLACES_AR_CONFIG.phoneHeightM = input.valueAsNumber;
+          dialog.close();
+        } else {
+          dialog.querySelector('#floor-height-feedback').textContent = 'Face the path and wait for camera tracking, then try again.';
+        }
+      });
+      document.body.appendChild(floorButton);
+    }
     window.FplacesSpatialAlignment?.syncButton?.();
   }
 
@@ -362,12 +400,21 @@
   }
 
   window.executeDemoCalibrationFlow = function executeDemoCalibrationFlow(options = {}) {
+    // Background auto-alignment must not race a user's pending request.
+    if (window.FplacesAlignmentRequest?.pending && !options.fromRequest) return false;
+    const feedback = (message, isError) => {
+      if (!options.quiet) window.FplacesLiveViewHud?.showAlignmentFeedback?.(message, isError);
+    };
     if (!window.FplacesSpatialAlignment?.canCalibrate(options.manual)) {
-      window.FplacesLiveViewHud?.setStatus?.('Wait for tracking, then tap Align route.', true);
+      if (options.manual && !options.quiet) {
+        const reason = window.FplacesSpatialAlignment?.calibrationBlockReason?.(true) || 'Alignment is not ready. Wait for tracking and retry.';
+        feedback(reason, true);
+        window.FplacesArDebug?.log?.('XR', 'Manual alignment blocked', { reason });
+      }
       return false;
     }
     if (!window.FplacesCameraStart?.isStarted?.()) {
-      window.FplacesLiveViewHud?.setStatus?.('Start the camera, then tap Align route.', true);
+      feedback('Start the camera, then tap Align route.', true);
       return false;
     }
 
@@ -377,7 +424,7 @@
     const snap = resolveCalibrationAnchor(nav);
 
     if (!snap || !path.length) {
-      window.FplacesLiveViewHud?.setStatus?.(
+      feedback(
         'Route not ready. Wait for the map route to sync, then calibrate.',
         true,
       );
@@ -387,12 +434,12 @@
     const scene = window.__fplacesXrScene;
     const cam = window.__fplacesXrCamera;
     if (!scene) {
-      window.FplacesLiveViewHud?.setStatus?.('Camera is getting ready. Try Align route again shortly.', true);
+      feedback('Camera is getting ready. Try Align route again shortly.', true);
       return false;
     }
 
     if (!cam?.position || ![cam.position.x, cam.position.y, cam.position.z].every(Number.isFinite)) {
-      window.FplacesLiveViewHud?.setStatus?.('Camera position unavailable. Hold the phone steady and retry alignment.', true);
+      feedback('Camera position unavailable. Hold the phone steady and retry alignment.', true);
       return false;
     }
     const floorId = nav?._trackedFloorId ?? snap.floorId;
@@ -400,10 +447,15 @@
     // Reuse a height only while its world frame and floor are still valid.
     // Tracking/floor invalidation clears this reference in Phase 2.
     const ground = anchor?.isCalibrated && anchor.ground?.floorId === floorId ? anchor.ground : null;
+    const phoneHeightM = options.phoneHeightM ?? window.FPLACES_AR_CONFIG?.phoneHeightM ?? 1.35;
+    if (!Number.isFinite(phoneHeightM) || phoneHeightM < 0.5 || phoneHeightM > 2.2) return false;
+    // Sample once in this world frame; do not let raising the phone lift the floor.
+    const groundY = options.phoneHeightM == null && ground
+      ? ground.y : cam.position.y - phoneHeightM;
     const routeBearing = nav?.getTargetBearingDegrees?.();
     const alignment = resolveWorldAlignment(cam, routeBearing);
     if (!alignment || !Number.isFinite(alignment.yawOffsetDeg)) {
-      window.FplacesLiveViewHud?.setStatus?.('Heading unavailable. Wait for tracking, then retry alignment.', true);
+      feedback('Heading unavailable. Wait for tracking, then retry alignment.', true);
       return false;
     }
     window.FplacesWorldRoute?.invalidate?.("calibration");
@@ -418,15 +470,15 @@
             yawOffsetDeg: alignment.yawOffsetDeg,
             slamX: cam?.position?.x,
             slamZ: cam?.position?.z,
-            groundY: ground?.y,
-            groundKind: ground?.kind,
+            groundY,
+            groundKind: 'user-height-estimate',
             floorId,
           }
         : undefined,
     );
 
     if (!calibrated) {
-      window.FplacesLiveViewHud?.setStatus?.('Route position unavailable. Wait for the map position, then retry alignment.', true);
+      feedback('Route position unavailable. Wait for the map position, then retry alignment.', true);
       return false;
     }
 
@@ -458,11 +510,12 @@
       );
     }
 
-    window.FplacesLiveViewHud?.setStatus?.('Route realigned using estimated floor height. Tap Align route if it drifts.');
+    feedback('Route aligned. Arrows use the estimated floor height.', false);
     return true;
   };
 
   window.FplacesArCalibrationUi = { inject: injectCalibrationUi };
+  if (window.document?.body) injectCalibrationUi();
 
   function slamTrackingLabel() {
     if (!window.FplacesCameraStart?.isStarted?.()) return 'Tap Start for camera';
@@ -709,13 +762,13 @@
         },
 
         listeners: [
-          { event: 'reality.trackingstatus', process: ({ detail }) => window.FplacesSpatialAlignment?.observe(detail?.status) },
+          { event: 'reality.trackingstatus', process: event => window.FplacesSpatialAlignment?.observe(event?.status ?? event?.detail?.status) },
           { event: 'reality.cameraconfigured', process: ({ detail }) => {
             if (detail?.recenter) window.FplacesSpatialAlignment?.invalidate('World frame changed.');
           } },
         ],
-        onDetach() { window.FplacesSpatialAlignment?.invalidate('Camera detached.'); },
-        onPaused() { window.FplacesSpatialAlignment?.invalidate('Camera paused.'); },
+        onDetach() { window.FplacesAlignmentRequest?.cancel?.(); window.FplacesTrailStability?.reset?.(xrScene); window.FplacesSpatialAlignment?.invalidate('Camera detached.'); },
+        onPaused() { window.FplacesAlignmentRequest?.cancel?.(); window.FplacesSpatialAlignment?.invalidate('Camera paused.'); },
         onResume() { window.FplacesSpatialAlignment?.invalidate('Camera resumed.'); },
         onUpdate({ processCpuResult } = {}) {
           window.FplacesSpatialAlignment?.observe(processCpuResult?.reality?.trackingStatus);
@@ -726,6 +779,7 @@
           if (xr?.scene && xr?.camera) {
             ensureCameraFeedVisible(xr.scene, xr.camera, THREE, xr.renderer);
           }
+          window.FplacesSpatialAlignment?.observePose?.(xrCamera);
           if (xrCamera && cfg.useSlamHeading !== false) {
             window.FplacesSlamHeading?.update?.(xrCamera);
           }
@@ -751,6 +805,9 @@
           const now = performance.now();
           if (now - lastAuxAt >= 120) {
             lastAuxAt = now;
+            if (!window.FplacesAnchorEngine?.isCalibrated && window.FplacesSpatialAlignment?.canCalibrate(false)) {
+              window.__fplacesTryAutoCalibrate?.('tracking-ready');
+            }
             if (
               xrScene &&
               window.FplacesAnchorEngine?.isCalibrated &&
@@ -767,6 +824,7 @@
             }
             window.FplacesVisualTrackingMonitor?.tick?.();
           }
+          window.FplacesTrailStability?.update?.(xrScene);
           const needHud = now - lastHudAt >= 200;
           const needSimTick = navigator.positionSource === 'simulator';
           if (needHud || needSimTick) {
@@ -796,7 +854,10 @@
           window.XR8.Threejs.configure({ renderCameraTexture: true });
         }
         if (window.XR8?.XrController?.configure) {
-          window.XR8.XrController.configure({ enableLighting: false });
+          // Route geometry, arrow dimensions and phone height are all meters.
+          // Responsive scale normalizes the initial camera pose instead.
+          window.XR8.XrController.configure({ enableLighting: false, scale: 'absolute' });
+          window.__fplacesXrScaleMode = 'absolute';
         }
 
         const rendererPatch = window.FplacesXrRendererPatch?.createModule?.();

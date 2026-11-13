@@ -214,14 +214,9 @@
     const configured = cfg().trailMembershipStableMs;
     const delay = Number.isFinite(configured) ? Math.max(0, Math.min(500, configured)) : 180;
     const accepted = membershipGate.accept([...desiredKeys].join('|'), performance.now(), delay);
-    if (!accepted) {
-      // Keep existing membership while still refreshing unchanged transforms.
-      desired.forEach(place => {
-        const retained = group.children.find(child => child.userData.segmentKey === segmentKey(place));
-        if (retained) { retained.position.set(place.x, place.y, place.z); retained.rotation.y = place.rotationY ?? 0; }
-      });
-      return;
-    }
+    // A retained slot belongs to this geometry identity and anchor revision.
+    // Only replacement geometry may move it; progress updates change membership.
+    if (!accepted) return;
 
     [...group.children].forEach((child) => {
       const key = child.userData?.segmentKey;
@@ -239,12 +234,7 @@
 
     desired.forEach((place) => {
       const key = segmentKey(place);
-      if (have.has(key)) {
-        const retained = group.children.find(child => child.userData?.segmentKey === key);
-        retained.position.set(place.x, place.y, place.z);
-        retained.rotation.y = place.rotationY ?? 0;
-        return;
-      }
+      if (have.has(key)) return;
       spawnedKeys.add(key);
       spawnPlacement(THREE, group, place, density);
     });
@@ -351,6 +341,7 @@
     if (now - lastVisualsAt < 2) return;
     lastVisualsAt = now;
     trailGroup.children.forEach((child) => applyFadeIn(child, now));
+    window.FplacesSpatialAlignment?.sampleArrowVisibility?.(cameraRef, trailGroup, now);
 
     if (window.FplacesTrailDiagnostics?.enabled) window.FplacesTrailDiagnostics.sample(cameraRef, trailGroup, now);
     if (!destinationGroup) return;

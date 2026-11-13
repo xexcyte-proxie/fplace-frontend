@@ -24,6 +24,6 @@ describe('AR icon assets', () => {
     ]) {
       expect(icons).toContain(`${name}:`);
     }
-    expect(html).toContain('./js/ui-icons.js?v=20260923-inline-icons-v1');
+    expect(html).toMatch(/\.\/js\/ui-icons\.js\?v=[^"\s]+/);
   });
 });

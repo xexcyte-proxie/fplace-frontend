@@ -6,7 +6,7 @@
 
   window.FPLACES_AR_CONFIG = {
     /** Bumped when AR camera/SLAM boot changes - check console on load. */
-    buildId: "20261027-align-conditional-v5",
+    buildId: "20261113-mvp-ar-integration-v1",
     eighthWallAppKey: "",
     xrMode: "auto",
     arrowDistanceM: 2.5,
@@ -41,20 +41,22 @@
     trailMinCameraDepthM: 0.8,
     trailCameraFadeM: 0.6,
     trailMembershipStableMs: 180, // Stable slot set before noncritical creation/removal.
-    groundOffsetM: 0.04, // Above the estimated horizontal walking surface.
+    phoneHeightM: 1.35, // Camera height above the floor; adjustable in Live View.
+    groundOffsetM: 0.02, // Above the estimated horizontal walking surface.
     /** Sliding trail; retain meshes until their grid marks leave the window. */
     useIncrementalPath: true,
-    incrementalPathHorizonM: 16,
+    trackingSettleMs: 1000, // Require continuous healthy tracking before showing the trail.
+    incrementalPathHorizonM: 8,
     /** Drop a chevron once the user is this close along the path (meters). */
     incrementalPathPassM: 0.8,
     /** Refuse a second chevron closer than this in world XZ (meters). */
     incrementalPathMinSeparationM: 1,
     incrementalPathSpacingM: 2,
-    incrementalPathMaxVisible: 8,
+    incrementalPathMaxVisible: 6,
     /** Legacy density caps also constrain the incremental trail. */
     nearFieldStartM: 6,
     nearFieldSpacingM: 2,
-    nearFieldMaxArrows: 8,
+    nearFieldMaxArrows: 6,
     /** Legacy scale fallback when trailArrowScale is absent. */
     nearFieldArrowScale: 1,
     nearFieldLeadGapM: 2,

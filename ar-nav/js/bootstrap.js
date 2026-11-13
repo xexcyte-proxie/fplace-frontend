@@ -2,6 +2,7 @@
  * Bootstraps 8th Wall XR or fallback mode after route is available.
  */
 (function () {
+  if (window.__fplacesArDesktopBlocked) return;
   const cfg = window.FPLACES_AR_CONFIG || {};
   const DBG = () => window.FplacesArDebug;
   const SLOG = () => window.FplacesSlamDiagnostics;
@@ -63,6 +64,7 @@
 
   function parkLiveView() {
     window.__fplacesLiveViewParked = true;
+    window.FplacesAlignmentRequest?.cancel?.();
     window.__fplacesLiveViewRequested = false;
     try {
       window.XR8?.stop?.();
@@ -127,10 +129,12 @@
   }
 
   function activateLiveView(options) {
+    window.FplacesArGuidance?.open();
     applyLaunchConfig(options);
     const wasParked = !!window.__fplacesLiveViewParked;
     window.__fplacesLiveViewRequested = true;
     window.__fplacesLiveViewParked = false;
+    window.FplacesArCalibrationUi?.inject?.();
     if (started) {
       if (wasParked) resumeAfterPark();
       return true;
@@ -250,17 +254,13 @@
     document.head.appendChild(xr);
   }
 
-  function hideCalibrationButton() {
-    const btn = document.getElementById('fplaces-calibrate-btn');
-    if (btn) btn.style.display = 'none';
-  }
-
   function recoverSlamSession(reason) {
     if (window.__fplacesLiveViewParked) return;
     if (!window.__fplacesLiveViewRequested && !window.FplacesCameraStart?.isStarted?.()) {
       return;
     }
     window.FplacesSpatialAlignment?.invalidate?.('Camera recovering.');
+    window.FplacesArCalibrationUi?.inject?.();
     window.__fplacesFallbackTriggered = false;
     window.__fplacesExpectSlam = true;
     activeMode = 'xr';
@@ -443,6 +443,7 @@
       navigatorInstance.route?.pathCoordinates?.length;
     if (!routeReady) return false;
     if (typeof window.executeDemoCalibrationFlow !== 'function') return false;
+    if (!window.FplacesSpatialAlignment?.canCalibrate(false)) return false;
 
     const alreadyCalibrated = window.FplacesAnchorEngine?.isCalibrated;
     const worldAttached = window.FplacesWorldRoute?.isAttached?.();
@@ -461,13 +462,14 @@
       }
     }
 
-    window.executeDemoCalibrationFlow();
+    if (alreadyCalibrated) return true; // Missing/offscreen arrows must not re-anchor a valid world.
+    const calibrated = window.executeDemoCalibrationFlow();
     DBG()?.log('Bootstrap', 'autoCalibrate executed', {
       label,
       worldAttached,
       alreadyCalibrated,
     });
-    return true;
+    return calibrated === true;
   }
 
   window.__fplacesTryAutoCalibrate = tryAutoCalibrate;

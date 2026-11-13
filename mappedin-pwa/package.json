@@ -6,10 +6,13 @@
   "scripts": {
     "dev": "vite",
     "dev:http": "VITE_DEV_HTTP=1 vite",
-    "test": "vitest run",
+    "test": "vitest run --exclude 'scripts/**'",
+    "test:unit": "vitest run src --exclude '**/*.e2e.test.ts'",
+    "test:deployment": "node --test scripts/vercel-output.test.mjs",
     "slop": "node scripts/detect-slop.mjs",
-    "prebuild": "npm run copy:ar:public",
+    "prebuild": "npm run check:ar && npm run copy:ar:public",
     "build": "tsc && vite build",
+    "check:ar": "node scripts/check-ar-scripts.mjs",
     "copy:ar:public": "node scripts/copy-ar-public.mjs",
     "preview": "vite preview"
   },

@@ -47,6 +47,21 @@ describe('deterministic visibility sequences', () => {
     expect(group.children).not.toContain(initial[0]); expect(group.children[0]).toBe(initial[1]);
     expect(events('remove')).toMatchObject([{ slot: 'seg:6', reason: 'slot-window-change' }]);
   });
+  it('replenishes the six-arrow grid along the entire route without rebuilding stable geometry', () => {
+    const { c, scene, advance } = setup(); const identity = {}; const seen = new Set<number>();
+    let group: any;
+    for (let along = 0; along < 39; along += .5) {
+      const refresh = () => c.FplacesIncrementalPath.extend(THREE, scene, straight.map(p => ({ ...p })), {
+        geometryIdentity: identity, alongPathM: along, cameraX: 0, cameraZ: -along,
+      });
+      const next = refresh(); if (group) expect(next).toBe(group); group = next;
+      advance(240); refresh(); expect(group.children.length).toBeLessThanOrEqual(6);
+      for (const child of group.children) {
+        const mark = child.userData.alongM; expect(mark % 2).toBe(0); expect(mark).toBeLessThan(40); seen.add(mark);
+      }
+    }
+    expect([...seen].sort((a, b) => a - b)).toEqual(Array.from({ length: 19 }, (_, i) => (i + 1) * 2));
+  });
   it('permits deliberate backward travel without permanently increasing progress', () => {
     const { advance, extend, events } = setup(); const group = extend(7); const retained = group.children[0];
     advance(); extend(5); advance(240); extend(5);
@@ -98,6 +113,9 @@ describe('deterministic visibility sequences', () => {
   it('clears on tracking loss and requires explicit valid recovery', () => {
     const { c, load, scene, extend, events } = setup();
     load('anchorEngine'); load('spatial-alignment');
+    c.__fplacesNavigator.route = { pathCoordinates: [{}, {}] }; c.__fplacesNavigator.getTargetBearingDegrees = () => 0;
+    c.__fplacesXrScene = scene; c.__fplacesXrCamera = {}; c.FplacesCameraStart = { isStarted: () => true };
+    c.FplacesOrientationCompass = { getRawCompassHeading: () => 0 };
     c.FplacesAnchorEngine.calibrate({ latitude: 0, longitude: 0 });
     c.FplacesWorldRoute = { invalidate: (reason: string) => c.FplacesIncrementalPath.dispose(scene, reason) };
     extend(); c.FplacesSpatialAlignment.observe('NORMAL'); c.FplacesSpatialAlignment.observe('LIMITED');
@@ -159,5 +177,36 @@ describe('orientation is not walking evidence', () => {
     const before = nav.getDisplayAlongPathMeters(5); advance(100);
     expect(nav.getDisplayAlongPathMeters(5)).toBeGreaterThanOrEqual(before);
     expect(nav._authoritativeAlongPathM).toBe(5);
+  });
+});
+
+describe('tracking visibility and stationary reference', () => {
+  it('gates route visuals and keeps a separate diagnostic arrow fixed across progress changes', () => {
+    const h = setup(); h.load('trail-stability');
+    const anchor = { isCalibrated: true, revision: 1 };
+    h.c.FplacesAnchorEngine = { instance: anchor };
+    let stable = false;
+    h.c.FplacesSpatialAlignment = { isVisualTrackingStable: () => stable };
+    const group = h.extend();
+    h.c.FplacesTrailStability.update(h.scene); expect(group.userData.trackingVisible).toBe(false);
+    expect(group.children[0].children[0].material.visible).toBe(false);
+    const destination = new THREE.Group(); destination.name = 'ar_navigation_destination';
+    destination.visible = false; h.scene.add(destination);
+    stable = true; h.c.FplacesTrailStability.update(h.scene);
+    expect(destination.visible).toBe(false); expect(group.userData.trackingVisible).toBe(true);
+    expect(group.children[0].children[0].material.visible).toBe(true);
+    expect(h.scene.getObjectByName('ar_stability_reference')).toBeUndefined();
+    h.c.FplacesTrailStability.setDebugEnabled(true); h.c.FplacesTrailStability.update(h.scene);
+    const reference = h.scene.getObjectByName('ar_stability_reference');
+    const position = { ...reference.position };
+    h.advance(240); h.extend(9); h.advance(240); h.extend(9);
+    h.c.FplacesTrailStability.update(h.scene);
+    expect(h.scene.getObjectByName('ar_stability_reference')).toBe(reference);
+    expect({ ...reference.position }).toEqual(position);
+    stable = false; h.c.FplacesTrailStability.update(h.scene);
+    expect(group.userData.trackingVisible).toBe(false);
+    expect(group.children[0].children[0].material.visible).toBe(false); expect(reference.visible).toBe(false);
+    anchor.isCalibrated = false; h.c.FplacesTrailStability.update(h.scene);
+    expect(h.scene.getObjectByName('ar_stability_reference')).toBeUndefined();
   });
 });

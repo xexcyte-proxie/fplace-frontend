@@ -475,6 +475,7 @@ export interface AppState {
   locationPermanentlyDenied: boolean;
   /** User-facing message on the Location Error gate. */
   locationGateError: string | null;
+  locationFailure: import('./location/domain/geolocation-permission').LocationFailureKind | null;
   blueDotStatus: BlueDotStatus;
   blueDotFollowing: boolean;
   routeSimulating: boolean;
@@ -524,6 +525,8 @@ export interface AppState {
   /** Venue search on the returning-user home screen. */
   homeVenueSearchQuery: string;
   /** Navigate Discover dialog for picking which venue's expectations to view. */
+  venueSwitchStatus: 'idle' | 'loading' | 'slow' | 'error';
+  venueSwitchMessage: string;
   navigateDiscoverVenuePickerOpen: boolean;
   navigateDiscoverVenuePickerLoading: boolean;
   navigateVenuePickerMode: "discover" | "ar";
@@ -668,6 +671,7 @@ export const initialAppState = (): AppState => ({
   locationGateLoading: false,
   locationPermanentlyDenied: false,
   locationGateError: null,
+  locationFailure: null,
   blueDotStatus: "off",
   blueDotFollowing: false,
   routeSimulating: false,
@@ -697,6 +701,8 @@ export const initialAppState = (): AppState => ({
   navigateView: "home",
   homeExperience: "returning",
   homeVenueSearchQuery: "",
+  venueSwitchStatus: 'idle',
+  venueSwitchMessage: '',
   navigateDiscoverVenuePickerOpen: false,
   navigateDiscoverVenuePickerLoading: false,
   navigateVenuePickerMode: "discover",

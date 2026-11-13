@@ -103,7 +103,7 @@ function locationCopy(
   if (state.blueDotStatus === 'active') {
     return {
       label: 'Live location ready',
-      body: 'Use your current position as the start point when you begin a route.',
+      body: 'Use your location as your route’s start.',
     };
   }
   if (state.userLocation) {
@@ -154,7 +154,7 @@ function routeStage(
   if (state.route) {
     return {
       label: 'Route ready',
-      body: 'Begin on the 2D map, then switch to AR when camera guidance helps.',
+      body: 'Choose a route on the map, then switch to AR.',
       tone: 'active',
     };
   }
@@ -190,7 +190,8 @@ export function renderNavigateHubScreen(state: AppState): string {
   const navigateLoading =
     venueContent == null ||
     state.mapStatus === 'initial' ||
-    state.mapStatus === 'loading';
+    state.mapStatus === 'loading' ||
+    state.navigateDiscoverVenuePickerLoading;
   const content = venueContent ?? {
     recentlyVisited: [],
     otherVenues: [],
@@ -267,8 +268,8 @@ export function renderNavigateHubScreen(state: AppState): string {
             <span class="first-visit-action-icon" aria-hidden="true">
               ${firstVisitCameraIcon}
             </span>
-            <span class="first-visit-action-title">Try AR</span>
-            <span class="first-visit-action-copy">Point your camera to navigate</span>
+            <span class="first-visit-action-title"><span class="ar-mobile-copy">Try AR</span><span class="ar-desktop-copy">AR on mobile</span></span>
+            <span class="first-visit-action-copy"><span class="ar-mobile-copy">Point your camera to navigate</span><span class="ar-desktop-copy">Open fplaces on your phone to use AR</span></span>
           </button>
         </div>
 
@@ -281,7 +282,8 @@ export function renderNavigateHubScreen(state: AppState): string {
           ${venueSections}
         </div>
       </div>
-      ${navigateLoading ? renderContentLoadingOverlay('Loading navigate') : ''}
+      ${(state.venueSwitchStatus === 'loading' || state.venueSwitchStatus === 'slow') && state.venueSwitchMessage ? `<p role="status">${escapeHtml(state.venueSwitchMessage)}</p>` : ''}
+      ${navigateLoading && state.venueSwitchStatus !== 'error' && state.venueSwitchStatus !== 'slow' && !state.navigateDiscoverVenuePickerOpen ? renderContentLoadingOverlay('Loading navigate') : ''}
       ${venuePicker}
       ${arPrompt}
     </section>

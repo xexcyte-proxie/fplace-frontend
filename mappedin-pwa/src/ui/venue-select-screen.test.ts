@@ -38,7 +38,7 @@ describe('renderVenueSelectScreen', () => {
     expect(html).toContain('id="venue-select-gates-heading"');
     expect(html).toContain('id="venue-select-enter-btn"');
     // ui-root restores scroll on this host across full rebuilds (gate tap, live location).
-    expect(html).toContain('class="venue-select-body"');
+    expect(html).toMatch(/class="venue-select-body(?: [^"]*)?"/);
     expect(html).toContain('data-venue-id="1"');
     expect(html).toContain('data-gate-id="2"');
     expect(html).toContain('Where are you today?');
