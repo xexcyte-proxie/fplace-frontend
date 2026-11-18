@@ -6,7 +6,7 @@
 
   window.FPLACES_AR_CONFIG = {
     /** Bumped when AR camera/SLAM boot changes - check console on load. */
-    buildId: "20261113-mvp-ar-integration-v1",
+    buildId: "20261117-ar-spatial-v9",
     eighthWallAppKey: "",
     xrMode: "auto",
     arrowDistanceM: 2.5,
@@ -41,11 +41,15 @@
     trailMinCameraDepthM: 0.8,
     trailCameraFadeM: 0.6,
     trailMembershipStableMs: 180, // Stable slot set before noncritical creation/removal.
-    phoneHeightM: 1.35, // Camera height above the floor; adjustable in Live View.
+    /** Engineering estimate, sampled once at registration; never floor evidence. */
+    estimatedCameraHeightM: 1.5,
+    /** Explicit development opt-in; never qualifies production localization. */
+    experimentalGpsAr: params.get('experimentalGpsAr') === '1',
     groundOffsetM: 0.02, // Above the estimated horizontal walking surface.
     /** Sliding trail; retain meshes until their grid marks leave the window. */
     useIncrementalPath: true,
-    trackingSettleMs: 1000, // Require continuous healthy tracking before showing the trail.
+    initialTrackingSettleMs: 0, // Draw on the first healthy frame of a new camera session.
+    trackingSettleMs: 1000, // Settle tracking after an interruption before realignment.
     incrementalPathHorizonM: 8,
     /** Drop a chevron once the user is this close along the path (meters). */
     incrementalPathPassM: 0.8,

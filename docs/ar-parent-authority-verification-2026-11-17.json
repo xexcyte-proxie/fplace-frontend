@@ -1,0 +1,276 @@
+{
+  "date": "2026-11-17",
+  "timeZone": "Africa/Lagos",
+  "head": "e6f6c5ef8ceac32fd433501081c6f5c08a58fd77",
+  "verdict": "partially_enforced; full single-parent navigation authority not satisfied",
+  "scope": "Verification/tests/report only; no existing production or 2D navigation edits",
+  "preservation": {
+    "preExistingNonIgnoredFilesHashed": 572,
+    "changedFiles": [],
+    "startDigest": "45fd9fdb3e1cda1dc822d99aba1578ef22a7302ed323dacbe98440320d863bbd",
+    "endDigest": "45fd9fdb3e1cda1dc822d99aba1578ef22a7302ed323dacbe98440320d863bbd"
+  },
+  "focusedIntegration": {
+    "passed": 29,
+    "failed": 0,
+    "skipped": 0,
+    "consistencyAndIsolationCases": 20,
+    "knownDiscrepancyCharacterizations": 9,
+    "command": "VITE_ALLOW_REMOTE_AR=0 VITE_ALLOW_REMOTE_POSTING=0 node node_modules/vitest/vitest.mjs run src/services/ar-authority.integration.test.ts --config vitest.stabilization.config.ts --configLoader runner --no-cache",
+    "cwd": "mappedin-pwa",
+    "caseResults": [
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge hands off the selected route and metadata with crossOrigin=false",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge hands off the selected route and metadata with crossOrigin=true",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge consumes exactly the accepted 0 metres and remaining distance across the L-turn",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge consumes exactly the accepted 8 metres and remaining distance across the L-turn",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge consumes exactly the accepted 12 metres and remaining distance across the L-turn",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge consumes exactly the accepted 25 metres and remaining distance across the L-turn",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge consumes exactly the accepted 48 metres and remaining distance across the L-turn",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge uses the committed point rather than display smoothing or a later projected segment",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge applies parent forward and backward corrections without inventing physical movement",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge cannot move the parent or child clock from camera translation, raw GPS, heading, elapsed time or rendering",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge rejects queued old progress after newer progress or a new selected route",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge updates geometry and parent leg metadata without reopening the frame",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge does not confirm arrival from endpoint proximity; only consumes the parent completion flag",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge reconstructs stable world-space meshes from the parent geometry; calibration and motion never write navigation state",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge suppresses spatial materials and commands on degraded evidence without changing parent progress",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge propagates a normal floor change from the parent committed point after passing the connector",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Enforced parent authority through the actual PWA \u2192 AR bridge metadata-only route replay preserves the current clock and sequence guard",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "Confirmed authority gaps \u2014 characterization, not architectural acceptance AUTH-01: the actual parent instructions are delivered but the AR primary ignores them",
+        "status": "passed",
+        "kind": "known discrepancy characterization; desired requirement unmet"
+      },
+      {
+        "name": "Confirmed authority gaps \u2014 characterization, not architectural acceptance AUTH-02: AR invents a turn from geometry when the parent instruction is continue",
+        "status": "passed",
+        "kind": "known discrepancy characterization; desired requirement unmet"
+      },
+      {
+        "name": "Confirmed authority gaps \u2014 characterization, not architectural acceptance AUTH-03: selecting the next parent leg updates metadata but not the child maneuver or visual section",
+        "status": "passed",
+        "kind": "known discrepancy characterization; desired requirement unmet"
+      },
+      {
+        "name": "Confirmed authority gaps \u2014 characterization, not architectural acceptance AUTH-04: authoritative connector metadata is retained but reclassified independently by AR",
+        "status": "passed",
+        "kind": "known discrepancy characterization; desired requirement unmet"
+      },
+      {
+        "name": "Confirmed authority gaps \u2014 characterization, not architectural acceptance AUTH-05: the observed parent floor can change at a zero-distance connector while the child remains on the old route floor",
+        "status": "passed",
+        "kind": "known discrepancy characterization; desired requirement unmet"
+      },
+      {
+        "name": "Confirmed authority gaps \u2014 characterization, not architectural acceptance AUTH-06: snapshot has no committed maneuver/leg decision; AR reconstructs it",
+        "status": "passed",
+        "kind": "known discrepancy characterization; desired requirement unmet"
+      },
+      {
+        "name": "Confirmed authority gaps \u2014 characterization, not architectural acceptance AUTH-07: cross-origin incremental state sync drops route/leg metadata while progress still arrives",
+        "status": "passed",
+        "kind": "known discrepancy characterization; desired requirement unmet"
+      },
+      {
+        "name": "AUTH-08: parent-live floor consumption leaves the renderer tracked floor stale after a normal transition",
+        "status": "passed",
+        "kind": "known discrepancy characterization; desired requirement unmet"
+      },
+      {
+        "name": "phone rotation changes secondary coaching, not the route decision or parent state",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "AUTH-09: in-session reroute through the actual synchronizer is relabeled with the old route identity and rejected",
+        "status": "passed",
+        "kind": "known discrepancy characterization; desired requirement unmet"
+      },
+      {
+        "name": "consumes the real parent arrival predicate and never applies a more permissive AR proximity threshold",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      },
+      {
+        "name": "presents the same primary instruction as the parent on an agreed straight-route state",
+        "status": "passed",
+        "kind": "consistency/isolation verification"
+      }
+    ]
+  },
+  "fullRegression": {
+    "passed": 1149,
+    "failed": 0,
+    "skipped": 4,
+    "command": "VITE_ALLOW_REMOTE_AR=0 VITE_ALLOW_REMOTE_POSTING=0 node node_modules/vitest/vitest.mjs run --config vitest.stabilization.config.ts --configLoader runner --no-cache",
+    "cwd": "mappedin-pwa",
+    "environmentFilesEdited": false,
+    "note": "After the full run, the existing isolation case was strengthened to activate/update actual SLAM fusion. The final 29-case focused suite passed again; production inputs were unchanged."
+  },
+  "otherChecks": {
+    "typescript": "pass",
+    "classicScriptSyntaxAndReferences": {
+      "result": "pass",
+      "scripts": 48
+    },
+    "gitDiffWhitespace": "pass"
+  },
+  "findings": {
+    "AUTH-01": {
+      "observed": "Parent Continue Straight in 10 m; child Turn Right in 40 m at accepted distance 8 m",
+      "requiredFix": "Consume parent maneuver/instruction; do not reinterpret step-distance text"
+    },
+    "AUTH-02": {
+      "observed": "Parent Continue straight; child geometry-derived Turn right in 2 m",
+      "requiredFix": "Remove parent-live turn generation and local activation threshold"
+    },
+    "AUTH-03": {
+      "observed": "Parent selected leg 1 and text delivered; child Continue straight and visual section 0",
+      "requiredFix": "Explicitly distinguish selected/display leg from committed navigation leg; consume parent decision"
+    },
+    "AUTH-04": {
+      "observed": "Parent ramp metadata retained; child classifier returns unknown",
+      "requiredFix": "Use parent transition identity and metadata"
+    },
+    "AUTH-05": {
+      "observed": "At zero-horizontal connector parent floor/evidence B; committed sampled point and child A; guidance correctly withheld",
+      "requiredFix": "Publish accepted floor-transition state; fail closed if parent decision remains ambiguous"
+    },
+    "AUTH-06": {
+      "observed": "Live snapshot has committed segmentIndex but no maneuver index, active leg or instruction decision",
+      "requiredFix": "Versioned atomic parent decision snapshot"
+    },
+    "AUTH-07": {
+      "observed": "Cross-origin progress reaches 12 m; no incremental route metadata message emitted",
+      "requiredFix": "Implement actual cross-origin/rejection postMessage state fallback"
+    },
+    "AUTH-08": {
+      "observed": "After normal transition child position B, tracked floor A, visual section on A",
+      "requiredFix": "Atomically apply parent accepted floor/segment/leg to renderer state"
+    },
+    "AUTH-09": {
+      "observed": "Actual in-session reroute is stamped with prior version; receiver rejects payload geometry and retains old route",
+      "requiredFix": "Separate session ownership from route identity; update accepted route context consistently before full reroute delivery"
+    }
+  },
+  "newFiles": [
+    "mappedin-pwa/test-support/parent-ar-integration.ts",
+    "mappedin-pwa/src/services/ar-authority.integration.test.ts",
+    "docs/ar-parent-authority-report-2026-11-17.md",
+    "docs/ar-parent-authority-verification-2026-11-17.json"
+  ],
+  "inputSha256": {
+    "mappedin-pwa/src/services/map-app.ts": "62fd240c646693f6ef61041eaed35c7a163d3bd862a81611c269d580d171a865",
+    "mappedin-pwa/src/types.ts": "95e010a0ba880394f4b126d0f7e9b1d417c275129fda231dc088100192ba0f39",
+    "mappedin-pwa/src/position/types.ts": "f3695317c5291bdbcd1f8a93b491d1daeb7539a5cac0dd6e60a7cc2a7df0c9ec",
+    "mappedin-pwa/src/routing/build-route-payload.ts": "c2ebaf9c987d6c03221e27df463be4d2a4b830acc235d93a36dae713435f8104",
+    "mappedin-pwa/src/routing/navigation-state-synchronizer.ts": "616f7f721fe734f30ae2ab0554d917ff61e987f8693a2ce67f4d5a2b3b97e531",
+    "mappedin-pwa/src/routing/route-leg-builder.ts": "8dba7d3d06a3733c495f71db79a298e9c38085165e10c0b473c1623a7ba44eb2",
+    "mappedin-pwa/src/routing/route-progress.ts": "489d81dc428b19b65f2065ba6799a9cab65bfd99a66be2a5d870f3aa4000c5dd",
+    "mappedin-pwa/src/routing/coordinate-transformation-service.ts": "f1af033ff4fea20f3bf1073378e7438aac226061035b501db3ccc9fac23834ba",
+    "mappedin-pwa/src/routing/floor-propagation-engine.ts": "b7672a8a0a7890f6d5997f48510eb76c63c24bcc5e47fbe9364531b72877f95f",
+    "mappedin-pwa/src/utils/route-helpers.ts": "f3d0534c365423ae8bc8166a9080477c316fe3b58c2846b03ce91023382ac5b7",
+    "mappedin-pwa/src/position/domain/spatial-snapshot.ts": "09cb7239842ce00b9f7da2d3222fc15d45dd36cf9ad6910536588281988760de",
+    "mappedin-pwa/src/position/bridge.ts": "ecfc8b4f0ba355e05592ed2fdeb960315fe3c9b3c26a4b27a6708c69f722146a",
+    "mappedin-pwa/src/ui/ar-navigation-data.ts": "9d96e2127a570f4b8e4e3a2fb4621a97c66834233047e655263de9e1386247b3",
+    "mappedin-pwa/src/ui/live-navigation-ui.ts": "9c25bc8b347a769452aa48af9f5f76e586915886751d6c46f9c0d14e9ededc29",
+    "ar-nav/js/route-bridge.js": "456fb0ac6a864efe6f88663f2c7022ec63537bcb12b29a3985f2cf70d2984024",
+    "ar-nav/js/route-navigator.js": "a9781926665b0e806497d933901cef487a53ecf0c75e1b72681a4d56f9398fee",
+    "ar-nav/js/route-services.js": "7814bb5b6e6d754ba3dd7f11afa50e3e095c65f15e9cc8b1598a4e1997b5b8c7",
+    "ar-nav/js/live-guidance.js": "cb5b18924240f648a34dbc81e45dc53c345969ed98c7e9436d22f6ba734f92c5",
+    "ar-nav/js/floor-transitions.js": "1724c10a3b76ba91827b2785b36bfef0917bc8b2e865d460b35b7b236acf9cef",
+    "ar-nav/js/route-geometry.js": "64d360cddf4f933833091bb44aed2d75b83381d12a8335639b1e39280b8abb35",
+    "ar-nav/js/visual-route-state.js": "c38c48ebb29ec711de7f643dc7791ec9aebfaf8c10da0e43a2765bd3fc5b7228",
+    "ar-nav/js/world-route-scene.js": "ee1b9adc669df3533bb09899fcef92df55a226c6275df801cd793fc2c4a9676c",
+    "ar-nav/js/pathGeometry.js": "44b1c6fd0434e6a989d640d8adaa05aaaf9015b5214bc79ff7ccdceec4702ba3",
+    "ar-nav/js/incremental-ar-path.js": "7f311dd97165d4158a3c227c5eaf147ec9d45dd799b265d0bf8987cf780d276f",
+    "ar-nav/js/slam-pose-bridge.js": "38b0d9c1f4d9c6d06c9e9efce3c213d3a481a1ccbf3c9b3adf00ec6ce3ac1487",
+    "ar-nav/js/trail-stability.js": "923a387e328a8731b89ca7d3c4fb0868b1ea54599242ba5d490aaa909d6d4249",
+    "ar-nav/js/ar-readiness.js": "9a1f23d6692743cc49a8c108de2cdcd1c7061acff2b6706e38899b3c094be979",
+    "ar-nav/js/spatial-contract.js": "4c77cd8c024b36e2a9c25529dc52701ba0951e3aafc1fbf7da07d28b0bd882fa",
+    "ar-nav/js/bootstrap.js": "7e01b9b2cf166c0d295d515174de93e85289bee02c14f36a3d505d39a4d77f40",
+    "ar-nav/js/anchorEngine.js": "bf9a9c7d7ff9c9e712b741966a5b131a5e11476e445e24fd473be280e700a3ca",
+    "ar-nav/js/live-view-hud.js": "b8bf3a49c4989ad793db7172c2417593b3704b489ab75595bb7ba0d0b59ebf8f",
+    "mappedin-pwa/test-support/ar-runtime.ts": "a5487e49fad680659fe49227b60e29166e068869cd8d9f7071a31fe810fa37b5",
+    "mappedin-pwa/test-support/qualified-spatial-fixture.ts": "caf3a497586f9defe8dcc1edcf82f8daada5a44ddacd9ab6fdb73a919d1f40c7",
+    "mappedin-pwa/test-support/parent-ar-integration.ts": "4a45bb9d849bb963b76ff5688658520904e9c97db08f5724da89591b33e37cc4",
+    "mappedin-pwa/src/services/ar-authority.integration.test.ts": "6d8271ee68b52a4f4d8447809aa64b71c6a71f9ad364aeb3a43e6e6857597ed6",
+    "mappedin-pwa/vitest.stabilization.config.ts": "57a7064c275e5e5c5564f8295e86454fc4e2e59421c30ca2bc667c46db4013e0"
+  },
+  "validationLimits": [
+    "Synthetic SDK/DOM/window/Three constructors and sensor qualification",
+    "Real route builder consumes fixture Mappedin directions; no live routing service call",
+    "XR camera bootstrap not loaded by new harness",
+    "No browser/device/venue spatial validation",
+    "No production fixes or deployment performed",
+    "Passing characterization tests confirm existing gaps; they do not certify architectural compliance"
+  ]
+}

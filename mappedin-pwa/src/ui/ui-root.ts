@@ -1,3 +1,4 @@
+import { renderArrivalConfirmation } from './arrival-confirmation';
 import { renderDesktopBrand } from './desktop-brand';
 import { captureLocationDialogFocus, restoreLocationDialogFocus } from './location-dialog-focus';
 import { canPatchSocialUpvotes, patchSocialUpvotes } from './social-upvote-patch';
@@ -691,6 +692,7 @@ export class UiRoot {
             })
           : ""
       }
+      ${onNavigateMap ? renderArrivalConfirmation(state) : ''}
       ${
         onNavigateMap && state.arrivalDialogOpen && state.arPresentation !== "fullscreen"
           ? renderArrivalDialog(

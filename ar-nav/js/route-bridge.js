@@ -92,6 +92,11 @@
 
   function routesAreEquivalent(a, b) {
     if (!a || !b) return false;
+    if (a.routeId === b.routeId && a.routeVersion === b.routeVersion) {
+      const x = a.pathCoordinates || [], y = b.pathCoordinates || [];
+      return x.length === y.length && x.every((p, i) => p.latitude === y[i].latitude &&
+        p.longitude === y[i].longitude && p.floorId === y[i].floorId);
+    }
     if (a.routeId && b.routeId && a.routeId === b.routeId) {
       if ((a.routeVersion ?? 1) !== (b.routeVersion ?? 1)) return false;
       const hashA = a.geometryHash || a.pathHash || '';
@@ -195,6 +200,11 @@
       navigationMode: payload.navigationMode || 'walk',
       lifecycle: payload.lifecycle || null,
       navigationProgress: payload.navigationProgress || null,
+      sessionId: payload.sessionId,
+      protocolVersion: payload.protocolVersion,
+      payloadGeometryHash: payload.payloadGeometryHash,
+      deliveryId: payload.deliveryId,
+      stateSequence: payload.stateSequence,
       partialUpdate: !!payload.partialUpdate,
       syncReason: payload.syncReason || null,
     };
@@ -202,6 +212,7 @@
   }
 
   function applyNavigationSync(progress, source) {
+    if (window.FplacesArSession?.sessionId && progress?.sessionId !== window.FplacesArSession.sessionId) return;
     if (!progress || typeof progress.alongPathMeters !== "number") return;
     if (!window.__fplacesNavigator?.applyNavigationSync) window.__fplacesNavigationProgress = progress;
     if (
@@ -221,6 +232,7 @@
     const nav = window.__fplacesNavigator;
     if (nav?.applyNavigationSync) {
       nav.applyNavigationSync(progress);
+      window.FplacesTrailDiagnostics?.navigation?.(window.__fplacesNavigationProgress || progress);
       return;
     }
     window.__fplacesPendingNavigationSync = progress;
@@ -274,10 +286,15 @@
             ? Number(payload.accuracyMeters)
             : undefined,
       floorId: payload.floorId || null,
-      source: payload.source || 'flutter',
+      source: payload.source || 'unknown',
       timestamp: payload.timestamp != null ? Number(payload.timestamp) : Date.now(),
       alongPathMeters:
         payload.alongPathMeters != null ? Number(payload.alongPathMeters) : undefined,
+      headingObservation: payload.headingObservation ?? null,
+      floorEvidence: payload.floorEvidence ?? null,
+      localizationQualification: payload.localizationQualification ?? null,
+      offRouteMeters: payload.offRouteMeters,
+      segmentIndex: payload.segmentIndex,
     };
   }
 
@@ -381,6 +398,21 @@
     },
 
     applyRoute(payload, source) {
+      if (payload?.type === 'route_stop') {
+        if (payload.protocolVersion != null && payload.protocolVersion !== 2) return null;
+        const nav = window.__fplacesNavigator;
+        if (!nav?.route || payload.routeId !== nav.route.routeId || payload.routeVersion !== nav.route.routeVersion ||
+            (window.FplacesArSession && !window.FplacesArSession.accepts(payload))) return null;
+        window.FplacesRouteServices?.sendRouteAck?.(payload, true, 'stopped');
+        nav.setRoute(null);
+        window.fplacesActiveRoute = null; window.__fplacesActiveRouteFp = null;
+        window.__fplacesPendingNavigationSync = null; window.__fplacesNavigationProgress = null;
+        pendingPositions.length = 0;
+        window.FplacesArSession?.end?.();
+        window.__fplacesParkLiveView?.();
+        window.FplacesWorldRoute?.invalidate?.('route-stop');
+        return payload;
+      }
       DBG()?.log('Bridge', `applyRoute from ${source || 'unknown'}`, {
         payloadType: payload?.type,
         rawPathPoints: payload?.pathCoordinates?.length,
@@ -389,36 +421,32 @@
       });
       const route = normalizeRoute(payload);
       if (!route) return null;
+      if (route.sessionId && !window.FplacesArSession?.activate(route.sessionId, route)) return null;
+
+      const current = window.fplacesActiveRoute;
+      if (current?.routeId === route.routeId && current.routeVersion === route.routeVersion &&
+          Number.isInteger(current.stateSequence) &&
+          (!Number.isInteger(route.stateSequence) || route.stateSequence < current.stateSequence)) {
+        window.FplacesRouteServices?.sendRouteAck?.(route, false, 'older-state');
+        return null;
+      }
 
       const fp = routeFingerprint(route);
       const nav = window.__fplacesNavigator;
       const duplicateRoute =
-        fp &&
-        fp === window.__fplacesActiveRouteFp &&
         window.fplacesActiveRoute &&
         routesAreEquivalent(route, window.fplacesActiveRoute);
-      const navigationUnderway =
-        nav &&
-        (nav.positionSource === 'simulator' ||
-          nav.positionSource === 'calibrate' ||
-          nav.lastPosition?.source === 'simulator' ||
-          (nav.maneuverIndex ?? 0) > 0 ||
-          nav.arrived);
-
-      const isLegOrStateSync =
-        route.partialUpdate ||
-        route.syncReason === 'leg_change' ||
-        route.syncReason === 'floor_change';
-
-      if (duplicateRoute && navigationUnderway && !isLegOrStateSync) {
+      if (duplicateRoute && nav?.route) {
         DBG()?.log('Bridge', 'applyRoute skipped - identical geometry, preserving progress', {
           source,
           maneuverIndex: nav?.maneuverIndex,
         });
         window.fplacesActiveRoute = { ...window.fplacesActiveRoute, ...route };
+        nav.updateRouteMetadata?.(window.fplacesActiveRoute);
+        window.FplacesRouteServices?.recordAccepted?.(route);
         if (route.navigationProgress) {
           applyNavigationSync(
-            route.navigationProgress,
+            { ...route.navigationProgress, ...(route.sessionId ? { sessionId: route.sessionId } : {}) },
             `${source || 'unknown'}-handoff-resync`,
           );
         }
@@ -426,16 +454,22 @@
         return route;
       }
 
+      if (!nav && listeners.size === 0) {
+        window.FplacesRouteServices?.sendRouteAck?.(route, false, 'navigator-not-ready');
+        return null;
+      }
       window.__fplacesActiveRouteFp = fp;
       window.fplacesActiveRoute = route;
       window.FplacesRouteServices?.recordAccepted?.(route);
-      if (route.navigationProgress) {
-        window.__fplacesNavigationProgress = route.navigationProgress;
-      }
       DBG()?.log('Bridge', 'Route normalized & stored', DBG().routeSummary(route));
       emitRoute(route);
+      if (nav && (nav.route?.routeId !== route.routeId || nav.route?.routeVersion !== route.routeVersion)) nav.setRoute(route);
+      if (nav && (nav.route?.routeId !== route.routeId || nav.route?.routeVersion !== route.routeVersion)) {
+        window.FplacesRouteServices?.sendRouteAck?.(route, false, 'navigator-rejected');
+        return null;
+      }
       if (route.navigationProgress) {
-        applyNavigationSync(route.navigationProgress, `${source || 'unknown'}-handoff`);
+        applyNavigationSync({ ...route.navigationProgress, ...(route.sessionId ? { sessionId: route.sessionId } : {}) }, `${source || 'unknown'}-handoff`);
       }
       window.FplacesRouteServices?.sendRouteAck?.(route, true, 'accepted');
       sendToFlutter({ event: 'sessionReady' });
@@ -521,6 +555,7 @@
     },
 
     requestParentMovement(options = {}) {
+      if (window.__fplacesNavigator?.isParentCommittedAuthority?.()) return false;
       const alongPathMeters =
         typeof options.alongPathMeters === 'number' ? options.alongPathMeters : undefined;
 
@@ -541,7 +576,7 @@
         const cfg = window.FPLACES_AR_CONFIG || {};
         const target = cfg.pwaOrigin || window.location.origin;
         window.parent?.postMessage?.(
-          { type: 'fplaces_start_movement', alongPathMeters },
+          { type: 'fplaces_start_movement', alongPathMeters, ...window.FplacesArSession?.envelope?.() },
           target,
         );
         DBG()?.log('Bridge', 'Requested parent route movement (postMessage fallback)', {
@@ -569,13 +604,12 @@
     window.FplacesRouteBridge.applyPosition(payload, 'onFlutterPosition');
   };
 
-  window.onFlutterStop = function () {
-    DBG()?.log('Bridge', 'onFlutterStop - clearing active route');
-    window.fplacesActiveRoute = null;
-    window.__fplacesActiveRouteFp = null;
-    emitRoute(null);
-    sendToFlutter({ event: 'trackingLost' });
-    DBG()?.complete('stopped by Flutter');
+  window.onFlutterStop = function (identity) {
+    // Keep the argument-free native entry for legacy sessions. A v2 session
+    // requires its explicit identity, just like the parent message protocol.
+    const target = identity || (!window.FplacesArSession?.sessionId ? window.__fplacesNavigator?.route : null);
+    if (!target) return null;
+    return window.FplacesRouteBridge.applyRoute({ ...target, type: 'route_stop' }, 'onFlutterStop');
   };
 
   DBG()?.log('Bridge', 'Route bridge initialized', {
@@ -586,6 +620,7 @@
   });
 
   window.addEventListener('message', (event) => {
+    if (event.source !== window.parent) return;
     if (!isAllowedMessageOrigin(event.origin)) {
       DBG()?.warn('Bridge', 'Rejected postMessage from untrusted origin', {
         origin: event.origin,
@@ -595,6 +630,7 @@
     }
     const data = event.data;
     if (!data || typeof data !== 'object') return;
+    if (!['fplaces_route','fplaces_activate','fplaces_navigation_state'].includes(data.type) && window.FplacesArSession && !window.FplacesArSession.accepts(data)) return;
     if (data.type === 'fplaces_route' && data.route) {
       DBG()?.log('Bridge', 'Route received via postMessage from parent PWA');
       window.FplacesRouteBridge.applyRoute(data.route, 'postMessage-route');
@@ -641,7 +677,7 @@
     }
     if (data.type === 'fplaces_activate') {
       if (data.route) {
-        window.FplacesRouteBridge.applyRoute(data.route, 'postMessage-activate');
+        if (!window.FplacesRouteBridge.applyRoute(data.route, 'postMessage-activate')) return;
       }
       window.__fplacesActivateLiveView?.(data.launch || {});
       return;

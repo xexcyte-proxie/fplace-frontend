@@ -1,8 +1,13 @@
 /** Launch flags the PWA applies when reusing a preloaded Live View document. */
 export type LiveViewLaunchOptions = {
+  protocolVersion?: 2;
+  sessionId?: string;
+  routeId?: string;
+  routeVersion?: number;
   autoCalibrate: boolean;
   preferVenuePositioning: boolean;
   useWorldRoute: boolean;
+  experimentalGpsAr?: boolean;
   cameraReady: boolean;
   pwaOrigin: string;
   /** Start XR from the parent AR-mode click instead of an iframe Start tap. */

@@ -1,5 +1,5 @@
 /**
- * Always-on SLAM + AR health diagnostics (console, not gated by arDebug).
+ * Opt-in SLAM + AR health diagnostics; explicit console helpers remain available.
  *
  * Console helpers:
  *   logSlamStatus()  - SLAM snapshot audit
@@ -8,6 +8,10 @@
 (function () {
   const PREFIX = '[fplaces SLAM]';
   const HEALTH_PREFIX = '[fplaces AR HEALTH]';
+  let manual = false;
+  const checkStates = new Map();
+  const enabled = () => manual || window.FPLACES_AR_CONFIG?.arDebug === true ||
+    new URLSearchParams(window.location?.search || '').get('arDebug') === '1';
 
   function videoState() {
     const video = document.getElementById('camera');
@@ -207,6 +211,7 @@
   }
 
   function log(phase, message, detail) {
+    if (!enabled()) return;
     const payload = {
       phase,
       message,
@@ -228,6 +233,10 @@
   }
 
   function logCheck(id, pass, message, detail) {
+    if (!enabled()) return { check: id, pass: !!pass };
+    const previous = checkStates.get(id);
+    if (!manual && previous === !!pass) return { check: id, pass: !!pass };
+    checkStates.set(id, !!pass);
     const row = {
       check: id,
       pass: !!pass,
@@ -243,6 +252,7 @@
   }
 
   function runHealthCheck(reason) {
+    if (!enabled()) return null;
     const s = snapshot();
     const wantSlam = wantsSlam();
     const checks = [];
@@ -470,6 +480,7 @@
   }
 
   function audit(reason) {
+    if (!enabled()) return null;
     const active = isSlamActive();
     const body = {
       reason: reason || 'manual',
@@ -488,6 +499,7 @@
   }
 
   function scheduleAudits() {
+    if (!enabled()) return;
     [3000, 8000, 15000, 25000].forEach((ms) => {
       window.setTimeout(() => {
         runHealthCheck(`scheduled-t+${ms}ms`);
@@ -831,7 +843,7 @@
     autoCalibrate: cfg.autoCalibrate,
   });
 
-  window.logSlamStatus = () => audit('manual-console');
-  window.logArHealth = () => runHealthCheck('manual-console');
+  window.logSlamStatus = () => { manual = true; try { return audit('manual-console'); } finally { manual = false; } };
+  window.logArHealth = () => { manual = true; try { return runHealthCheck('manual-console'); } finally { manual = false; } };
   window.debugArCamera = debugArCamera;
 })();

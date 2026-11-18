@@ -32,7 +32,7 @@ Missing direction and AR alignment recovery use the existing main instruction ca
 
 ## AR trail stability checks
 
-The visible trail now extends at most eight meters. Existing slot transforms stay fixed within a geometry/anchor identity; changed route geometry or explicit alignment rebuilds them. Visuals remain hidden until tracking has been NORMAL for one second and hide immediately when it becomes unreliable. This does not smooth or change the tracked camera or navigation authority.
+The visible trail extends at most eight meters. Existing slot transforms stay fixed within a geometry/anchor identity; changed route geometry or explicit alignment rebuilds them. A new camera session renders on its first NORMAL tracking frame. Recovery after an interruption retains the one-second settling period, and visuals hide immediately when tracking becomes unreliable. This does not smooth or change the tracked camera or navigation authority.
 
 For a device comparison, add `arStabilityDebug=1` to the AR frame URL, or call `FplacesTrailStability.setDebugEnabled(true)` in that frame. A smaller yellow arrow appears one meter beside the first trail arrow. It stays at its original world position as route progress changes. This is a diagnostic reference, not navigation guidance. Normal navigation does not show it.
 
@@ -45,7 +45,7 @@ The reference is cleared on tracking invalidation, new alignment, arrival, or ca
 
 ## Metric scale and sudden pose changes
 
-XR8 is explicitly configured with `scale: 'absolute'` before constructing its controller pipeline. Geographic route geometry, phone height, arrow dimensions and spacing all use meters. Alignment waits for the healthy tracking settle period so it does not immediately anchor against an initializing absolute-scale pose. Absolute-scale selection is not evidence that an individual device's scale estimate is accurate.
+XR8 is explicitly configured with `scale: 'absolute'` before constructing its controller pipeline. Geographic route geometry, phone height, arrow dimensions and spacing all use meters. Initial alignment requires NORMAL tracking and a usable camera pose; LIMITED/initializing tracking cannot place the route. Recovery after an interruption additionally waits for tracking to settle. Absolute-scale selection is not evidence that an individual device's scale estimate is accurate.
 
 An observed camera translation of more than one meter within 100 milliseconds invalidates the visual anchor and asks for realignment. Ordinary motion, long frame gaps, and pose samples across deliberate anchor revisions do not trigger this guard. It does not advance or reset map progress. Smaller or gradual engine drift still needs device diagnosis.
 
@@ -58,3 +58,31 @@ One tap on Align route starts a single request. The button immediately displays 
 The request has a 20-second timeout with retry feedback. Closing/parking AR, hiding the document, stopping the camera, arrival, changing route/version or changing floor cancels it. Camera pause/detach also cancels immediately. Any asynchronous motion permission response is ignored after cancellation. Automatic calibration cannot race the pending manual request. Reduced-motion settings retain the loading label without animating the spinner.
 
 On a phone, tap once during tracking startup, confirm the loader appears immediately, wait without tapping again, and confirm the arrows appear after tracking settles. Repeat with missing heading and facing away; instructions should explain what to do and alignment should complete when the condition clears. Cover the camera for over 20 seconds to verify timeout/retry, and leave Live View during loading to verify no late alignment changes the next session.
+
+## First-open startup recovery
+
+Build `20261113-ar-startup-v2` refreshes the live parent snapshot when the camera starts and every 1.5 seconds while the AR session is visible. The refresh keeps the original observation timestamp and accuracy, so a stationary heartbeat cannot refresh an expired fix. Initial provider acquisition shows “Finding your location”; genuine stale or rejected fixes retain the uncertainty state. The parent and AR use the provider's 15-second observation-age budget.
+
+Automatic first alignment continues on the existing readiness heartbeat after the initial 11-second retry schedule. It still waits for healthy tracking, preserves an already calibrated anchor, and does not automatically recover an explicitly invalidated alignment. Parked and hidden sessions cannot place new arrows. Floor height is inside the expandable trip details rather than over the instruction card. Parent/child build IDs and static asset URLs are updated together.
+
+Automated regressions cover tracking that settles after 20 seconds, first-fix acquisition followed by ready navigation, stationary refreshes, original observation expiry, rejected old-route requests, and parked/hidden sessions. Phone verification must still confirm first-open camera permission, a slow initial fix, arrows after tracking settles, and close/reopen without a second route setup. Refresh the phone once to load this build before checking those cases.
+
+Validation for this build: 1,058 offline tests passed across 160 passing files; one file and four capability-dependent tests remain skipped. The suite was run with `VITE_ALLOW_REMOTE_AR=0 VITE_ALLOW_REMOTE_POSTING=0` for its presence assertions; local environment files were unchanged. The production build, TypeScript and all 45 AR syntax/reference checks passed. All 57 packaged AR files match source in both `public/ar` and `dist/ar`, and the development server serves the new build ID. The Browser connection failed before navigation, so no browser layout or physical-camera pass is claimed.
+
+## Direct camera arrows — 14 November 2026
+
+Build `20261114-ar-direct-start-v4` draws the actual world arrow meshes on the first healthy tracking frame. Initial calibration and trail visibility no longer wait for the added one-second settle period, and initial arrow creation runs before the 120 ms auxiliary-task throttle. There is no startup overlay or preview. XR8's [onUpdate callback runs before rendering](https://8thwall.org/docs/api/engine/camerapipelinemodule/onupdate), so calibration and mesh creation complete within that first usable frame.
+
+A new XR camera run resets visual alignment and its old manual-recovery flag. Reusing the warmed iframe after closing AR therefore starts a fresh visual calibration without inheriting the previous camera's detach state. Active camera runs remain untouched; accepted map progress and arrival authority are retained. An actual tracking interruption still hides arrows, requires realignment, and uses the recovery settle period. New sessions still require a fresh NORMAL engine sample and a finite usable camera pose.
+
+Regressions execute the actual navigation pipeline at 50 ms, before its auxiliary timer, and assert that world meshes exist and their materials are visible even with the parent position reliability flag false. They also exercise the real XR run entry point after camera detach, verify that navigation progress is retained, and prove that an already active camera session is not reset. Device camera permissions and the engine's own initialization time still depend on the handset; no physical-phone timing measurement is claimed.
+
+Validation: 1,060 offline tests passed across 160 passing files, with one file and four capability-dependent tests skipped. TypeScript, production bundling and all 45 AR syntax/reference checks passed. The removed preview script is absent from both packaged AR directories. Tests used the temporary cache configuration with venue bypass flags disabled for their presence assertions; local environment files were unchanged.
+
+## Launch label — 14 November 2026
+
+Build `20261114-ar-launch-label-v5` distinguishes initial position acquisition from loss of a position already used in the current AR session. During the first position wait, the caption is “Starting navigation” while the actual route meshes initialize, then “Route ready” / “Updating your location…” when the anchor, tracking and meshes are ready. A stale map handoff also enters this acquisition state without changing its original timestamp or treating it as a fresh fix.
+
+This wait lasts at most 15 seconds from camera activation, and parent heartbeats cannot restart it. A fresh position immediately restores normal guidance; losing that established position immediately restores the uncertainty message. If initial acquisition never succeeds, the uncertainty message appears after the bounded wait. No preview, rendering delay, fabricated position, route advancement or arrival is introduced by this caption change.
+
+Validation: all 1,067 offline tests passed, with one file and four capability-dependent tests skipped. TypeScript, production bundling and all 45 AR syntax/reference checks passed. Regression coverage includes the rendered launch label and badge, stale map handoffs, both acquiring/unavailable first packets, bounded waits with ongoing heartbeats, successful acquisition and later signal loss. Source and packaged AR assets match; physical phone verification remains outstanding.

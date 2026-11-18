@@ -256,7 +256,37 @@
     };
   }
 
+  /** Route order, rather than nearest geometry or a chord, owns direction at crossings. */
+  function routeDecision(path, alongMeters, floorId) {
+    if (!path || path.length < 2 || !Number.isFinite(alongMeters)) return null;
+    let distance = 0;
+    const segments = [];
+    for (let i = 0; i < path.length - 1; i++) {
+      const length = geo().segmentHorizontalMeters(path[i], path[i + 1]);
+      const transition = !!(path[i].floorId && path[i + 1].floorId && path[i].floorId !== path[i + 1].floorId);
+      if (length > 1e-6 || transition) segments.push({ index: i, start: distance, end: distance + length,
+        transition, toFloor: path[i + 1].floorId, bearing: length > 1e-6 && !transition ? window.FplacesGeoMath.bearingDegrees(path[i], path[i + 1]) : null });
+      distance += length;
+    }
+    let active = segments.findIndex(s => s.end > alongMeters + 1e-6 || (s.transition && s.start >= alongMeters - 1e-6 && s.toFloor !== floorId));
+    if (active < 0) active = segments.length - 1;
+    const segment = segments[active];
+    if (!segment) return null;
+    let next = segment.transition ? { kind: 'connection', index: segment.index + 1, distanceMeters: 0 } : null;
+    for (let i = active + 1; !next && i < segments.length; i++) {
+      const candidate = segments[i];
+      if (candidate.transition) next = { kind: 'connection', index: candidate.index + 1, distanceMeters: Math.max(0, candidate.start - alongMeters) };
+      else if (segment.bearing != null && candidate.bearing != null) {
+        const delta = ((candidate.bearing - segment.bearing + 540) % 360) - 180;
+        if (Math.abs(delta) >= 25) next = { kind: Math.abs(delta) >= 135 ? 'around' : delta > 0 ? 'right' : 'left',
+          index: candidate.index, distanceMeters: Math.max(0, candidate.start - alongMeters) };
+      }
+    }
+    return { segmentIndex: segment.index, bearingDegrees: segment.bearing, next };
+  }
+
   window.FplacesRouteGeometry = {
+    routeDecision,
     haversineMeters,
     toLocalMeters,
     toGeographicLocalMeters,

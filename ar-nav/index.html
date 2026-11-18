@@ -12,9 +12,9 @@
       content="camera=(self), geolocation=(self), gyroscope=(self), accelerometer=(self), magnetometer=(self), xr-spatial-tracking=(self)"
     />
     <title>Live View</title>
-    <link rel="stylesheet" href="./css/ar.css?v=20261113-mvp-ar-integration-v1" />
-    <link rel="stylesheet" href="./css/arrival-fonts.css?v=20261113-mvp-ar-integration-v1" />
-    <link rel="stylesheet" href="./css/arrival-dialog.css?v=20261113-mvp-ar-integration-v1" />
+    <link rel="stylesheet" href="./css/ar.css?v=20261117-ar-spatial-v9" />
+    <link rel="stylesheet" href="./css/arrival-fonts.css?v=20261117-ar-spatial-v9" />
+    <link rel="stylesheet" href="./css/arrival-dialog.css?v=20261117-ar-spatial-v9" />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
     <link
       rel="preload"
@@ -24,11 +24,11 @@
     />
     <link
       rel="preload"
-      href="https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js"
+      href="https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js"
       as="script"
       crossorigin
     />
-    <script src="./js/mobile-device.js?v=20261113-mvp-ar-integration-v1"></script>
+    <script src="./js/mobile-device.js?v=20261117-ar-spatial-v9"></script>
     <script>
       (function () {
         if (window.__fplacesArDesktopBlocked || !window.isSecureContext) return;
@@ -43,7 +43,7 @@
         document.head.appendChild(three);
         const extras = document.createElement("script");
         extras.src =
-          "https://cdn.jsdelivr.net/npm/@8thwall/xrextras@1/dist/xrextras.js";
+          "https://cdn.jsdelivr.net/npm/@8thwall/xrextras@1.0.0/dist/xrextras.js";
         extras.crossOrigin = "anonymous";
         extras.async = true;
         extras.dataset.fplacesXr = "xrextras";
@@ -51,7 +51,7 @@
         const xr = document.createElement("script");
         xr.async = true;
         xr.src =
-          "https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js";
+          "https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js";
         xr.crossOrigin = "anonymous";
         xr.dataset.preloadChunks = "slam";
         xr.dataset.fplacesXr = "xr8";
@@ -89,17 +89,17 @@
         type="button"
         id="lv-back-btn"
         class="lv-chrome-btn"
-        aria-label="Back to map"
+        aria-label="Close Live View and return to map"
       >
         <span class="lv-icon" data-lv-icon="arrow_back" aria-hidden="true"></span>
       </button>
       <div
         id="tracking-mode-badge"
         class="lv-mode-badge hidden"
-        aria-live="polite"
+        aria-label="Camera guidance status"
       >
         <span class="lv-mode-dot" aria-hidden="true"></span>
-        <span id="tracking-mode-label">AR mode active</span>
+        <span id="tracking-mode-label">Map guidance available</span>
       </div>
       <button type="button" id="ar-guidance-info" class="lv-chrome-btn" aria-label="About AR navigation" aria-haspopup="dialog"><span aria-hidden="true">ⓘ</span></button>
       <button
@@ -113,11 +113,11 @@
     </div>
 
     <dialog id="ar-guidance" aria-labelledby="ar-guidance-title" aria-describedby="ar-guidance-copy">
-      <h2 id="ar-guidance-title">Follow your surroundings</h2>
+      <h2 id="ar-guidance-title">Using Live View</h2>
       <div id="ar-guidance-copy">
-        <p>AR positioning may be inaccurate. Arrows may drift or disappear.</p>
-        <p>Watch your surroundings. Don’t rely only on AR.</p>
-        <p>Facing the right way but arrows missing? Tap Align route.</p>
+        <p>Use the map until your location, floor and route alignment are verified.</p>
+        <p>The camera preview alone does not confirm AR navigation. Watch your surroundings as you walk.</p>
+        <p>When Align route is available, hold the phone steady at your verified location. Floor height remains estimated.</p>
       </div>
       <button type="button" id="ar-guidance-dismiss">Got it</button>
     </dialog>
@@ -154,7 +154,8 @@
         <p id="scan-copy" class="lv-scan-text">Move your phone slowly</p>
       </div>
 
-      <div id="live-nav" class="lv-instruction-card hidden">
+      <div class="lv-guidance-stack">
+      <div id="live-nav" class="lv-instruction-card hidden" aria-label="Navigation instruction">
         <div
           id="turn-icon"
           class="lv-instruction-icon"
@@ -162,11 +163,12 @@
         ></div>
         <div class="lv-instruction-copy">
           <div id="turn-text" class="lv-instruction-primary">
-            Continue straight
+            Checking your location
           </div>
           <div id="distance-bar" class="lv-instruction-secondary">
-            for 40 meters
+            Use the map while Live View gets ready
           </div>
+          <div id="device-coaching" class="lv-device-coaching hidden"></div>
         </div>
         <div id="then-chip" class="lv-then hidden" aria-hidden="true">
           <span class="lv-then-label">Then</span>
@@ -179,6 +181,8 @@
         <span id="floor-banner-text"></span>
       </div>
 
+      </div>
+
       <div id="hero-distance" class="lv-hero hidden">
         <span id="hero-distance-value">-</span>
         <span id="hero-distance-unit">m</span>
@@ -186,6 +190,8 @@
 
       <div id="offPath" class="lv-warn hidden"></div>
     </div>
+
+    <div id="lv-announcement" class="lv-sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
     <div
       id="arrival-card"
@@ -259,49 +265,52 @@
       </div>
     </div>
 
-    <script defer src="./js/ui-icons.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./config.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/slam-diagnostics.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/ar-debug.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/geo-math.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/ar-quaternion-alignment.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/route-services.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/route-bridge.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/anchorEngine.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/spatial-alignment.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/alignment-request.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/visual-route-state.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/route-geometry.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/floor-transitions.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/indoor-position.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/world-floor-arrows.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/incremental-path-spawn.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/trail-diagnostics.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/trail-stability.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/incremental-ar-path.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/pathGeometry.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/world-route-scene.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/demo-sim-walk.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/ar-guidance.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/live-guidance.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/route-navigator.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/route-lane-heading.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/slam-heading.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/slam-pose-bridge.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/live-view-hud.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/lv-chrome.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/camera-start.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/live-view-arrows-3d.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/orientation-compass.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/visual-tracking-quality.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/camera-luma-sampler.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/lighting-compass-prompt.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/visual-tracking-monitor.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/live-view-minimap.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/fallback-nav.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/fplaces-xr-renderer-patch.js?v=20261113-mvp-ar-integration-v1"></script>
+    <script defer src="./js/ui-icons.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./config.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/slam-diagnostics.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/ar-debug.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/geo-math.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/ar-quaternion-alignment.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/session-lifecycle.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/route-services.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/route-bridge.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/spatial-contract.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/anchorEngine.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/spatial-alignment.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/ar-readiness.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/alignment-request.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/visual-route-state.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/route-geometry.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/floor-transitions.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/indoor-position.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/world-floor-arrows.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/incremental-path-spawn.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/trail-diagnostics.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/trail-stability.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/incremental-ar-path.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/pathGeometry.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/world-route-scene.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/demo-sim-walk.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/ar-guidance.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/live-guidance.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/route-navigator.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/route-lane-heading.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/slam-heading.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/slam-pose-bridge.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/live-view-hud.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/lv-chrome.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/camera-start.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/live-view-arrows-3d.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/orientation-compass.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/visual-tracking-quality.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/camera-luma-sampler.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/lighting-compass-prompt.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/visual-tracking-monitor.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/live-view-minimap.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/fallback-nav.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/fplaces-xr-renderer-patch.js?v=20261117-ar-spatial-v9"></script>
     <script id="xr-bootstrap"></script>
-    <script defer src="./js/xr-nav-scene.js?v=20261113-mvp-ar-integration-v1"></script>
-    <script defer src="./js/bootstrap.js?v=20261113-mvp-ar-integration-v1"></script>
+    <script defer src="./js/xr-nav-scene.js?v=20261117-ar-spatial-v9"></script>
+    <script defer src="./js/bootstrap.js?v=20261117-ar-spatial-v9"></script>
   </body>
 </html>

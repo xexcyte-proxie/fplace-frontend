@@ -32,6 +32,7 @@
 
       cameraRef = camera;
       laneGroup = createLeadingArrow(THREE);
+      laneGroup.name = 'ar_navigation_camera_arrow';
       currentQuat = new THREE.Quaternion();
       targetQuat = new THREE.Quaternion();
       upVec = new THREE.Vector3(0, 1, 0);
@@ -48,6 +49,13 @@
     },
 
     detach() {
+      const geometries = new Set(), materials = new Set();
+      laneGroup?.traverse(object => {
+        if (object.geometry) geometries.add(object.geometry);
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) if (material) materials.add(material);
+      });
+      geometries.forEach(geometry => geometry.dispose());
+      materials.forEach(material => material.dispose());
       if (laneGroup && cameraRef) {
         cameraRef.remove(laneGroup);
       }
@@ -66,6 +74,10 @@
 
     update({ navigator }) {
       if (!attached || !laneGroup || !navigator) return;
+      if (window.FplacesArReadiness?.get?.().canShowWorldGuidance !== true) {
+        laneGroup.visible = false;
+        return;
+      }
       if (!window.FplacesPathArrows?.shouldUpdateLane?.()) return;
 
       const THREE = window.THREE;

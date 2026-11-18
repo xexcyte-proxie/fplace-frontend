@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { PositionProviderRegistry } from '../position/providerRegistry';
 import { MapApp } from './map-app';
 import { initialAppState } from '../types';
-import { LiveAlongPathStabilizer } from '../routing/route-progress';
 
 vi.mock('@mappedin/mappedin-js', () => ({}));
 vi.mock('@mappedin/blue-dot', () => ({}));
@@ -26,13 +25,10 @@ function harness() {
     blueDotService: { applySimulatorFrame: vi.fn(), applyHeadingOnly: vi.fn() },
     routePlanner: { updateTravelledPath: vi.fn(), updateDestinationProximity: vi.fn() },
     liveRouteTracking: true,
-    alongPathStabilizer: new LiveAlongPathStabilizer(),
-    lastAlongPublishAt: 0,
     showToast: vi.fn(),
     ingestPositionFrame: vi.fn(),
     lastProviderFix: null,
   });
-  app.alongPathStabilizer.reset(0);
   return { app, state };
 }
 
@@ -61,15 +57,14 @@ describe('live map navigation integration', () => {
 });
 
 describe('arrival precision', () => {
-  it('waits for an accurate fresh fix before confirming arrival', () => {
+  it('does not turn bare progress or an accuracy argument into arrival evidence', () => {
     const { app, state } = harness();
     state.routeTraveledMeters = 100;
-    app.alongPathStabilizer.reset(100);
     app.syncLiveRouteProgress(100, { offRouteMeters: 0, accuracyMeters: 25 });
-    expect(state.routeSimulationComplete).toBe(false);
     app.syncLiveRouteProgress(100, { offRouteMeters: 0, accuracyMeters: 5 });
-    expect(state.routeSimulationComplete).toBe(true);
-    expect(state.arrivalDialogOpen).toBe(true);
+    expect(state.routeSimulationComplete).toBe(false);
+    expect(state.arrivalDialogOpen).toBe(false);
+    expect(state.arrivalQualification?.status).toBe('unavailable');
   });
 });
 

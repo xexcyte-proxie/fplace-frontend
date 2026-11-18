@@ -75,6 +75,8 @@
     const warnings = [];
 
     if (!payload) return { valid: false, errors: ['null payload'], warnings };
+    if (payload.protocolVersion != null && payload.protocolVersion !== 2) errors.push('Unsupported protocol version');
+    if (payload.protocolVersion === 2 && (!payload.sessionId || !payload.payloadGeometryHash)) errors.push('Missing session or payload geometry hash');
 
     if (!payload.routeId) errors.push('Missing routeId');
     if (payload.routeVersion == null || payload.routeVersion < 1) errors.push('Invalid routeVersion');
@@ -86,12 +88,14 @@
     } else {
       for (let i = 0; i < path.length; i++) {
         const p = path[i];
-        if (!Number.isFinite(p.latitude) || !Number.isFinite(p.longitude)) {
+        if (!Number.isFinite(p.latitude) || Math.abs(p.latitude) > 90 || !Number.isFinite(p.longitude) || Math.abs(p.longitude) > 180) {
           errors.push(`Invalid coordinates at index ${i}`);
         }
         if (!p.floorId) errors.push(`Missing floorId at index ${i}`);
       }
     }
+
+    if (!errors.length && payload.payloadGeometryHash && payload.payloadGeometryHash !== computeGeometryHash(payload)) errors.push('Payload geometry mismatch');
 
     if (payload.checksum && payload.geometryHash && payload.routeId) {
       const expected = computeRouteChecksum({
@@ -139,7 +143,7 @@
       (incoming.routeVersion ?? 1) === (current.routeVersion ?? 1) &&
       inHash === curHash
     ) {
-      return { accept: false, reason: 'duplicate version' };
+      return { accept: true, reason: 'duplicate geometry; metadata may advance' };
     }
 
     if (incoming.partialUpdate && !incoming.pathCoordinates?.length) {
@@ -154,6 +158,7 @@
       routeId: route.routeId,
       routeVersion: route.routeVersion ?? 1,
       generatedAt: route.generatedAt,
+      deliveryId: route.deliveryId,
       geometryHash: route.geometryHash || route.pathHash || '',
       pathHash: route.pathHash || route.geometryHash || '',
     };
@@ -162,9 +167,11 @@
   function sendRouteAck(route, accepted, reason) {
     const msg = {
       type: 'fplaces_route_ack',
+      ...window.FplacesArSession?.envelope?.(),
       routeId: route.routeId,
       routeVersion: route.routeVersion ?? 1,
       accepted,
+      deliveryId: route.deliveryId,
       reason: reason || '',
       generatedAt: route.generatedAt,
     };

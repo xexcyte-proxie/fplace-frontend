@@ -1,7 +1,23 @@
-import type { FplacesPositionFrame, PositionSourceType } from '../types';
+import type { FplacesPositionFrame, PositionSourceType, LiveMotionDecision, NavigationArrivalEvidence } from '../types';
+import type { RoutePayload } from '../../types';
+import { LiveMovementPolicy, type MovementCheckpoint } from '../domain/live-movement';
+import { LiveArrivalPolicy, type ArrivalCheckpoint } from '../domain/live-arrival';
 
 const RING_MAX = 50;
 const HZ_WINDOW_MS = 3_000;
+
+const NAVIGATION_MAX = 512;
+export interface NavigationDiagnostic {
+  route: RoutePayload;
+  raw: FplacesPositionFrame | null;
+  projected: FplacesPositionFrame | null;
+  observedAt: number; observationAgeMs: number | null;
+  projectedAlong: number; crossTrackMeters: number; totalMeters: number;
+  progressBefore: number; progressAfter: number; remaining: number;
+  movement: LiveMotionDecision; arrival: NavigationArrivalEvidence;
+  movementBefore: MovementCheckpoint | null; arrivalBefore: ArrivalCheckpoint | null;
+  displayAlong?: number | null;
+}
 
 export interface TelemetryFrameMeta {
   bleUuid?: string;
@@ -43,6 +59,7 @@ export interface OrchestratorTelemetry {
 }
 
 export interface TelemetrySnapshot {
+  navigation: Omit<NavigationDiagnostic, 'route'> | null;
   activeSource: PositionSourceType | 'none';
   streamHzBySource: Record<string, number>;
   lastFrame: TelemetryRingEntry | null;
@@ -55,6 +72,58 @@ export interface TelemetrySnapshot {
 type TelemetryListener = (snapshot: TelemetrySnapshot) => void;
 
 class PositionTelemetryLogger {
+  private navigation: Omit<NavigationDiagnostic, 'route'> | null = null;
+  private recording = false;
+  private readonly navigationEvents: Array<{type:string;observedAt:number;data:Record<string,unknown>}> = [];
+  private readonly navigationRing: Array<Omit<NavigationDiagnostic, 'route'> & {routeKey:string}> = [];
+  private readonly navigationRoutes = new Map<string, RoutePayload>();
+  get navigationRecording(): boolean { return this.recording; }
+  setNavigationRecording(enabled: boolean): void {
+    this.recording = enabled; this.navigationRing.length = 0; this.navigationRoutes.clear(); this.navigationEvents.length = 0;
+  }
+  recordNavigation(input: NavigationDiagnostic): void {
+    const {route,...entry} = input; this.navigation = entry;
+    if (this.recording) {
+      const routeKey = `${route.routeId}|${route.routeVersion}`;
+      if (!this.navigationRoutes.has(routeKey)) {
+        if (this.navigationRoutes.size >= 4) {
+          const old = this.navigationRoutes.keys().next().value!; this.navigationRoutes.delete(old);
+          for (let i=this.navigationRing.length-1;i>=0;i--) if (this.navigationRing[i].routeKey===old) this.navigationRing.splice(i,1);
+        }
+        this.navigationRoutes.set(routeKey,structuredClone(route));
+      }
+      this.navigationRing.push(structuredClone({...entry,routeKey}));
+      if (this.navigationRing.length>NAVIGATION_MAX) this.navigationRing.shift();
+    }
+    this.notify();
+  }
+  recordControl(type: string, data: Record<string,unknown>): void {
+    if (!this.recording) return;
+    this.navigationEvents.push({type,observedAt:Date.now(),data:structuredClone(data)});
+    if (this.navigationEvents.length>64) this.navigationEvents.shift();
+  }
+  recordNavigationDisplay(along: number | null): void {
+    if (this.navigation) this.navigation.displayAlong = along;
+    const last = this.navigationRing.at(-1);
+    if (this.recording && last) last.displayAlong = along;
+  }
+  exportNavigation(): string {
+    return JSON.stringify({schemaVersion:1,policyVersion:1,routes:Object.fromEntries(this.navigationRoutes),records:this.navigationRing,events:this.navigationEvents},null,2);
+  }
+  replayNavigation(capture: string): unknown[] {
+    const data = JSON.parse(capture) as {schemaVersion:number;policyVersion:number;routes:Record<string,RoutePayload>;records:Array<Omit<NavigationDiagnostic,'route'> & {routeKey:string}>};
+    if (data.schemaVersion!==1 || data.policyVersion!==1 || data.records.length>NAVIGATION_MAX) throw new Error('Unsupported navigation capture');
+    return data.records.map(record=>{
+      const route=data.routes[record.routeKey];
+      if (!route || !record.movementBefore || !record.arrivalBefore) throw new Error('Missing replay checkpoint');
+      const motion = new LiveMovementPolicy(), arrival = new LiveArrivalPolicy();
+      motion.restore(record.movementBefore); arrival.restore(record.arrivalBefore);
+      const movement=motion.observe(record.raw,record.projectedAlong,record.crossTrackMeters,record.observedAt,record.totalMeters);
+      const arrivalDecision=arrival.observe(route,record.raw,movement.acceptedAlongMeters,record.crossTrackMeters,record.observedAt);
+      return {movement,arrival:arrivalDecision,matches:JSON.stringify(movement)===JSON.stringify(record.movement) && JSON.stringify(arrivalDecision)===JSON.stringify(record.arrival)};
+    });
+  }
+
   private readonly ring: TelemetryRingEntry[] = [];
   private readonly tickTimestamps = new Map<string, number[]>();
   private bleHierarchy: BleHierarchyEntry[] = [];
@@ -125,6 +194,7 @@ class PositionTelemetryLogger {
     }
 
     return {
+      navigation: this.navigation,
       activeSource: this.activeSource,
       streamHzBySource,
       lastFrame: this.ring.length ? this.ring[this.ring.length - 1] : null,

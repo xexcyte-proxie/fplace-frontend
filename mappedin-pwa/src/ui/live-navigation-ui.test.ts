@@ -553,3 +553,11 @@ describe('tracking signal feedback', () => {
     });
   });
 });
+
+it('explains held distance without rebuilding navigation chrome, and clears the message after arrival',()=>{
+ const previous=initialAppState();previous.route={} as any;previous.blueDotStatus='active';
+ const state={...previous,routeMovement:{classification:'uncertain',confidence:'unknown',reason:'within-position-uncertainty'} as any};
+ expect(classifyUiStateChange(previous,state)).toBe('live');
+ expect(liveTrackingMessage(state)).toBe('Location is estimated. Distance holds until movement is clearer.');
+ expect(liveTrackingMessage({...state,routeSimulationComplete:true})).toBe('');
+});

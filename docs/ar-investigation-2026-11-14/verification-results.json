@@ -1,0 +1,53 @@
+{
+  "vitest-results": {
+    "numTotalTests": 430,
+    "numPassedTests": 429,
+    "numFailedTests": 0,
+    "numPendingTests": 1,
+    "success": true,
+    "files": 38,
+    "failed": [],
+    "skipped": [
+      {
+        "file": "src/ar/trail-stability.test.ts",
+        "test": "opt-in diagnostics distinguishes actual frustum exit from mesh lifecycle with real Three.js"
+      }
+    ]
+  },
+  "full-vitest-results": {
+    "numTotalTests": 1071,
+    "numPassedTests": 1065,
+    "numFailedTests": 2,
+    "numPendingTests": 4,
+    "success": false,
+    "files": 161,
+    "failed": [
+      {
+        "file": "src/ui/api-backed-screens.test.ts",
+        "test": "API-backed screens (widget) lets remote visitors read comments but not add one"
+      },
+      {
+        "file": "src/location/domain/venue-presence.test.ts",
+        "test": "remoteArEnabled is off unless the temporary AR bypass flag is enabled"
+      }
+    ],
+    "skipped": [
+      {
+        "file": "src/ar/trail-stability.test.ts",
+        "test": "opt-in diagnostics distinguishes actual frustum exit from mesh lifecycle with real Three.js"
+      },
+      {
+        "file": "src/map/camera-follow-release.test.ts",
+        "test": "installCameraFollowRelease unlocks follow on pointerdown so the same stroke can pan"
+      },
+      {
+        "file": "src/map/camera-follow-release.test.ts",
+        "test": "installCameraFollowRelease records the pointer position for pill hit-testing"
+      },
+      {
+        "file": "src/map/camera-follow-release.test.ts",
+        "test": "installCameraFollowRelease suppresses the next map click after a pan"
+      }
+    ]
+  }
+}

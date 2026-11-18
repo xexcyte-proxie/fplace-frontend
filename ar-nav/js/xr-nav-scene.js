@@ -24,42 +24,6 @@
       btn.__fplacesAlignBound = true;
     }
     if (!existing) document.body.appendChild(btn);
-    if (!document.getElementById('fplaces-floor-height-btn')) {
-      const floorButton = document.createElement('button');
-      floorButton.id = 'fplaces-floor-height-btn';
-      floorButton.type = 'button';
-      floorButton.className = 'floor-height-btn';
-      floorButton.textContent = 'Floor height';
-      const dialog = document.createElement('dialog');
-      dialog.id = 'floor-height-dialog';
-      dialog.setAttribute('aria-labelledby', 'floor-height-title');
-      dialog.innerHTML = `<h2 id="floor-height-title">Place arrows on the floor</h2>
-        <p>Stand still, face the path, and hold your phone at your usual viewing height.</p>
-        <label for="floor-phone-height">Phone height above the floor (meters)</label>
-        <input id="floor-phone-height" type="number" min="0.5" max="2.2" step="0.05" required value="1.35">
-        <p>This estimates a flat floor. Increase the height to lower floating arrows. Keep the phone at that height when applying.</p>
-        <p id="floor-height-feedback" role="status"></p>
-        <button type="button" id="floor-height-apply">Apply floor height</button>
-        <button type="button" id="floor-height-cancel">Cancel</button>`;
-      document.body.appendChild(dialog);
-      const input = dialog.querySelector('input');
-      floorButton.addEventListener('click', () => {
-        input.value = String(window.FPLACES_AR_CONFIG?.phoneHeightM ?? 1.35);
-        dialog.querySelector('#floor-height-feedback').textContent = '';
-        dialog.showModal();
-      });
-      dialog.querySelector('#floor-height-cancel').addEventListener('click', () => dialog.close());
-      dialog.querySelector('#floor-height-apply').addEventListener('click', () => {
-        if (!input.reportValidity()) return;
-        if (window.executeDemoCalibrationFlow?.({ manual: true, phoneHeightM: input.valueAsNumber })) {
-          window.FPLACES_AR_CONFIG.phoneHeightM = input.valueAsNumber;
-          dialog.close();
-        } else {
-          dialog.querySelector('#floor-height-feedback').textContent = 'Face the path and wait for camera tracking, then try again.';
-        }
-      });
-      document.body.appendChild(floorButton);
-    }
     window.FplacesSpatialAlignment?.syncButton?.();
   }
 
@@ -67,6 +31,14 @@
     const route = nav?.route || window.fplacesActiveRoute;
     const path = route?.pathCoordinates || [];
     if (!path.length) return null;
+
+    // Parent-live registration must use the committed point, never display smoothing
+    // or an independent re-projection of raw GPS.
+    if (nav?.isParentLiveAuthority?.()) {
+      const point = nav.spatial?.committed;
+      return point && Number.isFinite(point.latitude) && Number.isFinite(point.longitude)
+        ? {...point, distanceAlongPathMeters:point.alongPathMeters} : null;
+    }
 
     nav?.ensureSnap?.();
 
@@ -129,25 +101,25 @@
 
   /**
    * Yaw alignment between geographic north and the SLAM world frame.
-   * Prefers the real magnetometer heading (matches the 2D map glow); falls back
-   * to route bearing under the "user faces the path" assumption when no compass.
+   * Requires independently qualified true-north facing; a route tangent is never
+   * a substitute for the actual direction of the camera.
    * Returns { headingDeg, yawOffsetDeg, headingSource } or null when unusable.
    */
-  function resolveWorldAlignment(cam, routeBearingDeg) {
+  function resolveWorldAlignment(cam) {
     const rawYaw = window.FplacesSlamHeading?.getRawYawDegrees?.(cam);
     if (rawYaw == null || Number.isNaN(rawYaw)) return null;
 
-    const compass =
-      window.FplacesOrientationCompass?.getRawCompassHeading?.() ?? null;
-    const headingDeg =
-      compass != null ? compass : routeBearingDeg != null ? routeBearingDeg : null;
+    const observation = window.FplacesOrientationCompass?.getHeadingObservation?.();
+    const readiness = window.FplacesArReadiness?.get?.();
+    if (!readiness?.canCalibrate) return null;
+    const headingDeg = window.FplacesSpatialContract?.trueHeading?.(observation);
     if (headingDeg == null || Number.isNaN(headingDeg)) return null;
 
     return {
       headingDeg: ((headingDeg % 360) + 360) % 360,
       // SLAM yaw of true north: bearing β renders at SLAM yaw β + this offset.
       yawOffsetDeg: rawYaw - headingDeg,
-      headingSource: compass != null ? 'compass' : 'route-bearing-assumed',
+      headingSource: observation.source,
     };
   }
 
@@ -263,6 +235,7 @@
   }
 
   function notifyCameraSessionStarted() {
+    if (window.__fplacesLiveViewParked) return false;
     if (!window.__fplacesXrScene || !window.__fplacesXrCamera) {
       return false;
     }
@@ -447,13 +420,20 @@
     // Reuse a height only while its world frame and floor are still valid.
     // Tracking/floor invalidation clears this reference in Phase 2.
     const ground = anchor?.isCalibrated && anchor.ground?.floorId === floorId ? anchor.ground : null;
-    const phoneHeightM = options.phoneHeightM ?? window.FPLACES_AR_CONFIG?.phoneHeightM ?? 1.35;
-    if (!Number.isFinite(phoneHeightM) || phoneHeightM < 0.5 || phoneHeightM > 2.2) return false;
-    // Sample once in this world frame; do not let raising the phone lift the floor.
-    const groundY = options.phoneHeightM == null && ground
-      ? ground.y : cam.position.y - phoneHeightM;
+    const resolvedGround = window.FplacesGroundReference.resolve({camera:cam, floorId,
+      worldSessionId:window.FplacesArReadiness.worldSessionId, existing:ground,
+      measured:window.FplacesMeasuredGround?.get?.()});
+    if (!resolvedGround) return false;
     const routeBearing = nav?.getTargetBearingDegrees?.();
-    const alignment = resolveWorldAlignment(cam, routeBearing);
+    const presentation = window.FplacesArReadiness.presentation();
+    const experimental = presentation.group === 'experimental';
+    // Experimental alignment is an explicit user-supplied pose assumption. Never
+    // run it automatically or turn it into heading/localization evidence.
+    if (experimental && options.manual !== true) return false;
+    const rawYaw = window.FplacesSlamHeading?.getRawYawDegrees?.(cam);
+    const alignment = experimental && Number.isFinite(rawYaw) && Number.isFinite(routeBearing)
+      ? {headingDeg:routeBearing, yawOffsetDeg:rawYaw-routeBearing, headingSource:'experimental-user-route-facing'}
+      : resolveWorldAlignment(cam);
     if (!alignment || !Number.isFinite(alignment.yawOffsetDeg)) {
       feedback('Heading unavailable. Wait for tracking, then retry alignment.', true);
       return false;
@@ -470,9 +450,14 @@
             yawOffsetDeg: alignment.yawOffsetDeg,
             slamX: cam?.position?.x,
             slamZ: cam?.position?.z,
-            groundY,
-            groundKind: 'user-height-estimate',
+            groundY:resolvedGround.y,
+            groundKind:resolvedGround.kind,
+            groundWorldSessionId:resolvedGround.worldSessionId,
             floorId,
+            registration: experimental ? {mode:'experimental-route-facing',
+              worldSessionId:window.FplacesArReadiness.worldSessionId, mapId:route.mapId,
+              routeId:route.routeId, routeVersion:route.routeVersion, floorId,
+              headingReference:'assumed-route-facing'} : window.FplacesArReadiness.registrationEvidence(),
           }
         : undefined,
     );
@@ -493,10 +478,10 @@
     window.FplacesWorldRoute?.setRoute?.(nav);
     window.FplacesWorldRoute?.ensureRibbon?.();
 
-    if (cam) {
+    if (cam && !experimental) {
       // Calibrate HUD heading to the actual facing (compass) - not the route -
       // so "turn left/right/around" matches the 2D map.
-      const headingNow = alignment?.headingDeg ?? routeBearing;
+      const headingNow = alignment.headingDeg;
       if (headingNow != null) {
         window.FplacesSlamHeading?.calibrate?.(cam, headingNow);
       }
@@ -510,7 +495,7 @@
       );
     }
 
-    feedback('Route aligned. Arrows use the estimated floor height.', false);
+    feedback('Alignment estimated. Arrows use an estimated floor height.', false);
     return true;
   };
 
@@ -519,7 +504,7 @@
 
   function slamTrackingLabel() {
     if (!window.FplacesCameraStart?.isStarted?.()) return 'Tap Start for camera';
-    return 'AR active';
+    return 'Camera active';
   }
 
   function runXrEngine(DBG) {
@@ -531,6 +516,7 @@
       window.__fplacesXrRunCalled = false;
       window.__fplacesXrAwaitingOnStart = false;
     }
+    window.FplacesSpatialAlignment?.beginCameraSession?.();
     window.__fplacesXrRunCalled = true;
     window.__fplacesXrAttempted = true;
 
@@ -561,7 +547,8 @@
         canvasSize: { w: feed?.width, h: feed?.height, cw: feed?.clientWidth, ch: feed?.clientHeight },
       });
       window.FplacesLiveViewHud?.setStatus?.('Starting AR…');
-      window.setTimeout(() => {
+      const later = window.FplacesArSession?.schedule || window.setTimeout.bind(window);
+      later(() => {
         if (document.body.classList.contains('lv-compass-camera')) return;
         if (window.__fplacesCameraSessionNotified) return;
         if (!window.__fplacesXrAttempted) return;
@@ -589,6 +576,7 @@
 
   let resetNavScene = null;
   window.__fplacesResetXrNavScene = function resetXrNavScene() {
+    if (feedHealthTimer != null) { window.clearTimeout(feedHealthTimer); feedHealthTimer = null; }
     resetNavScene?.();
   };
 
@@ -642,18 +630,22 @@
 
         xrScene = scene;
         window.__fplacesXrScene = scene;
+        window.FplacesTrailStability?.attach?.(scene);
         xrCamera = camera;
         window.__fplacesXrCamera = camera;
 
         ensureCameraFeedVisible(scene, camera, THREE, renderer);
-        scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.4));
+        if (!scene.getObjectByName('fplaces-nav-light')) {
+          const light = new THREE.HemisphereLight(0xffffff, 0x444444, 1.4);
+          light.name = 'fplaces-nav-light'; scene.add(light);
+        }
 
         if (cfg.useSlamHeading !== false) {
           const headingOk = window.FplacesSlamHeading?.activate?.(xrCamera);
           window.FplacesOrientationCompass?.setWebGlActive?.(true);
           const initialBearing = navigator.getTargetBearingDegrees?.();
-          const initialAlign = resolveWorldAlignment(xrCamera, initialBearing);
-          const initialHeading = initialAlign?.headingDeg ?? initialBearing;
+          const initialAlign = resolveWorldAlignment(xrCamera);
+          const initialHeading = initialAlign?.headingDeg;
           let calibOk = false;
           if (initialHeading != null) {
             calibOk = !!window.FplacesSlamHeading?.calibrate?.(xrCamera, initialHeading);
@@ -754,6 +746,7 @@
         name: 'fplaces-navigation',
 
         onStart() {
+          if (window.__fplacesLiveViewParked) return;
           DBG?.log('XR', 'XR pipeline onStart fired');
           SLOG()?.log?.('onStart', 'XR pipeline onStart fired');
           if (!setupXrScene()) {
@@ -767,10 +760,11 @@
             if (detail?.recenter) window.FplacesSpatialAlignment?.invalidate('World frame changed.');
           } },
         ],
-        onDetach() { window.FplacesAlignmentRequest?.cancel?.(); window.FplacesTrailStability?.reset?.(xrScene); window.FplacesSpatialAlignment?.invalidate('Camera detached.'); },
+        onDetach() { window.FplacesAlignmentRequest?.cancel?.(); window.FplacesTrailStability?.detach?.(xrScene); window.FplacesSpatialAlignment?.invalidate('Camera detached.'); },
         onPaused() { window.FplacesAlignmentRequest?.cancel?.(); window.FplacesSpatialAlignment?.invalidate('Camera paused.'); },
         onResume() { window.FplacesSpatialAlignment?.invalidate('Camera resumed.'); },
         onUpdate({ processCpuResult } = {}) {
+          if (window.__fplacesLiveViewParked) return;
           window.FplacesSpatialAlignment?.observe(processCpuResult?.reality?.trackingStatus);
           if (!xrInitialized) {
             setupXrScene();
@@ -778,6 +772,11 @@
           const xr = readXrThreeScene();
           if (xr?.scene && xr?.camera) {
             ensureCameraFeedVisible(xr.scene, xr.camera, THREE, xr.renderer);
+          }
+          // Build the real route meshes before the first usable camera frame renders.
+          if (xrInitialized && !window.FplacesAnchorEngine?.isCalibrated &&
+              window.FplacesSpatialAlignment?.canCalibrate(false)) {
+            window.__fplacesTryAutoCalibrate?.('first-tracked-frame');
           }
           window.FplacesSpatialAlignment?.observePose?.(xrCamera);
           if (xrCamera && cfg.useSlamHeading !== false) {
@@ -805,9 +804,6 @@
           const now = performance.now();
           if (now - lastAuxAt >= 120) {
             lastAuxAt = now;
-            if (!window.FplacesAnchorEngine?.isCalibrated && window.FplacesSpatialAlignment?.canCalibrate(false)) {
-              window.__fplacesTryAutoCalibrate?.('tracking-ready');
-            }
             if (
               xrScene &&
               window.FplacesAnchorEngine?.isCalibrated &&
@@ -837,6 +833,7 @@
       const fplacesRuntimeErrorModule = () => ({
         name: 'fplaces-runtime-error',
         onException(error) {
+          window.FplacesArSession?.fail?.('xr-runtime-error');
           window.FplacesSpatialAlignment?.invalidate('Tracking error.');
           DBG?.captureRuntimeError?.('XR.onException', error);
         },

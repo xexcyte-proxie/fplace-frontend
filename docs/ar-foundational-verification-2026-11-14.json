@@ -1,0 +1,1417 @@
+{
+  "verifiedAt": "2026-11-14T19:37:41.971724+00:00",
+  "buildId": "20261114-ar-foundation-v6",
+  "softwareValidationOnly": true,
+  "deployed": false,
+  "physicalDeviceResults": null,
+  "decisions": {
+    "localization": "No venue method confirmed; spatial guidance disabled until qualified",
+    "progress": "Preserve existing 2D catch-up policy; label corrections; physical movement not inferred"
+  },
+  "stageFiles": {
+    "1": [
+      "ar-nav/js/spatial-contract.js",
+      "ar-nav/js/spatial-contract.d.ts",
+      "ar-nav/js/ar-readiness.js",
+      "ar-nav/js/anchorEngine.js",
+      "ar-nav/js/orientation-compass.js",
+      "ar-nav/js/spatial-alignment.js",
+      "ar-nav/js/xr-nav-scene.js",
+      "ar-nav/js/trail-stability.js",
+      "ar-nav/js/live-view-arrows-3d.js",
+      "ar-nav/js/route-navigator.js",
+      "ar-nav/js/route-bridge.js",
+      "ar-nav/js/live-view-hud.js",
+      "ar-nav/js/alignment-request.js",
+      "ar-nav/index.html",
+      "mappedin-pwa/src/position/types.ts",
+      "mappedin-pwa/src/position/domain/spatial-snapshot.ts",
+      "mappedin-pwa/src/position/domain/spatial-snapshot.test.ts",
+      "mappedin-pwa/src/position/providers/gpsProvider.ts",
+      "mappedin-pwa/src/position/bridge.ts",
+      "mappedin-pwa/src/services/map-app.ts",
+      "mappedin-pwa/src/services/mvp-navigation.integration.test.ts",
+      "mappedin-pwa/src/ar/spatial-contract.test.ts",
+      "mappedin-pwa/src/ar/spatial-alignment.test.ts",
+      "mappedin-pwa/src/ar/trail-stability.test.ts",
+      "mappedin-pwa/src/ar/live-map-progress.test.ts",
+      "mappedin-pwa/src/ar/physical-walk-progress.test.ts",
+      "mappedin-pwa/test-support/qualified-spatial-fixture.ts",
+      "mappedin-pwa/test-support/qualified-ar-context.ts"
+    ],
+    "2": [
+      "ar-nav/js/route-geometry.js",
+      "ar-nav/js/route-navigator.js",
+      "ar-nav/js/live-guidance.js",
+      "ar-nav/js/floor-transitions.js",
+      "ar-nav/js/route-services.js",
+      "ar-nav/js/route-bridge.js",
+      "mappedin-pwa/src/position/bridge.ts",
+      "mappedin-pwa/src/services/map-app.ts",
+      "mappedin-pwa/src/ar/live-guidance.test.ts",
+      "mappedin-pwa/src/ar/route-contract.test.ts",
+      "mappedin-pwa/src/ar/live-map-progress.test.ts",
+      "mappedin-pwa/src/position/route-delivery.test.ts"
+    ],
+    "3": [
+      "ar-nav/js/session-lifecycle.js",
+      "ar-nav/js/bootstrap.js",
+      "ar-nav/js/camera-start.js",
+      "ar-nav/js/fallback-nav.js",
+      "ar-nav/js/xr-nav-scene.js",
+      "ar-nav/js/route-bridge.js",
+      "ar-nav/js/route-services.js",
+      "ar-nav/js/route-navigator.js",
+      "ar-nav/js/lv-chrome.js",
+      "ar-nav/index.html",
+      "mappedin-pwa/src/position/bridge.ts",
+      "mappedin-pwa/src/ar/domain/warm-iframe.ts",
+      "mappedin-pwa/src/ar/session-lifecycle.test.ts",
+      "mappedin-pwa/src/position/ar-session-ownership.test.ts",
+      "mappedin-pwa/src/position/ar-navigation-refresh.test.ts",
+      "mappedin-pwa/src/ar/physical-walk-progress.test.ts",
+      "mappedin-pwa/src/ar/route-contract.test.ts",
+      "mappedin-pwa/src/position/route-delivery.test.ts"
+    ],
+    "4": [
+      "ar-nav/js/trail-diagnostics.js",
+      "ar-nav/js/route-bridge.js",
+      "ar-nav/js/anchorEngine.js",
+      "ar-nav/js/spatial-alignment.js",
+      "ar-nav/js/orientation-compass.js",
+      "ar-nav/tools/replay-diagnostics.mjs",
+      "mappedin-pwa/src/ar/diagnostic-replay.test.ts"
+    ],
+    "5": [
+      "ar-nav/index.html",
+      "ar-nav/css/ar.css",
+      "ar-nav/js/live-view-hud.js",
+      "ar-nav/js/alignment-request.js",
+      "ar-nav/js/incremental-ar-path.js",
+      "ar-nav/js/pathGeometry.js",
+      "mappedin-pwa/src/ar/arrival-presentation.test.ts",
+      "mappedin-pwa/src/ar/spatial-alignment.test.ts"
+    ],
+    "6": [
+      "ar-nav/README.md",
+      "ar-nav/index.html",
+      "ar-nav/config.js",
+      "ar-nav/js/bootstrap.js",
+      "ar-nav/js/slam-diagnostics.js",
+      "ar-nav/js/live-view-arrows-3d.js",
+      "ar-nav/js/orientation-compass.js",
+      "ar-nav/js/xr-nav-scene.js",
+      "ar-nav/js/route-services.js",
+      "ar-nav/js/route-bridge.js",
+      "mappedin-pwa/src/config.ts",
+      "mappedin-pwa/src/utils/route-helpers.ts",
+      "mappedin-pwa/src/ar/runtime-boundaries.test.ts",
+      "mappedin-pwa/vitest.stabilization.config.ts"
+    ]
+  },
+  "sourceSha256": {
+    "ar-nav/README.md": "6816412f6c0613aaf12ca9f8e41c5211b4462b9d0aac5165490141cb92495009",
+    "ar-nav/config.js": "0d9c11e7aaffc2af9e8e18cdffef80c5e46dd0d6fbe2ba72c290a46aa6142a0f",
+    "ar-nav/css/ar.css": "f3c124ce842b074bcdbf7b7eaa073004be0e962df580d6c840e5792ba265b17a",
+    "ar-nav/index.html": "d1d5fbf06ea658564000df81679e823d3ed34225d13efab41a6d62e078ad68eb",
+    "ar-nav/js/alignment-request.js": "b0cf3ff5797f67a0060c948deedc8fd7222c673d2ae7a111a2b25258801c7736",
+    "ar-nav/js/anchorEngine.js": "bf9a9c7d7ff9c9e712b741966a5b131a5e11476e445e24fd473be280e700a3ca",
+    "ar-nav/js/ar-readiness.js": "9a1f23d6692743cc49a8c108de2cdcd1c7061acff2b6706e38899b3c094be979",
+    "ar-nav/js/bootstrap.js": "7e01b9b2cf166c0d295d515174de93e85289bee02c14f36a3d505d39a4d77f40",
+    "ar-nav/js/camera-start.js": "1400a0172642f42507db1b9942658bbc2ac75653ff5fda139484a673cbd25ca5",
+    "ar-nav/js/fallback-nav.js": "66c988a8038a57cb7ea0d51a87c14a6775ac95741f4624e1366f3fa001255f3b",
+    "ar-nav/js/floor-transitions.js": "1724c10a3b76ba91827b2785b36bfef0917bc8b2e865d460b35b7b236acf9cef",
+    "ar-nav/js/incremental-ar-path.js": "7f311dd97165d4158a3c227c5eaf147ec9d45dd799b265d0bf8987cf780d276f",
+    "ar-nav/js/live-guidance.js": "cb5b18924240f648a34dbc81e45dc53c345969ed98c7e9436d22f6ba734f92c5",
+    "ar-nav/js/live-view-arrows-3d.js": "253fadc4b80647964970136ee719ae96cc31ea0da90dffc6fb85d26345ae1d2f",
+    "ar-nav/js/live-view-hud.js": "b8bf3a49c4989ad793db7172c2417593b3704b489ab75595bb7ba0d0b59ebf8f",
+    "ar-nav/js/lv-chrome.js": "90f238001065f1aecfc5009225135bba749c492d3b9c7f4bc57ad2f7efc7a808",
+    "ar-nav/js/orientation-compass.js": "88ff889ccdec1a672652b7326dd187116d715f65a2ac6ee73e4471bb8816d971",
+    "ar-nav/js/pathGeometry.js": "44b1c6fd0434e6a989d640d8adaa05aaaf9015b5214bc79ff7ccdceec4702ba3",
+    "ar-nav/js/route-bridge.js": "456fb0ac6a864efe6f88663f2c7022ec63537bcb12b29a3985f2cf70d2984024",
+    "ar-nav/js/route-geometry.js": "64d360cddf4f933833091bb44aed2d75b83381d12a8335639b1e39280b8abb35",
+    "ar-nav/js/route-navigator.js": "a9781926665b0e806497d933901cef487a53ecf0c75e1b72681a4d56f9398fee",
+    "ar-nav/js/route-services.js": "7814bb5b6e6d754ba3dd7f11afa50e3e095c65f15e9cc8b1598a4e1997b5b8c7",
+    "ar-nav/js/session-lifecycle.js": "f0a5695b12a6496d84660f22809c3f3193106a9d870a1aae143d874e83027c7b",
+    "ar-nav/js/slam-diagnostics.js": "7df09c53df71d346a0fbd33642917326b1c388f3ef499e27082be9b38e1251a4",
+    "ar-nav/js/spatial-alignment.js": "97a63a458cfdc26751434a13f20844a1f0d69cd35ee42e894a1f36915819b9be",
+    "ar-nav/js/spatial-contract.d.ts": "3524170eeda56c13009d885aaf7ca132b85e4aa408760cb0666e620173614cad",
+    "ar-nav/js/spatial-contract.js": "4c77cd8c024b36e2a9c25529dc52701ba0951e3aafc1fbf7da07d28b0bd882fa",
+    "ar-nav/js/trail-diagnostics.js": "4469d625920d8fe8b543452c50242c97830ea15082aeb81e69d8fb865e8f67c9",
+    "ar-nav/js/trail-stability.js": "923a387e328a8731b89ca7d3c4fb0868b1ea54599242ba5d490aaa909d6d4249",
+    "ar-nav/js/xr-nav-scene.js": "aa3877927a9d29c696859849393ac2e4d79c83a26d593fb9ca7f1180ca9cec30",
+    "ar-nav/tools/replay-diagnostics.mjs": "3af759817c599555fe705b4e839eacc45403745455586a1c7f9f79976a1fbbf2",
+    "mappedin-pwa/src/ar/arrival-presentation.test.ts": "a14ca2add4fff61e06d36bf9bafd6918a0dc36d5a8d8075e655de7b1ebf72558",
+    "mappedin-pwa/src/ar/diagnostic-replay.test.ts": "d801ab52a4f55c8bdde912f24b89b7b45f11fbce45e1b5894492f149e487cb22",
+    "mappedin-pwa/src/ar/domain/warm-iframe.ts": "d34bb68f2ef5af12e5d0bfed30d6d8be83ec657e4e8ee92ef6a86f4957ae2ff9",
+    "mappedin-pwa/src/ar/live-guidance.test.ts": "236298ebd9d51ff6167e84588cc2c8cd4525eacc997b84ad0703abee774714a9",
+    "mappedin-pwa/src/ar/live-map-progress.test.ts": "4df34ab09ded7f836a9b8fbcc5293cb128faaefe0fcd73395f132ec0b799384a",
+    "mappedin-pwa/src/ar/physical-walk-progress.test.ts": "36ac0244ea83608c507a8ab72b3d92b34c0276cf30b0456128499eed8cd67b96",
+    "mappedin-pwa/src/ar/route-contract.test.ts": "2e331eaa3afb641053ecfa533b5e320348cba7c46c61605fbeb012e4bb772222",
+    "mappedin-pwa/src/ar/runtime-boundaries.test.ts": "0c9849d9f18df7957c1081f69e2a7c896ae32b4956a3199d1292075b8a01eb20",
+    "mappedin-pwa/src/ar/session-lifecycle.test.ts": "2b450fbb991591e5b4892b8eabd770c379408e4a3c7f4ed946356270e8bc9f2a",
+    "mappedin-pwa/src/ar/spatial-alignment.test.ts": "158cb07b9135d07475320c3002f27fd42a467950762583254f543c3ab28f8ce2",
+    "mappedin-pwa/src/ar/spatial-contract.test.ts": "889d54e09e43ccfa6437d318a028b175479697725c70c61c0125a4a17ff06a59",
+    "mappedin-pwa/src/ar/trail-stability.test.ts": "5b16ce7f3bac58260f4baeefc3b5a0f88cfe55fb7ab4922451edcfc64abf4aba",
+    "mappedin-pwa/src/config.ts": "f3d02c7e5403a1cc15b0386fbc07b76d200da87468d5c98773536caf9ed05d31",
+    "mappedin-pwa/src/position/ar-navigation-refresh.test.ts": "8c8c0d3625fdeb4b1ee0a005853eebd8f22c7521514430c3269ef6dcec0e0125",
+    "mappedin-pwa/src/position/ar-session-ownership.test.ts": "ae91e5758b9a19d72265d13c8e3deac03e453b8e98d5eab16777da087f44074b",
+    "mappedin-pwa/src/position/bridge.ts": "ecfc8b4f0ba355e05592ed2fdeb960315fe3c9b3c26a4b27a6708c69f722146a",
+    "mappedin-pwa/src/position/domain/spatial-snapshot.test.ts": "ae7929203e6201fadd3b4d2eba1eca973b2f34330d42bd5ecae4729282c07f2b",
+    "mappedin-pwa/src/position/domain/spatial-snapshot.ts": "09cb7239842ce00b9f7da2d3222fc15d45dd36cf9ad6910536588281988760de",
+    "mappedin-pwa/src/position/providers/gpsProvider.ts": "9c76ebcf620f72bfa6e713d4fb1bbb69588eee9380aa2cc0bee10e08e359d7c5",
+    "mappedin-pwa/src/position/route-delivery.test.ts": "e7d47ed0b64a2ee2327652eb95d209c957a4afa81197b8664b31818048e2d9f7",
+    "mappedin-pwa/src/position/types.ts": "f3695317c5291bdbcd1f8a93b491d1daeb7539a5cac0dd6e60a7cc2a7df0c9ec",
+    "mappedin-pwa/src/services/map-app.ts": "62fd240c646693f6ef61041eaed35c7a163d3bd862a81611c269d580d171a865",
+    "mappedin-pwa/src/services/mvp-navigation.integration.test.ts": "17ffddd4bf96efee629ae13e5f506156b4fe8da7fd539183175b68aa71526e51",
+    "mappedin-pwa/src/utils/route-helpers.ts": "f3d0534c365423ae8bc8166a9080477c316fe3b58c2846b03ce91023382ac5b7",
+    "mappedin-pwa/test-support/qualified-ar-context.ts": "12c9e8b524b2caa15c43e8bcf18d76a9a85ac1db3efdd9c76fa5fcd7c8e03868",
+    "mappedin-pwa/test-support/qualified-spatial-fixture.ts": "caf3a497586f9defe8dcc1edcf82f8daada5a44ddacd9ab6fdb73a919d1f40c7",
+    "mappedin-pwa/vitest.stabilization.config.ts": "57a7064c275e5e5c5564f8295e86454fc4e2e59421c30ca2bc667c46db4013e0"
+  },
+  "fullSuite": {
+    "command": "VITE_ALLOW_REMOTE_AR=0 VITE_ALLOW_REMOTE_POSTING=0 node node_modules/vitest/vitest.mjs run --config vitest.stabilization.config.ts --configLoader runner --no-cache",
+    "cwd": "mappedin-pwa",
+    "passed": 1120,
+    "failed": 0,
+    "skipped": 4,
+    "success": true,
+    "testConfiguration": "Offline unit/integration suite; browser e2e excluded; temporary bypass flags disabled for command only"
+  },
+  "suiteResults": [
+    {
+      "file": "mappedin-pwa/src/api/openapi-non-admin-coverage.test.ts",
+      "status": "passed",
+      "passed": 14,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/ar-guidance.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/ar-icon-assets.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/arrival-presentation.test.ts",
+      "status": "passed",
+      "passed": 15,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/diagnostic-replay.test.ts",
+      "status": "passed",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/incremental-path-spawn.test.ts",
+      "status": "passed",
+      "passed": 17,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/live-guidance.test.ts",
+      "status": "passed",
+      "passed": 17,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/live-map-progress.test.ts",
+      "status": "passed",
+      "passed": 15,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/physical-walk-progress.test.ts",
+      "status": "passed",
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/route-contract.test.ts",
+      "status": "passed",
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/runtime-boundaries.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/session-lifecycle.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/spatial-alignment.test.ts",
+      "status": "passed",
+      "passed": 79,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/spatial-contract.test.ts",
+      "status": "passed",
+      "passed": 23,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/trail-rendering.test.ts",
+      "status": "passed",
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/trail-stability.test.ts",
+      "status": "passed",
+      "passed": 14,
+      "failed": 0,
+      "skipped": 1
+    },
+    {
+      "file": "mappedin-pwa/src/ar/visual-tracking-quality.test.ts",
+      "status": "passed",
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/config/api-proxy.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/config/fplaces-backend.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/config/reconnecting-websocket.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/config/ws-origin.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/map/camera-follow-release.test.ts",
+      "status": "passed",
+      "passed": 0,
+      "failed": 0,
+      "skipped": 3
+    },
+    {
+      "file": "mappedin-pwa/src/map/location-anchors.test.ts",
+      "status": "passed",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/map/map-tap-screen.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/map/markers.test.ts",
+      "status": "passed",
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/map/social-map-markers.test.ts",
+      "status": "passed",
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/map/social-marker-live-source.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/map/social-marker-sync-inputs.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/routing/arrival-lock.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/routing/coordinate-transformation-service.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/routing/route-errors.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/routing/route-progress.test.ts",
+      "status": "passed",
+      "passed": 36,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/routing/route-validation-service.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/routing/snap-along-continuity.test.ts",
+      "status": "passed",
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/routing/snap-map-tap.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/position/ar-arrival-presentation.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/position/ar-navigation-refresh.test.ts",
+      "status": "passed",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/position/ar-session-ownership.test.ts",
+      "status": "passed",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/position/positionProvider.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/position/providerRegistry.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/position/route-delivery.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/first-visit-venue-switch.integration.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/live-tracking.integration.test.ts",
+      "status": "passed",
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/location-diagnostics.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/location-gate-dismiss.integration.test.ts",
+      "status": "passed",
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/location-permission-sync.integration.test.ts",
+      "status": "passed",
+      "passed": 21,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/location-service.test.ts",
+      "status": "passed",
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/logout-flow.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/logout-venue-cache.integration.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/map-tap-projection.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/maps-service.test.ts",
+      "status": "passed",
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/media-permission-service.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/mvp-navigation.integration.test.ts",
+      "status": "passed",
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/navigate-actions.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/navigation-presence.integration.test.ts",
+      "status": "passed",
+      "passed": 21,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/profile-upvote.integration.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/social-feed-navigation.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/social-map.integration.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/services/startup-location-flow.integration.test.ts",
+      "status": "passed",
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/state/app-store.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/domain/device-access.test.ts",
+      "status": "passed",
+      "passed": 14,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ar/domain/warm-iframe.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/auth/data/logout-session.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/auth/domain/display-initials.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/auth/domain/entities.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/auth/domain/interest-options.test.ts",
+      "status": "passed",
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/auth/domain/invalid-access-token.test.ts",
+      "status": "passed",
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/auth/domain/otp-code.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/auth/domain/password-reset-link.test.ts",
+      "status": "passed",
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/auth/domain/profile-recent-posts.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/auth/domain/saved-password-credential.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/auth/domain/user-facing-api-error.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/auth/domain/user-stats.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/forum/domain/apply-location-live-event.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/forum/domain/apply-venue-live-event.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/forum/domain/interest-catalog.test.ts",
+      "status": "passed",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/forum/domain/post-upvote.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/forum/domain/section-locations.test.ts",
+      "status": "passed",
+      "passed": 13,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/forum/domain/venue-map-source.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/forum/domain/venue-posting.test.ts",
+      "status": "passed",
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/location/domain/geolocation-permission.test.ts",
+      "status": "passed",
+      "passed": 22,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/location/domain/user-relative-distance.test.ts",
+      "status": "passed",
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/location/domain/venue-presence.test.ts",
+      "status": "passed",
+      "passed": 10,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/home/domain/home-venues.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/about-settings-screen.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/api-backed-screens.test.ts",
+      "status": "passed",
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/ar-navigation-screen.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/arrival-dialog.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/arrival-parity.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/auth-autofill.test.ts",
+      "status": "passed",
+      "passed": 9,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/auth-field-error.test.ts",
+      "status": "passed",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/bottom-nav-icons.test.ts",
+      "status": "passed",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/change-password-screen.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/check-email-screen.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/content-loading-overlay.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/create-account-screen.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/edit-profile-settings-screen.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/escape-html.test.ts",
+      "status": "passed",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/first-visit-venue-screen.test.ts",
+      "status": "passed",
+      "passed": 15,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/forgot-password-screen.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/guest-ar-gate-dialog.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/home-venue-list.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/invalid-token-dialog.test.ts",
+      "status": "passed",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/language-settings-screen.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/legal-settings-screen.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/legal-webview-sheet.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/live-navigation-ui.test.ts",
+      "status": "passed",
+      "passed": 35,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/location-action-sheet.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/location-permission-screen.test.ts",
+      "status": "passed",
+      "passed": 27,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/login-screen.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/map-boot-overlay.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/navigate-hub-screen.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/notification-detail-screen.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/notifications-screen.test.ts",
+      "status": "passed",
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/page-loaders.test.ts",
+      "status": "passed",
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/post-comments-data.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/post-comments-screen.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/product-tour.test.ts",
+      "status": "passed",
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/profile-data.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/profile-screen.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/profile-upvote-patch.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/pseudo-name-screen.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/reset-password-confirm-screen.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/returning-home-screen.test.ts",
+      "status": "passed",
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/route-summary.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/search-results-data.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/settings-screen.test.ts",
+      "status": "passed",
+      "passed": 8,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/social-upvote-patch.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/startup-flow-screens.test.ts",
+      "status": "passed",
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/venue-feed-data.test.ts",
+      "status": "passed",
+      "passed": 23,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/venue-feed-screen.test.ts",
+      "status": "passed",
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/venue-select-data.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/venue-select-screen.test.ts",
+      "status": "passed",
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/venue-switch-overlay.test.ts",
+      "status": "passed",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/ui/verify-email-screen.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/notifications/domain/apply-personal-notification-event.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/permissions/domain/media-permission.test.ts",
+      "status": "passed",
+      "passed": 7,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/session/domain/entities.test.ts",
+      "status": "passed",
+      "passed": 11,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/map/domain/map-boot-error.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/map/domain/venue-map-view.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/tour/domain/entities.test.ts",
+      "status": "passed",
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/forum/data/datasources/flagged-posts-local-datasource.test.ts",
+      "status": "passed",
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/forum/data/datasources/forum-location-ws-datasource.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/forum/data/datasources/forum-ws-datasource.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/forum/data/mappers/forum-interest-mapper.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/forum/data/mappers/forum-section-mapper.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/forum/data/mappers/location-message-mapper.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/position/domain/cone-heading.test.ts",
+      "status": "passed",
+      "passed": 15,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/position/domain/heading-only-frame.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/position/domain/live-fix-quality.test.ts",
+      "status": "passed",
+      "passed": 17,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/position/domain/positioning-readiness.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/position/domain/spatial-snapshot.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/position/domain/stationary-position-filter.test.ts",
+      "status": "passed",
+      "passed": 12,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/auth/data/datasources/api-client-error.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/auth/data/datasources/password-credential-datasource.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/position/providers/gpsProvider.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/position/providers/indoorAtlasFloorFilter.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/position/providers/provider-lifecycle.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/auth/data/mappers/auth-user-mapper.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/guest/data/mappers/guest-ar-access.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/guest/data/mappers/guest-session-mapper.test.ts",
+      "status": "passed",
+      "passed": 6,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/guest/data/datasources/guest-fingerprint-mock-datasource.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/guest/data/datasources/guest-remote-datasource.test.ts",
+      "status": "passed",
+      "passed": 5,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/home/data/datasources/venue-visit-local-datasource.test.ts",
+      "status": "passed",
+      "passed": 1,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/notifications/data/datasources/notifications-ws-datasource.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/permissions/data/datasources/permission-choice-local-datasource.test.ts",
+      "status": "passed",
+      "passed": 2,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/session/data/datasources/device-recognition-local-datasource.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/session/data/datasources/returning-session-local-datasource.test.ts",
+      "status": "passed",
+      "passed": 4,
+      "failed": 0,
+      "skipped": 0
+    },
+    {
+      "file": "mappedin-pwa/src/tour/data/datasources/product-tour-local-datasource.test.ts",
+      "status": "passed",
+      "passed": 3,
+      "failed": 0,
+      "skipped": 0
+    }
+  ],
+  "otherChecks": {
+    "typescript": "pass",
+    "classicScriptSyntaxAndReferences": {
+      "result": "pass",
+      "scripts": 48
+    },
+    "deploymentPackaging": {
+      "passed": 2,
+      "failed": 0
+    },
+    "productionBuild": {
+      "result": "pass",
+      "command": "VITE_ALLOW_REMOTE_AR=0 VITE_ALLOW_REMOTE_POSTING=0 npm run build -- --configLoader runner",
+      "warnings": [
+        "Existing large application bundle",
+        "Third-party Rollup comment annotations"
+      ]
+    },
+    "diagnosticReplayCli": "pass; actual captured audit hairpin geometry, synthetic qualification/heading evidence",
+    "gitDiffWhitespace": "pass"
+  },
+  "assetParity": {
+    "mappedin-pwa/public/ar": {
+      "files": 62,
+      "mismatches": []
+    },
+    "mappedin-pwa/dist/ar": {
+      "files": 62,
+      "mismatches": []
+    }
+  },
+  "historicalInvestigationUnchanged": true,
+  "localEnvironmentBaseline": {
+    "failuresWithoutExplicitTestFlags": [
+      "remoteArEnabled default assertion",
+      "remote venue comment posting assertion"
+    ],
+    "environmentFilesEdited": false
+  },
+  "browserVerification": {
+    "result": "unavailable",
+    "reason": "Browser tool initialization rejected missing sandboxPolicy metadata; no UI screenshots or visual result claimed"
+  },
+  "remainingReleaseDependencies": [
+    "Surveyed venue localization/registration and accuracy bounds",
+    "Product supported device/browser/deployment commitments",
+    "Ground/scale and real-world walk/recovery/arrival validation",
+    "Visual, screen reader, large text, landscape and bright-camera verification",
+    "Battery/thermal/long-session performance",
+    "Guest trial charging milestone remains unchanged"
+  ]
+}

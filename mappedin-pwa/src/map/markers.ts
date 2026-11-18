@@ -619,7 +619,11 @@ export class MapMarkerService {
   }
 
   private isCompassDrivingCone(): boolean {
-    return this.compassGlow || TEMP_COMPASS_GLOW_OVER_SIM_HEADING;
+    // Requesting compass mode is not a heading. Until a sample has settled,
+    // keep provider headings (including heading-only ticks) flowing to the cone.
+    return (this.compassGlow || TEMP_COMPASS_GLOW_OVER_SIM_HEADING) &&
+      this.deviceHeadingActive && this.compassFilter.isLocked() &&
+      this.lastDeviceHeading != null && Number.isFinite(this.lastDeviceHeading);
   }
 
   private setConeHeadingTarget(heading: number): void {

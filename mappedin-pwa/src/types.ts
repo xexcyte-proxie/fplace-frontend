@@ -6,6 +6,7 @@ import type {
 } from "./home/domain/entities";
 import type { PermissionChoice } from "./permissions/domain/permission-choice";
 import type { CreateAccountPrompt } from "./auth/domain/invalid-access-token";
+import type { LiveMotionDecision, NavigationArrivalEvidence } from './position/types';
 
 export type MapStatus = "initial" | "loading" | "ready" | "error";
 
@@ -480,6 +481,8 @@ export interface AppState {
   blueDotFollowing: boolean;
   routeSimulating: boolean;
   routeSimulationComplete: boolean;
+  routeMovement: LiveMotionDecision | null;
+  arrivalQualification: NavigationArrivalEvidence | null;
   /** 2D arrival dialog is on screen. */
   arrivalDialogOpen: boolean;
   /** User already dismissed the arrival dialog for this route. */
@@ -676,6 +679,8 @@ export const initialAppState = (): AppState => ({
   blueDotFollowing: false,
   routeSimulating: false,
   routeSimulationComplete: false,
+  routeMovement: null,
+  arrivalQualification: null,
   arrivalDialogOpen: false,
   arrivalDialogHandled: false,
   routeNotFound: false,

@@ -96,6 +96,8 @@ export function toArPayload(
     generatedAt: route.generatedAt,
     updatedAt: route.updatedAt ?? route.generatedAt,
     geometryHash,
+    payloadGeometryHash: computeGeometryHash({ pathCoordinates, legs: route.legs, maneuvers: route.maneuvers,
+      routeVersion: route.routeVersion, generatedAt: route.generatedAt }),
     checksum: route.checksum,
     mapVersion: route.mapVersion ?? route.mapId,
     venueId: route.venueId ?? route.mapId,

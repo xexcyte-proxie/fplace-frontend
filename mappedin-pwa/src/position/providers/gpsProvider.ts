@@ -1,5 +1,7 @@
 import { PositionProvider, type PositionProviderStartOptions } from '../positionProvider';
 import type { FplacesPositionFrame } from '../types';
+import '../../../../ar-nav/js/spatial-contract.js';
+import type { HeadingObservation } from '../types';
 import {
   createCompassHeadingFilter,
   headingFromGeolocationCourse,
@@ -19,6 +21,9 @@ export class GpsPositionProvider extends PositionProvider {
   private lastLng: number | null = null;
   private lastOrientationEmitAt = 0;
   private lastFixTimestamp = 0;
+  private lastSpeed: number | null = null;
+  private lastCourse: number | null = null;
+  private lastHeadingObservation: HeadingObservation | null = null;
 
   protected onStart(_options?: PositionProviderStartOptions): void {
     if (!navigator.geolocation) {
@@ -34,13 +39,20 @@ export class GpsPositionProvider extends PositionProvider {
         this.lastAccuracy = position.coords.accuracy ?? this.lastAccuracy;
         this.lastLat = position.coords.latitude;
         this.lastLng = position.coords.longitude;
+        this.lastSpeed = position.coords.speed != null && Number.isFinite(position.coords.speed) ? position.coords.speed : null;
+        this.lastCourse = position.coords.heading != null && Number.isFinite(position.coords.heading) ? position.coords.heading : null;
         const heading = this.resolveHeading(position.coords.heading);
         this.emit({
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
           ...(heading != null ? { heading } : {}),
+          headingObservation: this.lastHeadingObservation ?? (heading != null ? {
+            degrees: heading, reference: 'travel-course', northReference: 'not-applicable',
+            source: 'geolocation-course', observedAt: position.timestamp, accuracyDegrees: null, confidence: 'unknown',
+          } : undefined),
           accuracy: this.lastAccuracy,
           timestamp: this.lastFixTimestamp,
+          speedMps: this.lastSpeed, courseDegrees: this.lastCourse,
         });
       },
       (error) => {
@@ -71,6 +83,8 @@ export class GpsPositionProvider extends PositionProvider {
     this.lastLat = null;
     this.lastLng = null;
     this.lastFixTimestamp = 0;
+    this.lastSpeed = null; this.lastCourse = null;
+    this.lastHeadingObservation = null;
     this.lastOrientationEmitAt = 0;
   }
 
@@ -80,6 +94,8 @@ export class GpsPositionProvider extends PositionProvider {
     if (!granted || !this.running || generation !== this.generation) return;
 
     this.orientationHandler = (event: DeviceOrientationEvent) => {
+      this.lastHeadingObservation = globalThis.FplacesSpatialContract.headingFromEvent(event, Date.now(),
+        readScreenOrientationDeg(window.screen?.orientation?.angle, typeof window.orientation === 'number' ? window.orientation : null));
       const heading = this.compass.ingest(
         event,
         performance.now(),
@@ -111,6 +127,8 @@ export class GpsPositionProvider extends PositionProvider {
         heading: this.lastHeading,
         accuracy: this.lastAccuracy,
         timestamp: this.lastFixTimestamp,
+        speedMps: this.lastSpeed, courseDegrees: this.lastCourse,
+        headingObservation: this.lastHeadingObservation ?? undefined,
       });
     };
 

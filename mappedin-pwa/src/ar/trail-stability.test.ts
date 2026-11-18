@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { THREE, runtime } from '../../test-support/ar-runtime';
+import { installQualifiedArContext } from '../../test-support/qualified-ar-context';
 const pt = (x: number, z: number) => ({ x, y: .04, z });
 const straight = [pt(0, 0), pt(0, -40)];
 function setup(config = {}) {
@@ -116,11 +117,12 @@ describe('deterministic visibility sequences', () => {
     c.__fplacesNavigator.route = { pathCoordinates: [{}, {}] }; c.__fplacesNavigator.getTargetBearingDegrees = () => 0;
     c.__fplacesXrScene = scene; c.__fplacesXrCamera = {}; c.FplacesCameraStart = { isStarted: () => true };
     c.FplacesOrientationCompass = { getRawCompassHeading: () => 0 };
+    installQualifiedArContext(c, c.__fplacesNavigator);
     c.FplacesAnchorEngine.calibrate({ latitude: 0, longitude: 0 });
     c.FplacesWorldRoute = { invalidate: (reason: string) => c.FplacesIncrementalPath.dispose(scene, reason) };
     extend(); c.FplacesSpatialAlignment.observe('NORMAL'); c.FplacesSpatialAlignment.observe('LIMITED');
     expect(scene.children).toHaveLength(0);
-    c.FplacesSpatialAlignment.observe('NORMAL'); expect(c.FplacesSpatialAlignment.canCalibrate(false)).toBe(false);
+    c.FplacesSpatialAlignment.observe('NORMAL'); c.__testSettleTracking(); expect(c.FplacesSpatialAlignment.canCalibrate(false)).toBe(false);
     expect(c.FplacesSpatialAlignment.canCalibrate(true)).toBe(true);
     c.FplacesAnchorEngine.calibrate({ latitude: 0, longitude: 0 }); c.FplacesSpatialAlignment.calibrated();
     expect(extend().children.length).toBeGreaterThan(0);
@@ -187,6 +189,8 @@ describe('tracking visibility and stationary reference', () => {
     h.c.FplacesAnchorEngine = { instance: anchor };
     let stable = false;
     h.c.FplacesSpatialAlignment = { isVisualTrackingStable: () => stable };
+    // This test isolates tracking/material behavior after independent spatial qualification.
+    h.c.FplacesArReadiness = { get: () => ({ canShowWorldGuidance: true }) };
     const group = h.extend();
     h.c.FplacesTrailStability.update(h.scene); expect(group.userData.trackingVisible).toBe(false);
     expect(group.children[0].children[0].material.visible).toBe(false);

@@ -30,6 +30,8 @@
       cfg.useGpsProgress = false;
     }
     if (options.useWorldRoute !== false) cfg.useWorldRoute = true;
+    // Reset both ways when reusing an iframe; production never inherits a test flag.
+    cfg.experimentalGpsAr = options.experimentalGpsAr === true;
     if (options.cameraReady) cfg.cameraReady = true;
     if (options.pwaOrigin) cfg.pwaOrigin = options.pwaOrigin;
     window.__fplacesStartXrNow = !!options.startXrNow;
@@ -42,6 +44,7 @@
       window.parent?.postMessage?.(
         {
           type: 'fplaces_ar_engine_ready',
+          ...window.FplacesArSession?.envelope?.(),
           buildId: cfg.buildId,
           pipelineReady: !!window.__fplacesXrPipelineReady,
         },
@@ -63,8 +66,13 @@
   }
 
   function parkLiveView() {
+    if (xrWaitTimer != null) { clearTimeout(xrWaitTimer); xrWaitTimer = null; }
+    window.FplacesArSession?.park?.();
+    xrEngineWaitStarted = false;
     window.__fplacesLiveViewParked = true;
     window.FplacesAlignmentRequest?.cancel?.();
+    window.FplacesOrientationCompass?.stop?.();
+    navigatorInstance.stopGps?.();
     window.__fplacesLiveViewRequested = false;
     try {
       window.XR8?.stop?.();
@@ -101,6 +109,7 @@
   }
 
   function resumeAfterPark() {
+    window.FplacesOrientationCompass?.start?.();
     resetXrRuntimeFlags();
     window.__fplacesLiveViewParked = false;
     const mode = resolveXrMode();
@@ -129,6 +138,7 @@
   }
 
   function activateLiveView(options) {
+    if (options?.sessionId && !window.FplacesArSession?.activate(options.sessionId, window.fplacesActiveRoute)) return false;
     window.FplacesArGuidance?.open();
     applyLaunchConfig(options);
     const wasParked = !!window.__fplacesLiveViewParked;
@@ -220,7 +230,7 @@
     document.head.appendChild(three);
 
     const extras = document.createElement('script');
-    extras.src = 'https://cdn.jsdelivr.net/npm/@8thwall/xrextras@1/dist/xrextras.js';
+    extras.src = 'https://cdn.jsdelivr.net/npm/@8thwall/xrextras@1.0.0/dist/xrextras.js';
     extras.crossOrigin = 'anonymous';
     extras.dataset.fplacesXr = 'xrextras';
     extras.onload = () => {
@@ -239,7 +249,7 @@
     if (mode === 'platform') {
       xr.src = `https://apps.8thwall.com/xrweb?appKey=${encodeURIComponent(cfg.eighthWallAppKey)}`;
     } else {
-      xr.src = 'https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js';
+      xr.src = 'https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1.0.0/dist/xr.js';
       xr.crossOrigin = 'anonymous';
       xr.dataset.preloadChunks = 'slam';
     }
@@ -260,6 +270,7 @@
       return;
     }
     window.FplacesSpatialAlignment?.invalidate?.('Camera recovering.');
+    window.FplacesArSession?.transition?.('recovering', reason);
     window.FplacesArCalibrationUi?.inject?.();
     window.__fplacesFallbackTriggered = false;
     window.__fplacesExpectSlam = true;
@@ -364,6 +375,9 @@
       return;
     }
     xrEngineWaitStarted = true;
+    const valid = window.FplacesArSession?.token?.() || (() => true);
+    const deadline = Date.now() + (cfg.xrLoadTimeoutMs ?? 25000);
+    const later = (fn, delay) => window.FplacesArSession?.schedule ? window.FplacesArSession.schedule(fn, delay) : setTimeout(fn, delay);
 
     const xrTimeoutMs = cfg.xrLoadTimeoutMs ?? 25000;
     if (xrWaitTimer) {
@@ -371,6 +385,7 @@
       xrWaitTimer = null;
     }
     xrWaitTimer = setTimeout(() => {
+      if (!valid() || window.__fplacesLiveViewParked) return;
       if (activeMode === 'xr' || activeMode === 'fallback') return;
       if (!window.XR8 || !window.THREE) {
         DBG()?.warn('Bootstrap', 'XR8/THREE load timeout', {
@@ -388,6 +403,8 @@
     }, xrTimeoutMs);
 
     const waitForXr = () => {
+      if (!valid() || window.__fplacesLiveViewParked) return;
+      if (Date.now() >= deadline) { xrEngineWaitStarted = false; promptForCamera('AR engine timed out. Use the map or retry.', { syncXr: false }); return; }
       resetPrematureFallback();
       if (activeMode === 'fallback') return;
       xrPollCount += 1;
@@ -404,7 +421,7 @@
             hasXR8: !!window.XR8,
           });
         }
-        setTimeout(waitForXr, 32);
+        later(waitForXr, 32);
         return;
       }
       if (xrWaitTimer) {
@@ -414,12 +431,14 @@
       beginXrScene();
 
       const waitPipeline = () => {
+        if (!valid() || window.__fplacesLiveViewParked) return;
+        if (Date.now() >= deadline) { xrEngineWaitStarted = false; promptForCamera('AR tracking timed out. Use the map or retry.', { syncXr: false }); return; }
         if (activeMode === 'fallback') return;
         if (window.__fplacesXrPipelineReady) {
           onXrPipelineReady();
           return;
         }
-        setTimeout(waitPipeline, 16);
+        later(waitPipeline, 16);
       };
       waitPipeline();
     };
@@ -430,12 +449,14 @@
     if (!(window.FPLACES_AR_CONFIG || cfg).autoCalibrate) return;
     const delays = [800, 2000, 4000, 7000, 11000];
     delays.forEach((ms) => {
-      window.setTimeout(() => tryAutoCalibrate(`t${ms}`), ms);
+      if (window.FplacesArSession) window.FplacesArSession.schedule(() => tryAutoCalibrate(`t${ms}`), ms);
+      else window.setTimeout(() => tryAutoCalibrate(`t${ms}`), ms);
     });
   }
 
   function tryAutoCalibrate(label) {
     if (!(window.FPLACES_AR_CONFIG || cfg).autoCalibrate) return false;
+    if (window.__fplacesLiveViewParked || document.visibilityState === 'hidden') return false;
     if (!window.FplacesCameraStart?.isStarted?.()) return false;
     if (!window.__fplacesXrScene) return false;
     const routeReady =
@@ -474,13 +495,27 @@
 
   window.__fplacesTryAutoCalibrate = tryAutoCalibrate;
 
+  function requestNavigationSync() {
+    if (window.__fplacesLiveViewParked || document.visibilityState === 'hidden' ||
+        !window.FplacesCameraStart?.isStarted?.() || !navigatorInstance.isParentLiveAuthority?.()) return;
+    const route = navigatorInstance.route;
+    if (!route?.routeId || !Number.isInteger(route.routeVersion)) return;
+    window.parent?.postMessage?.({
+      type: 'fplaces_ar_request_navigation', routeId: route.routeId, routeVersion: route.routeVersion,
+      ...window.FplacesArSession?.envelope?.(),
+    }, cfg.pwaOrigin || window.location.origin);
+  }
+
   function onCameraStarted() {
+    window.FplacesArSession?.transition?.('initializing-tracking', 'camera-started');
     DBG()?.log('Bootstrap', 'Camera session active', { activeMode });
     SLOG()?.log?.('camera', 'Camera session started', { activeMode });
     SLOG()?.log?.('camera', 'XR camera session started - awaiting xr-onStart audit');
+    navigatorInstance.beginArGuidance?.();
     window.FplacesPathArrows?.setWebGlActive?.(true);
     window.FplacesLiveViewHud?.setTrackingMode?.('slam', 'AR active');
     window.FplacesVisualTrackingMonitor?.start?.();
+    requestNavigationSync();
     scheduleAutoCalibrate();
     tryAutoCalibrate('camera-start');
   }
@@ -647,12 +682,24 @@
     }, 8000);
   }
 
-  window.setInterval(() => {
+  function heartbeat() {
+    if (window.__fplacesLiveViewParked) return;
+    const readiness = window.FplacesArReadiness?.get?.();
+    if (readiness) window.FplacesArSession?.update?.(readiness);
     window.FplacesSpatialAlignment?.checkFreshness?.();
+    requestNavigationSync();
+    // A first camera/fix/heading may become ready after the initial timed retries.
+    // Keep reacting to readiness for this active session, without re-anchoring it.
+    tryAutoCalibrate('readiness');
     const nav = window.__fplacesNavigator;
     if (!nav || typeof nav.managePositionSources !== 'function') return;
     nav.managePositionSources();
-  }, 1500);
+  }
+  let heartbeatTimer = window.setInterval(heartbeat, 1500);
+  window.addEventListener('pagehide', () => { clearInterval(heartbeatTimer); parkLiveView(); });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) { clearInterval(heartbeatTimer); heartbeatTimer = window.setInterval(heartbeat, 1500); }
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {

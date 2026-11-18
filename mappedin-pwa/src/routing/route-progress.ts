@@ -171,17 +171,13 @@ export function shouldRevealDestinationMarker(options: {
 }
 
 /**
- * Begin must resume at the walker's current route snap, not path origin.
- * Resetting to 0 yanked the blue-dot backward and froze the odometer there.
+ * Begin resumes accepted progress. A raw route snap is a location correction
+ * and cannot establish walked distance when starting or resuming navigation.
  */
 export function resolveLiveNavigationStartAlongMeters(options: {
   lastProjectedAlongMeters?: number | null;
   routeTraveledMeters?: number | null;
 }): number {
-  const projected = options.lastProjectedAlongMeters;
-  if (typeof projected === 'number' && Number.isFinite(projected) && projected >= 0) {
-    return projected;
-  }
   const traveled = options.routeTraveledMeters;
   if (typeof traveled === 'number' && Number.isFinite(traveled) && traveled >= 0) {
     return traveled;
@@ -190,8 +186,8 @@ export function resolveLiveNavigationStartAlongMeters(options: {
 }
 
 /**
- * Crawl the published odometer toward a continuous forward snap so 2D ETA /
- * avatar can follow live GPS without adopting L-corner teleports.
+ * Visual interpolation utility only. Its output is not movement evidence and
+ * must never be committed to navigation progress or used to qualify arrival.
  */
 export function advanceContinuousAlongMeters(options: {
   previousAlongMeters: number;
@@ -211,8 +207,9 @@ export function advanceContinuousAlongMeters(options: {
 }
 
 /**
- * Holds along-path meters while the user is standing still so remaining
- * distance/time do not drift with indoor GPS / snap jitter.
+ * Legacy along-only stabilizer retained for compatibility.
+ * Live navigation commits use LiveMovementPolicy with original observations;
+ * this helper alone cannot establish movement or qualify arrival.
  */
 export class LiveAlongPathStabilizer {
   private alongMeters = 0;

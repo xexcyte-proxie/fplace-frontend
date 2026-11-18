@@ -469,7 +469,7 @@
     let spacing = options.spacingM ?? 2.15;
     const leadIn = options.leadInM ?? 1.35;
     let maxArrows = options.maxArrows ?? 7;
-    const floorY = options.floorY ?? 0.03;
+    const floorY = options.floorY ?? window.FplacesAnchorEngine?.instance?.getGroundY?.() ?? 0;
     const placements = [];
 
     if (points.length < 2) return placements;
@@ -700,7 +700,7 @@
     }
 
     const cfg = window.FPLACES_AR_CONFIG || {};
-    const floorY = options?.floorY ?? 0.03;
+    const floorY = options?.floorY ?? window.FplacesAnchorEngine?.instance?.getGroundY?.() ?? 0;
     const userX = options?.cameraX;
     const userZ = options?.cameraZ;
     if (userX == null || userZ == null) {
@@ -924,7 +924,7 @@
         spacingM: cfg.floorArrowSpacingM ?? 2.15,
         leadInM: cfg.floorArrowLeadInM ?? 1.35,
         maxArrows: cfg.floorArrowCount ?? 7,
-        floorY: options?.floorY ?? 0.03,
+        floorY: options?.floorY ?? window.FplacesAnchorEngine?.instance?.getGroundY?.() ?? 0,
         cameraX: options?.cameraX,
         cameraZ: options?.cameraZ,
         startAlongM: options?.startAlongM,

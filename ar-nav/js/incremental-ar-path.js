@@ -317,7 +317,8 @@
   function applyFadeIn(mesh, now) {
     const spawnAt = mesh.userData.spawnAt ?? now;
     const target = mesh.userData.targetOpacity ?? 1;
-    const t = Math.min(1, (now - spawnAt) / FADE_IN_MS);
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+    const t = reduced ? 1 : Math.min(1, (now - spawnAt) / FADE_IN_MS);
     let proximity = 1;
     if (cameraRef && cameraPoint) {
       cameraPoint.copy(mesh.position);
@@ -345,6 +346,10 @@
 
     if (window.FplacesTrailDiagnostics?.enabled) window.FplacesTrailDiagnostics.sample(cameraRef, trailGroup, now);
     if (!destinationGroup) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true) {
+      destinationGroup.children.forEach((child, i) => { if (i === 2) child.scale.setScalar(1); if (i === 3) child.position.y = .55; });
+      return;
+    }
     const dt = lastPulseAt ? (now - lastPulseAt) / 1000 : 0;
     lastPulseAt = now;
     pulsePhase += dt * 2.4;
@@ -388,7 +393,7 @@
     if (!THREE || !scene) return null;
     if (!points?.length || points.length < 2) { reset(scene); return null; }
 
-    const floorY = options?.floorY ?? 0.04;
+    const floorY = options?.floorY ?? window.FplacesAnchorEngine?.instance?.getGroundY?.() ?? 0;
     const userX = options?.cameraX;
     const userZ = options?.cameraZ;
     if (userX == null || userZ == null) return null;

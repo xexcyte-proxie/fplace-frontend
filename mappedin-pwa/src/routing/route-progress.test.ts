@@ -13,13 +13,13 @@ import {
 } from './route-progress';
 
 describe('resolveLiveNavigationStartAlongMeters', () => {
-  it('seeds Begin from the last projected snap so the blue-dot does not yank to 0', () => {
+  it('seeds Begin from accepted progress rather than a location correction', () => {
     expect(
       resolveLiveNavigationStartAlongMeters({
         lastProjectedAlongMeters: 4.2,
         routeTraveledMeters: 0,
       }),
-    ).toBe(4.2);
+    ).toBe(0);
   });
 
   it('falls back to stored traveled meters when no projected snap exists', () => {

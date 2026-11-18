@@ -83,7 +83,7 @@
   function postToParent(type) {
     try {
       const cfg = window.FPLACES_AR_CONFIG || {};
-      window.parent?.postMessage?.({ type }, cfg.pwaOrigin || window.location.origin);
+      window.parent?.postMessage?.({ type, ...window.FplacesArSession?.envelope?.() }, cfg.pwaOrigin || window.location.origin);
     } catch {
       /* ignore */
     }
@@ -331,9 +331,11 @@
   }
 
   async function requestSensorsAfterCamera() {
+    const valid = window.FplacesArSession?.token?.() || (() => true);
     await requestMotionPermission();
+    if (!valid()) return;
     const granted = await window.FplacesOrientationCompass?.requestHeadingPermission?.();
-    if (granted) window.FplacesOrientationCompass?.bindHeading?.();
+    if (granted && valid()) window.FplacesOrientationCompass?.bindHeading?.();
   }
 
   function startPreviewCamera() {
@@ -370,9 +372,12 @@
   }
 
   function startXrFromGesture(cb) {
+    window.FplacesArSession?.transition?.('initializing-camera', 'start-xr');
+    const valid = window.FplacesArSession?.token?.() || (() => true);
     let xrAttempts = 0;
     const btn = getButton();
     const runXr = async () => {
+      if (!valid() || window.__fplacesLiveViewParked) return;
       xrAttempts += 1;
       if (xrAttempts > 500) {
         SLOG()?.log?.('camera', 'SLAM engine not ready after wait', {
@@ -468,8 +473,11 @@
         return;
       }
 
+      const valid = window.FplacesArSession?.token?.() || (() => true);
+      window.FplacesArSession?.transition?.('initializing-camera', 'start');
       Promise.resolve(cb())
         .then(() => {
+          if (!valid() || window.__fplacesLiveViewParked) return;
           document.body.classList.add('lv-compass-camera');
           markStarted();
           window.FplacesArDebug?.log('Camera', 'Preview camera started');
@@ -485,6 +493,7 @@
           }
         })
         .catch((error) => {
+          if (!valid()) return;
           const denied = isPermissionDeniedError(error);
           if (denied) {
             persistCameraGranted(false);
@@ -498,6 +507,7 @@
           showLayer(cameraFailureMessage(error));
         })
         .finally(() => {
+          if (!valid()) return;
           starting = false;
         });
       return;

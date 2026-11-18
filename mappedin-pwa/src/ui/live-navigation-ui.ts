@@ -1,3 +1,4 @@
+import { canConfirmArrival } from './arrival-confirmation';
 import type { AppState } from '../types';
 import {
   remoteArEnabled,
@@ -16,6 +17,8 @@ import { buildRouteSheetSummary } from './route-summary';
 export const LIVE_NAVIGATION_TELEMETRY_KEYS = [
   'routeTraveledMeters',
   'routeRemainingMeters',
+  'routeMovement',
+  'arrivalQualification',
   'blueDotStatus',
   'blueDotFollowing',
   'routeInstructions',
@@ -335,11 +338,13 @@ function setTextContent(el: Element | null, value: string): void {
   el.textContent = value;
 }
 
-export function liveTrackingMessage(state: Pick<AppState, 'blueDotStatus' | 'route'>): string {
+export function liveTrackingMessage(state: Pick<AppState, 'blueDotStatus' | 'route'> & Partial<Pick<AppState, 'routeMovement' | 'routeSimulationComplete'>>): string {
   if (!state.route) return '';
+  if (state.routeSimulationComplete) return '';
   if (state.blueDotStatus === 'error') return 'Location unavailable. Try again or check device and browser location access.';
   if (state.blueDotStatus === 'inactive') return 'Location signal is weak or lost. Waiting for an accurate location.';
   if (state.blueDotStatus === 'starting') return 'Finding your location…';
+  if (state.routeMovement?.classification === 'uncertain') return 'Location is estimated. Distance holds until movement is clearer.';
   return '';
 }
 
@@ -348,6 +353,11 @@ export function applyLiveNavigationUiPatch(
   root: ParentNode,
   state: AppState,
 ): void {
+  const confirmation = root.querySelector('#route-arrival-confirmation');
+  if (confirmation instanceof HTMLElement) {
+    confirmation.hidden = !canConfirmArrival(state);
+    setTextContent(confirmation.querySelector('#arrival-confirmation-destination'),state.route?.destinationName || 'your destination');
+  }
   const summary = buildRouteSheetSummary(state);
   const warning = root.querySelector('.route-tracking-status');
   if (warning instanceof HTMLElement) {

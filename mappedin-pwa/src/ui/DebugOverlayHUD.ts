@@ -76,6 +76,8 @@ export class DebugOverlayHUD {
     if (!this.bodyEl) return;
 
     const last = snapshot.lastFrame?.frame;
+    const navigation = snapshot.navigation;
+    const motion = navigation?.movement;
     const hzRows = Object.entries(snapshot.streamHzBySource)
       .map(
         ([source, hz]) =>
@@ -112,6 +114,12 @@ export class DebugOverlayHUD {
           <tr><td class="debug-hud-metric">Lat / Lng</td><td>${formatCoord(last?.latitude, 6)} / ${formatCoord(last?.longitude, 6)}</td></tr>
           <tr><td class="debug-hud-metric">Heading</td><td>${last?.heading != null ? `${Math.round(last.heading)}°` : '-'}</td></tr>
           <tr><td class="debug-hud-metric">Accuracy</td><td>${last?.accuracy != null ? `±${last.accuracy.toFixed(1)} m` : '-'}</td></tr>
+          <tr><td class="debug-hud-metric">Raw fix / age</td><td>${formatCoord(navigation?.raw?.latitude,6)} / ${formatCoord(navigation?.raw?.longitude,6)} · ${formatCoord(navigation?.observationAgeMs ?? undefined,0)} ms</td></tr>
+          <tr><td class="debug-hud-metric">Movement</td><td>${escapeHtml(motion ? `${motion.classification} · ${motion.confidence} · ${motion.reason}` : '-')}</td></tr>
+          <tr><td class="debug-hud-metric">Projection / residual</td><td>${formatCoord(navigation?.projectedAlong,1)} / ${formatCoord(navigation?.crossTrackMeters,1)} m</td></tr>
+          <tr><td class="debug-hud-metric">Progress / display</td><td>${formatCoord(navigation?.progressBefore,1)} → ${formatCoord(navigation?.progressAfter,1)} / ${formatCoord(navigation?.displayAlong ?? undefined,1)} m</td></tr>
+          <tr><td class="debug-hud-metric">Correction / remaining</td><td>${formatCoord(motion?.correctionMeters,1)} / ${formatCoord(navigation?.remaining,1)} m</td></tr>
+          <tr><td class="debug-hud-metric">Arrival</td><td>${escapeHtml(navigation ? `${navigation.arrival.status} · ${navigation.arrival.reason}` : '-')}</td></tr>
           <tr><td class="debug-hud-metric">Floor filter</td><td>${escapeHtml(floorFilterLabel)}</td></tr>
           <tr><td class="debug-hud-metric">Floor hysteresis</td><td>${orchBar}</td></tr>
           ${bleRows || '<tr><td class="debug-hud-metric">BLE RSSI</td><td>-</td></tr>'}

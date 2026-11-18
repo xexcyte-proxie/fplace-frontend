@@ -3172,3 +3172,8 @@ button.is-loading:disabled,
   color: var(--app-text);
   z-index: 5;
 }
+
+.route-arrival-confirmation { position: fixed; z-index: 1100; left: 16px; right: 16px; bottom: calc(90px + env(safe-area-inset-bottom, 0px)); max-width: 420px; margin: auto; padding: 18px; border-radius: 18px; background: #fff; color: #182329; box-shadow: 0 6px 30px #0005; }
+.route-arrival-confirmation[hidden] { display: none; }
+.route-arrival-confirmation p { margin: 0 0 10px; }
+.route-arrival-confirmation button { min-height: 44px; width: 100%; }

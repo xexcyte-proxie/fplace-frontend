@@ -1,3 +1,4 @@
+import { positionTelemetry } from './position/debug/telemetryLogger';
 import { isDesktopArDevice } from './ar/domain/device-access';
 import { registerSW } from 'virtual:pwa-register';
 import { AppStore } from './state/app-store';
@@ -100,12 +101,19 @@ const ui = new UiRoot(uiContainer);
 /** Stable bound surface for the AR iframe - avoids HMR/`this`/`instanceof` breakage. */
 (window as Window & { __fplacesMapApp?: ArMessageBridgeHost }).__fplacesMapApp = {
   isArOpen: () => app.isArOpen(),
-  startRouteMovement: (options) => app.startRouteMovement(options),
+  startRouteMovement: () => app.startRouteMovement(),
   closeAr: () => app.closeAr(),
   minimizeAr: () => app.minimizeAr(),
   maximizeAr: () => app.maximizeAr(),
   lockNavigationArrival: () => app.lockNavigationArrival(),
   endArNavigation: () => app.endArNavigation(),
+};
+
+// Explicit local-only capture/replay of the existing positioning recorder.
+(window as Window & { __fplacesNavigationDiagnostics?: unknown }).__fplacesNavigationDiagnostics = {
+  record: (enabled = true) => positionTelemetry.setNavigationRecording(enabled),
+  export: () => positionTelemetry.exportNavigation(),
+  replay: (capture: string) => positionTelemetry.replayNavigation(capture),
 };
 
 if (appConfig.debug.positionHud) {

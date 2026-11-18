@@ -9,7 +9,7 @@
 
   function postToParent(type) {
     try {
-      window.parent?.postMessage?.({ type }, parentOrigin());
+      window.parent?.postMessage?.({ type, ...window.FplacesArSession?.envelope?.() }, parentOrigin());
     } catch {
       /* ignore */
     }
@@ -109,17 +109,21 @@
   });
 
   document.getElementById('lv-end-nav-btn')?.addEventListener('click', () => {
-    postToParent('fplaces_ar_back');
+    postToParent('fplaces_ar_end');
+    window.FplacesArSession?.end?.();
   });
 
   document.getElementById('arrival-ok-btn')?.addEventListener('click', () => {
     postToParent('fplaces_ar_arrived_done');
+    window.FplacesArSession?.end?.();
   });
 
   window.addEventListener('message', (event) => {
+    if (event.source !== window.parent || (window.FplacesArSession && !window.FplacesArSession.accepts(event.data))) return;
     if (event.origin !== parentOrigin()) return;
     const data = event.data;
     if (!data || data.type !== 'fplaces_presentation') return;
+    if (data.mode === 'closed' && !window.__fplacesLiveViewParked) window.__fplacesParkLiveView?.();
     applyPresentation(data.mode);
   });
 

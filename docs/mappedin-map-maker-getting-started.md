@@ -196,10 +196,11 @@ From the repository root:
 ```bash
 cd mappedin-pwa
 npm ci
+cp -n .env.example .env
 npm run dev
 ```
 
-Review `.env.example` for available settings. If local environment files already exist, edit only the values needed; do not overwrite them. Leave `VITE_API_URL` unset for the default `/api` proxy unless you intentionally use another backend.
+Review `.env.example` for available settings. If local environment files already exist, edit only the values needed; do not overwrite them. Set `VITE_API_URL` to the backend origin without `/api`, and keep `VITE_API_PROXY=1` for same-origin browser requests. The example includes backend settings; development does not load `.env.production`.
 
 Open the URL Vite prints. The current [Vite configuration](../mappedin-pwa/vite.config.ts) includes `basicSsl()`, binds to the network, and uses port 5173 by default. For phone camera and location testing, use a trusted HTTPS deployment or correctly trusted development certificate.
 

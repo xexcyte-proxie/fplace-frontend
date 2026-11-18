@@ -1,18 +1,22 @@
 # Fplaces 8th Wall AR Navigation
 
-WebAR walker mode for the fplaces indoor navigation app. The Flutter map plans the route; this page renders turn-by-turn guidance in the camera view using the **same** route payload (path polyline + maneuvers).
+Camera view for Fplaces indoor navigation. The PWA parent owns the accepted route, progress and completion; this page consumes its spatial snapshot. Native Flutter and older transport entry points remain compatibility paths.
+
+**Current stabilization baseline:** no venue localization method is qualified. Camera preview and map access remain available, while world arrows and spatial walking instructions require qualified position, floor, heading and registration evidence. Calibration estimates floor height; software tests do not establish physical accuracy. See the [implementation and validation record](../docs/ar-foundational-stabilization.md) for evidence contracts, supported software topology, replay commands and remaining release dependencies.
+
+Build `20261117-ar-spatial-v9` adds explicitly opted-in GPS-AR rendering for development. Add `experimentalGpsAr=1` to the parent page's query parameters, open Live View with accepted GPS and healthy camera tracking, face the active route direction shown on the map, and tap **Align test to route**. The persistent experimental label means GPS position, facing alignment and map floor are unverified. This manual pose assumption never qualifies production guidance, advances progress or confirms arrival. Omit the parameter for production behavior. No manual floor-height control exists: `config.js` centrally defines the estimated camera-to-floor distance as **1.5 m**, sampled at registration and held fixed in that world frame. See the [investigation, fixes and validation limits](../docs/ar-spatial-rendering-investigation-2026-11-17.md).
 
 ## Architecture
 
 ```
-Flutter (Mappedin route)  →  URL hash #route=…  →  ar-nav (8th Wall / fallback)
+PWA (Mappedin route + accepted progress) → session bridge → ar-nav (8th Wall / limited preview)
                               pathCoordinates
                               maneuvers
                               instructions
 ```
 
 - **Map** = planner (Mappedin routing, POI selection)
-- **AR** = walker (GPS progress along path, 3D arrow in SLAM space when 8th Wall is active)
+- **AR** = visualizer (parent accepted progress mapped to 3D arrows in a registered camera world)
 - **Not** a second routing engine
 
 ## 8th Wall setup (2026 - no App Key)

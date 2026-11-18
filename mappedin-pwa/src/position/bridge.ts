@@ -45,6 +45,15 @@ export type {
 export type ArPresentation = "closed" | "fullscreen" | "minimized";
 
 let currentArPresentation: ArPresentation = "closed";
+let routeStateSequence = 0;
+let activeArSession: { protocolVersion: 2; sessionId: string; routeId: string; routeVersion: number } | null = null;
+
+export function beginArSession(route: { routeId: string; routeVersion: number }) {
+  cancelRouteDelivery();
+  clearPendingLiveViewActivate();
+  activeArSession = { protocolVersion: 2, sessionId: globalThis.crypto.randomUUID(), ...route };
+  return { ...activeArSession };
+}
 
 export interface ArMessageBridgeHost {
   isArOpen(): boolean;
@@ -54,6 +63,7 @@ export interface ArMessageBridgeHost {
   maximizeAr(): void;
   lockNavigationArrival(): void;
   endArNavigation(): void | Promise<void>;
+  syncArNavigation?(routeId?: string, routeVersion?: number): void;
   forceFloor?(floorId: string): void;
 }
 
@@ -62,7 +72,7 @@ function notifyArPresentation(mode: ArPresentation): void {
   if (!frame?.contentWindow) return;
   const targetOrigin = resolvePostMessageTargetOrigin(frame);
   frame.contentWindow.postMessage(
-    { type: "fplaces_presentation", mode },
+    { type: "fplaces_presentation", mode, ...activeArSession },
     targetOrigin,
   );
 }
@@ -77,6 +87,9 @@ export function setArPresentation(mode: ArPresentation): void {
   if (mode === "closed") {
     parkArIframe();
     notifyArPresentation(mode);
+    activeArSession = null;
+    cancelRouteDelivery();
+    clearPendingLiveViewActivate();
     clearRouteHandoff();
     applyPipShellLayout(mode);
     queueMicrotask(() => warmArIframe());
@@ -104,11 +117,19 @@ export type ArIframeCameraPermission =
   | "unsupported";
 
 let pendingRouteAck: {
+  deliveryId: string;
   routeId: string;
   routeVersion: number;
   resolve: (result: RouteDeliveryResult) => void;
   timer: ReturnType<typeof setTimeout>;
 } | null = null;
+
+function cancelRouteDelivery(): void {
+  if (!pendingRouteAck) return;
+  clearTimeout(pendingRouteAck.timer);
+  pendingRouteAck.resolve({ accepted: false, routeId: pendingRouteAck.routeId, routeVersion: pendingRouteAck.routeVersion, source: 'ack' });
+  pendingRouteAck = null;
+}
 
 function stashRouteHandoff(routePayload: Record<string, unknown>): void {
   try {
@@ -175,8 +196,10 @@ export function buildArUrl(
   const xrModeParam = useFallbackXr ? "xrMode=fallback&" : "";
   const arDebugParam = "arDebug=0&";
   const arBuildParam = `build=${encodeURIComponent(appConfig.arBuildId)}&`;
+  const experimentalParam = typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('experimentalGpsAr') === '1' ? 'experimentalGpsAr=1&' : '';
   const cameraReadyParam = options?.cameraReady ? "cameraReady=1&" : "";
-  const query = `${xrModeParam}${arDebugParam}${arBuildParam}${cameraReadyParam}useGpsProgress=0&positioning=mappedin&worldRoute=1&autoCalibrate=1&pwaOrigin=${pwaOrigin}`;
+  const query = `${xrModeParam}${arDebugParam}${arBuildParam}${cameraReadyParam}${experimentalParam}useGpsProgress=0&positioning=mappedin&worldRoute=1&autoCalibrate=1&pwaOrigin=${pwaOrigin}`;
   const hash = encodeRouteForAr(payload);
   return base.includes("?")
     ? `${base}&${query}${hash}`
@@ -202,6 +225,11 @@ export function buildArRoutePayloadForHandoff(
 }
 
 export interface ArPositionUpdate {
+  headingObservation?: FplacesPositionFrame['headingObservation'];
+  floorEvidence?: FplacesPositionFrame['floorEvidence'];
+  localizationQualification?: FplacesPositionFrame['localizationQualification'];
+  offRouteMeters?: number;
+  segmentIndex?: number;
   latitude: number;
   longitude: number;
   accuracy?: number;
@@ -219,14 +247,20 @@ export function normalizePositionFrame(
   return {
     latitude: position.latitude,
     longitude: position.longitude,
-    heading: position.heading ?? 0,
+    ...(position.heading != null ? { heading: position.heading } : {}),
     accuracy: position.accuracy ?? 15,
     source:
       position.source === "pwa" || !position.source
-        ? "gps"
+        ? "unknown"
         : (position.source as FplacesPositionFrame["source"]),
     floorId: position.floorId,
     timestamp: position.timestamp ?? Date.now(),
+    headingObservation: position.headingObservation,
+    floorEvidence: position.floorEvidence,
+    localizationQualification: position.localizationQualification,
+    alongPathMeters: position.alongPathMeters,
+    offRouteMeters: position.offRouteMeters,
+    segmentIndex: position.segmentIndex,
   };
 }
 
@@ -240,6 +274,11 @@ function legacyPayload(frame: FplacesPositionFrame) {
     source: frame.source,
     timestamp: frame.timestamp ?? Date.now(),
     alongPathMeters: frame.alongPathMeters,
+    headingObservation: frame.headingObservation,
+    floorEvidence: frame.floorEvidence,
+    localizationQualification: frame.localizationQualification,
+    offRouteMeters: frame.offRouteMeters,
+    segmentIndex: frame.segmentIndex,
   };
 }
 
@@ -280,7 +319,10 @@ function withParentSimulatorAuthority(
 export function syncNavigationToAr(
   progress: NavigationProgressSnapshot,
 ): void {
-  const payload = withParentSimulatorAuthority(progress);
+  // Never relabel queued progress with a newer route's identity.
+  if (activeArSession && progress.navigationAuthority === 'parent-live' &&
+      (progress.routeId !== activeArSession.routeId || progress.routeVersion !== activeArSession.routeVersion)) return;
+  const payload = { ...withParentSimulatorAuthority(progress), ...activeArSession };
   setArArrivalPresentation(payload.routeSimulationComplete === true);
   const shell = document.querySelector("#ar-pip-shell") as HTMLElement | null;
   const frameEl = document.querySelector(
@@ -306,7 +348,7 @@ export function syncNavigationToAr(
   }
 
   frameEl.contentWindow.postMessage(
-    { type: "fplaces_navigation_sync", progress: payload },
+    { type: "fplaces_navigation_sync", progress: payload, ...activeArSession },
     targetOrigin,
   );
 }
@@ -317,7 +359,7 @@ export function resetArRoutePresentation(route: Pick<RoutePayload, 'routeId' | '
   if (typeof document === 'undefined') return;
   const frame = document.querySelector('#ar-frame') as HTMLIFrameElement | null;
   if (!frame?.contentWindow) return;
-  frame.contentWindow.postMessage({ type: 'fplaces_navigation_reset', routeId: route?.routeId, routeVersion: route?.routeVersion }, resolvePostMessageTargetOrigin(frame));
+  frame.contentWindow.postMessage({ type: 'fplaces_navigation_reset', ...activeArSession, routeId: route?.routeId, routeVersion: route?.routeVersion }, resolvePostMessageTargetOrigin(frame));
 }
 
 export function isArFrameVisible(): boolean {
@@ -391,12 +433,13 @@ function deliverRouteDirect(
     };
     if (!child.FplacesRouteBridge?.applyRoute) return false;
 
-    child.FplacesRouteBridge.applyRoute(routePayload, "parent-direct");
+    const accepted = child.FplacesRouteBridge.applyRoute(routePayload, "parent-direct") as Record<string, unknown> | null;
+    if (!accepted || accepted.routeId !== routePayload.routeId || accepted.routeVersion !== routePayload.routeVersion) return false;
     const progress = routePayload.navigationProgress as
       | NavigationProgressSnapshot
       | undefined;
     if (progress && child.FplacesRouteBridge?.applyNavigationSync) {
-      child.FplacesRouteBridge.applyNavigationSync(progress, "parent-direct");
+      child.FplacesRouteBridge.applyNavigationSync({ ...progress, ...activeArSession }, "parent-direct");
     } else if (progress) {
       syncNavigationToAr(progress);
     }
@@ -487,6 +530,11 @@ function deliverRouteToFrame(
 export function deliverRouteWithRetry(
   routePayload: Record<string, unknown>,
 ): Promise<RouteDeliveryResult> {
+  if (activeArSession && typeof routePayload.routeId === 'string' && Number.isInteger(routePayload.routeVersion)) {
+    activeArSession = { ...activeArSession, routeId: routePayload.routeId, routeVersion: Number(routePayload.routeVersion) };
+  }
+  routePayload = { ...routePayload, ...activeArSession, deliveryId: globalThis.crypto.randomUUID(), stateSequence: ++routeStateSequence };
+  cancelRouteDelivery();
   const frame = document.querySelector("#ar-frame") as HTMLIFrameElement | null;
   const routeId = String(routePayload.routeId ?? '');
   const routeVersion = Number(routePayload.routeVersion ?? 0);
@@ -506,18 +554,12 @@ export function deliverRouteWithRetry(
 
     const tryDeliver = () => {
       attempts++;
-      const result = deliverRouteToFrame(frame, routePayload);
-
-      if (result.source === 'direct') {
-        resolve({ ...result, attempts });
-        return;
-      }
-
       if (pendingRouteAck) {
         clearTimeout(pendingRouteAck.timer);
       }
 
       pendingRouteAck = {
+        deliveryId: String(routePayload.deliveryId),
         routeId,
         routeVersion,
         resolve: (ackResult) => {
@@ -547,6 +589,13 @@ export function deliverRouteWithRetry(
           }
         }, ROUTE_ACK_TIMEOUT_MS),
       };
+      const result = deliverRouteToFrame(frame, routePayload);
+      if (result.source === 'direct') {
+        if (pendingRouteAck?.deliveryId === routePayload.deliveryId) {
+          clearTimeout(pendingRouteAck.timer); pendingRouteAck = null;
+        }
+        resolve({ ...result, attempts });
+      }
     };
 
     tryDeliver();
@@ -555,6 +604,7 @@ export function deliverRouteWithRetry(
 
 /** Incremental navigation sync - leg, floor, version changes without full reopen. */
 export function syncNavigationState(payload: NavigationSyncPayload): void {
+  if (activeArSession) activeArSession = { ...activeArSession, routeId: payload.route.routeId, routeVersion: payload.route.routeVersion };
   const frameEl = document.querySelector("#ar-frame") as HTMLIFrameElement | null;
   const shell = document.querySelector("#ar-pip-shell") as HTMLElement | null;
   if (!shell || shell.hidden || !frameEl?.contentWindow) return;
@@ -570,34 +620,18 @@ export function syncNavigationState(payload: NavigationSyncPayload): void {
   );
 
   arPayload.syncReason = payload.reason;
+  Object.assign(arPayload, activeArSession);
+  arPayload.stateSequence = ++routeStateSequence;
   arPayload.partialUpdate = payload.reason !== 'reroute' && payload.reason !== 'handoff';
 
-  // Direct bridge for same-origin
-  if (targetOrigin === window.location.origin) {
-    try {
-      const child = frameEl.contentWindow as Window & {
-        FplacesRouteBridge?: {
-          applyRoute?: (p: Record<string, unknown>, s: string) => unknown;
-          applyNavigationSync?: (p: NavigationProgressSnapshot, s: string) => void;
-        };
-      };
-      if (payload.reason === 'reroute' || payload.reason === 'handoff') {
-        child.FplacesRouteBridge?.applyRoute?.(arPayload, `parent-sync-${payload.reason}`);
-      } else {
-        frameEl.contentWindow.postMessage(
-          {
-            type: 'fplaces_navigation_state',
-            route: arPayload,
-            currentLegIndex: payload.currentLegIndex,
-            instructions: payload.instructions,
-            reason: payload.reason,
-          },
-          targetOrigin,
-        );
-      }
-    } catch {
-      /* fall through to postMessage */
-    }
+  const full = payload.reason === 'reroute' || payload.reason === 'handoff';
+  const deliveredDirect = full && deliverRouteDirect(frameEl, arPayload);
+  if (!deliveredDirect) {
+    frameEl.contentWindow.postMessage({
+      type: 'fplaces_navigation_state', route: arPayload,
+      currentLegIndex: payload.currentLegIndex, instructions: payload.instructions, reason: payload.reason,
+      ...activeArSession,
+    }, targetOrigin);
   }
 
   if (payload.navigationProgress) {
@@ -615,9 +649,11 @@ export function handleRouteAck(
   routeId: string,
   routeVersion: number,
   accepted: boolean,
+  deliveryId?: string,
 ): void {
   if (
     pendingRouteAck &&
+    pendingRouteAck.deliveryId === deliveryId &&
     pendingRouteAck.routeId === routeId &&
     pendingRouteAck.routeVersion === routeVersion
   ) {
@@ -662,7 +698,8 @@ let pendingLiveViewActivateTimer: ReturnType<typeof setTimeout> | null = null;
 
 function buildPreloadArSrc(): string {
   const base = resolveArBaseUrl();
-  return `${base}?arDebug=0&preload=1&build=${encodeURIComponent(appConfig.arBuildId)}`;
+  const experimentalParam = new URLSearchParams(window.location.search).get('experimentalGpsAr') === '1' ? 'experimentalGpsAr=1&' : '';
+  return `${base}?${experimentalParam}arDebug=0&preload=1&build=${encodeURIComponent(appConfig.arBuildId)}`;
 }
 
 function readArLiveViewChild(frame: HTMLIFrameElement): ArLiveViewChild | null {
@@ -689,9 +726,11 @@ function liveViewLaunchOptions(
   startXrNow = true,
 ): LiveViewLaunchOptions {
   return {
+    ...activeArSession,
     autoCalibrate: true,
     preferVenuePositioning: true,
     useWorldRoute: true,
+    experimentalGpsAr: typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('experimentalGpsAr') === '1',
     cameraReady,
     pwaOrigin: typeof window !== "undefined" ? window.location.origin : "",
     startXrNow,
@@ -733,6 +772,7 @@ function tryActivateWarmedArIframe(
   routePayload: Record<string, unknown> | undefined,
   launch: LiveViewLaunchOptions,
 ): boolean {
+  if (routePayload?.sessionId && routePayload.sessionId !== activeArSession?.sessionId) return false;
   if (
     !shouldReuseWarmedArIframe({
       src: frame.getAttribute("src") || frame.src,
@@ -775,6 +815,7 @@ function loadLiveViewUrl(
   routePayload?: Record<string, unknown>,
 ): void {
   const onLiveViewLoaded = () => {
+    if (routePayload?.sessionId && routePayload.sessionId !== activeArSession?.sessionId) return;
     syncArPresentationToFrame();
     if (!routePayload || !frame.contentWindow) return;
     if (tryActivateWarmedArIframe(frame, routePayload, liveViewLaunchOptions(false, true))) {
@@ -862,6 +903,11 @@ export function openArFullscreen(
   routePayload?: Record<string, unknown>,
   options?: { cameraReady?: boolean },
 ): HTMLIFrameElement {
+  if (routePayload && typeof routePayload.routeId === 'string' && typeof routePayload.routeVersion === 'number') {
+    beginArSession({ routeId: routePayload.routeId, routeVersion: routePayload.routeVersion });
+    routePayload = { ...routePayload, ...activeArSession, stateSequence: ++routeStateSequence };
+    url = url.split('#')[0] + encodeRouteForAr(routePayload);
+  }
   const frame = document.querySelector("#ar-frame") as HTMLIFrameElement;
   frame.setAttribute("allow", AR_IFRAME_ALLOW);
 
@@ -869,6 +915,7 @@ export function openArFullscreen(
     ? routePayload.pathCoordinates.length
     : 0;
   const launch = liveViewLaunchOptions(Boolean(options?.cameraReady), true);
+  Object.assign(launch, activeArSession);
 
   appWarn("AR", "Opening AR iframe", {
     url,
@@ -1127,7 +1174,8 @@ export function closeArFullscreen(): void {
 /** Central PWA listener for postMessage events emitted by the AR iframe. */
 export function installArMessageBridge(host: ArMessageBridgeHost): void {
   window.addEventListener("message", (event) => {
-    if (event.origin !== window.location.origin) return;
+    const frame = document.querySelector('#ar-frame') as HTMLIFrameElement | null;
+    if (!frame?.contentWindow || event.source !== frame.contentWindow || event.origin !== resolvePostMessageTargetOrigin(frame)) return;
 
     const message = event.data;
     if (
@@ -1137,20 +1185,14 @@ export function installArMessageBridge(host: ArMessageBridgeHost): void {
     ) {
       return;
     }
+    const handshake = ['fplaces_ar_ready', 'fplaces_ar_engine_ready'].includes(message.type);
+    if (!handshake && (!activeArSession || message.sessionId !== activeArSession.sessionId ||
+        message.routeId !== activeArSession.routeId || message.routeVersion !== activeArSession.routeVersion)) return;
 
     switch (message.type) {
       case "fplaces_start_movement": {
-        console.log(
-          "[PWA Bridge] Received start signal. Activating simulator progression.",
-        );
-        const alongPathMeters =
-          typeof message.alongPathMeters === "number"
-            ? message.alongPathMeters
-            : undefined;
-        appLog("PWA Bridge", "fplaces_start_movement received", {
-          alongPathMeters,
-        });
-        host.startRouteMovement({ alongPathMeters });
+        appLog("PWA Bridge", "fplaces_start_movement received");
+        host.startRouteMovement();
         break;
       }
       case "fplaces_ar_back":
@@ -1163,6 +1205,7 @@ export function installArMessageBridge(host: ArMessageBridgeHost): void {
         host.lockNavigationArrival();
         break;
       case "fplaces_ar_arrived_done":
+      case "fplaces_ar_end":
         appLog("PWA Bridge", "fplaces_ar_arrived_done received");
         void host.endArNavigation();
         break;
@@ -1181,14 +1224,23 @@ export function installArMessageBridge(host: ArMessageBridgeHost): void {
         break;
       case "fplaces_ar_camera_started":
         hideArBootOverlay();
+        host.syncArNavigation?.();
         break;
+      case "fplaces_ar_request_navigation": {
+        const frame = document.querySelector("#ar-frame") as HTMLIFrameElement | null;
+        if (!frame?.contentWindow || event.source !== frame.contentWindow ||
+            typeof message.routeId !== "string" || !Number.isInteger(message.routeVersion)) return;
+        host.syncArNavigation?.(message.routeId, message.routeVersion);
+        break;
+      }
       case "fplaces_ar_needs_tap":
         hideArBootOverlay();
         break;
       case "fplaces_floor_change": {
         const floorId =
           typeof message.floorId === "string" ? message.floorId : null;
-        if (floorId) {
+        if (floorId && message.floorEvidence?.floorId === floorId &&
+            ['provider','surveyed-checkpoint'].includes(message.floorEvidence?.provenance)) {
           appLog("PWA Bridge", "fplaces_floor_change received", { floorId });
           host.forceFloor?.(floorId);
         }
@@ -1198,13 +1250,13 @@ export function installArMessageBridge(host: ArMessageBridgeHost): void {
         const routeId = typeof message.routeId === "string" ? message.routeId : "";
         const routeVersion =
           typeof message.routeVersion === "number" ? message.routeVersion : 0;
-        const accepted = message.accepted !== false;
+        const accepted = message.accepted === true;
         appLog("PWA Bridge", "fplaces_route_ack received", {
           routeId,
           routeVersion,
           accepted,
         });
-        handleRouteAck(routeId, routeVersion, accepted);
+        handleRouteAck(routeId, routeVersion, accepted, typeof message.deliveryId === 'string' ? message.deliveryId : undefined);
         break;
       }
       default:

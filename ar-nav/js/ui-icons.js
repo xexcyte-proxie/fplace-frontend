@@ -20,6 +20,8 @@
     u_turn_right: '<path d="M7 20V9a5 5 0 0 1 10 0v7m-4-4 4 4 4-4"/>',
     u_turn_left: '<path d="M17 20V9A5 5 0 0 0 7 9v7m4-4-4 4-4-4"/>',
     flag: '<path d="M5 21V4m0 1h11l-2 4 2 4H5"/>',
+    explore: '<circle cx="12" cy="12" r="9"/><path d="m16 8-2 6-6 2 2-6 6-2Z"/>',
+    science: '<path d="M9 3h6m-5 0v6L5 18a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M8 14h8"/>',
   };
 
   function normalize(name) {

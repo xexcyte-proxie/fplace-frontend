@@ -98,9 +98,6 @@
 
   function instructionLabel(primary) {
     const label = primary?.label || 'Follow route';
-    if (primary?.symbol === 'straight' || /straight/i.test(label)) {
-      return 'Head straight';
-    }
     return label;
   }
 
@@ -123,10 +120,16 @@
     setNavigating(!visible);
   }
 
-  function setTrackingMode(mode, detail) {
+  function setTrackingMode(mode, detail, currentPresentation) {
     const badge = document.getElementById('tracking-mode-badge');
     const label = document.getElementById('tracking-mode-label');
     if (!badge || !label) return;
+    // Engine startup and compass callbacks cannot declare navigation ready.
+    const presentation = currentPresentation || window.FplacesArReadiness?.presentation?.();
+    if (presentation) {
+      detail = presentation.trackingLabel;
+      mode = presentation.mode === 'qualified' ? 'slam' : 'slam-loading';
+    }
 
     if (window.FplacesCameraStart?.isAwaiting?.()) {
       badge.classList.add('hidden');
@@ -145,19 +148,20 @@
     }
 
     if (mode === 'compass') {
-      label.textContent = 'AR active';
+      label.textContent = 'Camera active';
       badge.className = 'lv-mode-badge';
       badge.classList.remove('hidden');
       return;
     }
 
-    label.textContent = detail || 'AR mode active';
+    label.textContent = detail || 'Camera active';
     badge.className = 'lv-mode-badge';
     badge.classList.remove('hidden');
   }
 
   let arrivalConfirmed = false;
   let alignmentFeedback = null;
+  let lastAnnouncement = null;
   function toggleClass(element, name, on) {
     if (element && element.classList.contains(name) !== on) element.classList.toggle(name, on);
   }
@@ -177,6 +181,11 @@
     arrivalConfirmed = !!(state?.arrived && route);
     toggleClass(document.body, 'lv-arrived', arrivalConfirmed);
     if (arrivalConfirmed) {
+      const verified = window.FplacesArReadiness?.get?.().arrivalPresentation === 'arrived';
+      const title = document.getElementById('arrival-dialog-title');
+      const copy = document.getElementById('arrival-copy');
+      if (title) title.textContent = verified ? "You've arrived" : 'Route complete';
+      if (copy) copy.textContent = verified ? "You've reached your destination." : 'Confirm your destination on the map.';
       const name = String(state.destinationName || route.destinationName || '').trim();
       const text = name && name !== 'End point' && name !== 'Destination' ? name : 'Your destination';
       const destination = document.getElementById('arrival-dest');
@@ -202,7 +211,7 @@
       if (nav) this.update(nav.getState?.(), nav);
     },
 
-    update(state, navigator) {
+    update(state, navigator, renderPresentation) {
       const liveNav = document.getElementById('live-nav');
       const statusEl = document.getElementById('status');
       const tripFooter = document.getElementById('trip-footer');
@@ -241,13 +250,28 @@
 
       setScanOverlay(false);
 
-      const deviceHeading =
-        window.FplacesOrientationCompass?.getDeviceHeading?.() ?? null;
-      const guidance = navigator?.getLiveGuidance?.(deviceHeading) || {};
-      const requiresAlignment = guidance.requiresAlignment || guidance.primary?.label === 'Face the route' ||
-        window.FplacesSpatialAlignment?.needsControl === true;
-      const primary = requiresAlignment ? { label: 'Face the route', symbol: 'explore' }
-        : guidance.primary || { label: 'Follow route', symbol: 'straight' };
+      const presentation = renderPresentation || window.FplacesArReadiness?.presentation?.();
+      const spatialReadiness = presentation?.readiness || window.FplacesArReadiness?.get?.();
+      const deviceHeading = window.FplacesOrientationCompass?.getDeviceHeading?.() ?? null;
+      const guidance = navigator?.getLiveGuidance?.(deviceHeading, spatialReadiness) || {};
+      const readinessLabel = guidance.initializing ? (guidance.routeReady ? 'Camera active' : 'Starting AR…')
+        : guidance.acquiring ? 'Finding location…'
+        : guidance.uncertain && !guidance.requiresAlignment ? 'Map guidance available'
+        : window.FplacesSpatialAlignment?.isVisualTrackingStable && !window.FplacesSpatialAlignment.isVisualTrackingStable() ? 'Starting AR…'
+        : window.FplacesAnchorEngine && !window.FplacesAnchorEngine.isCalibrated ? 'Placing arrows…'
+        : 'Camera active';
+      const readinessState = spatialReadiness
+        ? window.FplacesSpatialContract?.guidanceState?.(spatialReadiness, navigator?._guidanceParentStatus) : null;
+      const truthfulLabel = spatialReadiness?.canShowWorldGuidance ? 'AR guidance ready'
+        : readinessState?.trackingLabel || 'Map guidance available';
+      setTrackingMode(spatialReadiness?.canShowWorldGuidance ? 'slam' : 'slam-loading', spatialReadiness ? truthfulLabel : readinessLabel, presentation);
+      const requiresAlignment = presentation ? presentation.requiresAlignment === true : spatialReadiness
+        ? spatialReadiness.reason === 'registration-required' && spatialReadiness.canCalibrate === true
+        : guidance.requiresAlignment === true;
+      const blockedByEvidence = spatialReadiness && !spatialReadiness.canGiveNavigationInstruction && !state.arrived && !guidance.arrivalCandidate;
+      const primary = presentation?.group === 'experimental' ? {label:presentation.label,symbol:'science'}
+        : requiresAlignment ? { label: 'Align the route', symbol: 'explore' }
+        : blockedByEvidence && readinessState ? {label:readinessState.label,symbol:'explore'} : guidance.primary || { label: 'Follow route', symbol: 'straight' };
       toggleClass(liveNav, 'lv-instruction-card--alignment', !!requiresAlignment);
       window.FplacesSpatialAlignment?.setFindingDirection?.(!!requiresAlignment);
       if (requiresAlignment && !document.getElementById('fplaces-calibrate-btn')) {
@@ -266,22 +290,9 @@
       liveNav.classList.remove('hidden');
       tripFooter?.classList.remove('hidden');
       const alignmentRequest = window.FplacesAlignmentRequest;
-      if (alignmentRequest?.pending) {
-        if (statusEl) {
-          statusEl.setAttribute('role', 'status');
-          if (statusEl.textContent !== alignmentRequest.message) statusEl.textContent = alignmentRequest.message;
-          statusEl.classList.remove('hidden', 'lv-status--error');
-        }
-      } else if (alignmentFeedback && Date.now() < alignmentFeedback.until) {
-        if (statusEl) {
-          statusEl.textContent = alignmentFeedback.message;
-          statusEl.classList.toggle('lv-status--error', alignmentFeedback.isError);
-          statusEl.classList.remove('hidden');
-        }
-      } else {
-        alignmentFeedback = null;
-        statusEl?.classList.add('hidden');
-      }
+      if (alignmentFeedback && Date.now() >= alignmentFeedback.until) alignmentFeedback = null;
+      // Navigation feedback belongs to the primary card, avoiding another overlay.
+      statusEl?.classList.add('hidden');
 
       const turnIconEl = document.getElementById('turn-icon');
       const turnTextEl = document.getElementById('turn-text');
@@ -300,9 +311,23 @@
         const label = instructionLabel(primary);
         if (turnTextEl.textContent !== label) turnTextEl.textContent = label;
         const detail = alignmentRequest?.pending ? alignmentRequest.message
-          : requiresAlignment ? 'Point your phone toward the path, then tap Align route'
-          : [guidance.distanceLabel, guidance.alignmentPrompt].filter(Boolean).join(' · ');
+          : alignmentFeedback ? alignmentFeedback.message
+          : presentation?.group === 'experimental' ? presentation.message
+          : requiresAlignment ? 'Hold steady at your verified location, then tap Align route'
+          : blockedByEvidence && readinessState ? readinessState.message : guidance.distanceLabel || '';
         if (distBar.textContent !== detail) distBar.textContent = detail;
+        const coaching = document.getElementById('device-coaching');
+        if (coaching) {
+          const message = guidance.alignmentPrompt || '';
+          coaching.hidden = !message;
+          if (coaching.textContent !== message) coaching.textContent = message;
+        }
+        const announcementKey = `${primary.symbol}|${spatialReadiness?.reason || ''}|${guidance.uncertain ? primary.label : ''}|${alignmentFeedback?.message || ''}|${alignmentRequest?.pending ? alignmentRequest.message : ''}`;
+        if (lastAnnouncement !== announcementKey) {
+          lastAnnouncement = announcementKey;
+          const announcement = document.getElementById('lv-announcement');
+          if (announcement) announcement.textContent = `${label}. ${guidance.uncertain || alignmentFeedback || alignmentRequest?.pending ? detail : ''}`;
+        }
       }
 
       const tripDistEl = document.getElementById('trip-dist');
@@ -346,7 +371,9 @@
       const floorBanner = document.getElementById('floor-banner');
       const floorBannerText = document.getElementById('floor-banner-text');
       if (floorBanner && floorBannerText) {
-        if (state.floorChangeMessage) {
+        if (spatialReadiness && !spatialReadiness.localizationQualified) {
+          floorBanner.classList.add('hidden');
+        } else if (state.floorChangeMessage) {
           floorBannerText.textContent = state.floorChangeMessage;
           floorBanner.classList.remove('hidden');
           floorBanner.classList.remove('lv-floor--muted');

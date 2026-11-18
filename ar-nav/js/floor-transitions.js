@@ -44,15 +44,25 @@
     const path = ensurePathFloors(route?.pathCoordinates || []);
     const maneuvers = route?.maneuvers || [];
     const transitions = [];
+    const used = new Set();
+    let along = 0;
+    const located = maneuvers.map(m => {
+      const at = Number.isFinite(m.alongPathMeters) ? m.alongPathMeters : Number.isInteger(m.pathIndex)
+        ? window.FplacesRouteGeometry.totalPathLengthMeters(path.slice(0, m.pathIndex + 1)) : along;
+      along += Math.max(0, Number(m.distanceMeters) || 0);
+      return { ...m, at };
+    });
+    let transitionAlong = 0;
 
     for (let i = 0; i < path.length - 1; i++) {
       const a = path[i];
       const b = path[i + 1];
+      transitionAlong += window.FplacesGeoMath.segmentHorizontalMeters(a, b);
       if (a.floorId && b.floorId && a.floorId !== b.floorId) {
-        const maneuver = maneuvers.find((m) => {
-          const type = `${m?.actionType ?? ''} ${m?.instruction ?? ''}`;
-          return /connection|elevator|escalat|stair/i.test(type);
-        });
+        const candidates = located.filter(m => !used.has(m) && /connection|elevator|escalat|stair/i.test(`${m.actionType || ''} ${m.instruction || ''}`));
+        const maneuver = candidates.find(m => m.pathIndex === i + 1) || candidates
+          .sort((x, y) => Math.abs(x.at - transitionAlong) - Math.abs(y.at - transitionAlong))[0];
+        if (maneuver) used.add(maneuver);
         transitions.push({
           pathIndex: i + 1,
           fromFloorId: a.floorId,

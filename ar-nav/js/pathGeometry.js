@@ -4,7 +4,7 @@
 (function () {
   const RIBBON_NAME = "ar_navigation_ribbon";
   const TURN_GROUP_NAME = "ar_navigation_turn_markers";
-  const FLOOR_Y = 0.04;
+  const FLOOR_Y = 0;
   const TURN_MARKER_Y = 1.2;
   const RIBBON_COLOR = 0x00ffcc;
   const TURN_BEARING_THRESHOLD_DEG = 45;
@@ -542,6 +542,7 @@
   }
 
   function updateRibbonAnimation() {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true) return;
     if (!ribbonTexture) return;
     const now = performance.now();
     if (now - lastTextureScrollAt < 50) return;
@@ -565,6 +566,7 @@
     const coordinatesList = resolveFloorPath(routeInput, floorId);
 
     if (!THREE || !threeScene) return null;
+    window.FplacesTrailStability?.attach?.(threeScene);
     if (!coordinatesList?.length) { disposePathVisuals(threeScene); return null; }
 
     const incremental = useIncrementalPath();

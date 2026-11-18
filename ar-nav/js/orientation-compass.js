@@ -120,6 +120,7 @@
   let lastRawCompassAt = 0;
   let lastAbsoluteAt = 0;
   let compassAccuracy = null;
+  let headingObservation = null;
 
   function ingestHeading(event) {
     const raw = readDeviceHeading(event);
@@ -131,6 +132,8 @@
     } else if (now - lastAbsoluteAt < 1600) {
       return;
     }
+    headingObservation = window.FplacesSpatialContract?.headingFromEvent?.(event, Date.now(), screenOrientationDeg()) ?? null;
+    window.FplacesTrailDiagnostics?.observation?.('heading-observation', { heading: headingObservation });
     if (typeof event.webkitCompassAccuracy === "number") {
       compassAccuracy = event.webkitCompassAccuracy;
     }
@@ -176,13 +179,12 @@
     }
   }
 
-  function computeLaneDelta(targetRaw, state) {
-    laneHeading()?.resolveDeviceHeading?.(state);
-    const userDeg = laneHeading()?.getInstantHeading?.();
-    const targetDeg =
-      laneHeading()?.smoothTargetBearing?.(targetRaw) ?? targetRaw;
-    if (userDeg == null || targetDeg == null) return null;
-    return normalizeDelta(targetDeg - userDeg);
+  function computeLaneDelta(targetRaw, _state) {
+    const userDeg = window.FplacesOrientationCompass?.getDeviceHeading?.();
+    if (!Number.isFinite(userDeg) || !Number.isFinite(targetRaw)) return null;
+    // Route tangents change atomically with parent segments, not a smoothed
+    // target from the corridor we have just left. Coaching has its own hysteresis.
+    return normalizeDelta(targetRaw - userDeg);
   }
 
   function tick() {
@@ -194,6 +196,11 @@
     }
 
     const state = lastNavigator.getState?.() || {};
+    if (window.FplacesArReadiness?.get?.().canGiveNavigationInstruction !== true) {
+      if (rootEl) rootEl.style.display = 'none';
+      window.FplacesLiveViewHud?.update?.(state, lastNavigator);
+      return;
+    }
     if (state.arrived) {
       if (rootEl) rootEl.style.display = "none";
       return;
@@ -230,7 +237,12 @@
     ensure();
     rootEl.style.display = "block";
 
-    const delta = computeLaneDelta(targetRaw, state) ?? 0;
+    const delta = computeLaneDelta(targetRaw, state);
+    if (delta == null) {
+      rootEl.style.display = 'none';
+      window.FplacesLiveViewHud?.update?.(state, lastNavigator);
+      return;
+    }
     const aligned = Math.abs(delta) < ALIGN_THRESHOLD_DEG;
 
     if (smoothedDelta == null) {
@@ -254,6 +266,7 @@
 
   window.FplacesOrientationCompass = {
     start() {
+      const valid = window.FplacesArSession?.token?.() || (() => true);
       ensure();
       laneHeading()?.reset?.();
       smoothedDelta = null;
@@ -264,7 +277,7 @@
         "Starting Live View chevron lanes",
       );
       requestHeadingPermission().then((granted) => {
-        if (granted) bindHeading();
+        if (granted && valid()) bindHeading();
       });
       bindHeading();
       if (!rafId) tick();
@@ -280,6 +293,15 @@
     },
 
     stop() {
+      if (headingBound) {
+        window.removeEventListener?.('deviceorientationabsolute', ingestHeading, true);
+        window.removeEventListener?.('deviceorientation', ingestHeading, true);
+        headingBound = false;
+      }
+      headingObservation = null; lastRawCompassDeg = null; lastRawCompassAt = 0;
+      lastAbsoluteAt = 0; compassAccuracy = null; smoothedDelta = null; lastAligned = true;
+      laneHeading()?.reset?.();
+      if (rootEl) rootEl.style.display = 'none';
       if (rafId) {
         cancelAnimationFrame(rafId);
         rafId = null;
@@ -287,24 +309,42 @@
     },
 
     getDeviceHeading() {
-      if (window.FplacesSlamHeading?.isActive?.()) {
-        const tracking = window.FplacesSpatialAlignment?.diagnosticSnapshot?.();
-        if (tracking && (tracking.needsManual || tracking.status !== "NORMAL" || tracking.sampleAgeMs == null || tracking.sampleAgeMs > 3000)) return null;
-        if (!window.FplacesSlamHeading.isCalibrated?.()) return null;
-        return window.FplacesSlamHeading.getHeadingDegrees?.() ?? null;
+      const readiness = window.FplacesArReadiness?.get?.();
+      if (readiness?.canShowWorldGuidance) {
+        const anchor = window.FplacesAnchorEngine?.instance;
+        const tracking = window.FplacesSpatialAlignment;
+        const rawYaw = window.FplacesSlamHeading?.getRawYawDegrees?.(window.__fplacesXrCamera);
+        if (!window.FplacesSlamHeading?.isActive?.() || !window.FplacesSlamHeading?.isCalibrated?.() ||
+            !anchor?.isCalibrated || !anchor.registration || !Number.isFinite(anchor.yawOffsetDeg) ||
+            tracking?.isVisualTrackingStable?.() !== true || tracking.needsManual || !Number.isFinite(rawYaw)) return null;
+        // Anchor: world yaw = true bearing + yawOffset. Invert exactly once.
+        return normalizeDegrees(rawYaw - anchor.yawOffsetDeg);
       }
-      const accuracy = this.getCompassAccuracy();
-      if (accuracy != null && (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 30)) return null;
-      if (!this.isHeadingFresh(1500)) return null;
-      return laneHeading()?.getInstantHeading?.() ?? null;
+      const observation = this.getHeadingObservation();
+      const maxError = lastNavigator?.spatial?.qualification?.maxHeadingErrorDegrees ??
+        window.__fplacesNavigator?.spatial?.qualification?.maxHeadingErrorDegrees;
+      if (window.FplacesSpatialContract?.headingStatus?.(observation, Date.now(), Math.min(maxError, 30)) !== null) return null;
+      return window.FplacesSpatialContract.trueHeading(observation);
     },
 
     /** Latest raw magnetometer heading (never SLAM-derived); null if stale/absent. */
     getRawCompassHeading(maxAgeMs) {
+      if (headingObservation?.reference !== 'earth') return null;
       if (lastRawCompassDeg == null) return null;
       const age = performance.now() - lastRawCompassAt;
       if (age > (maxAgeMs ?? 8000)) return null;
       return lastRawCompassDeg;
+    },
+
+    getHeadingObservation() {
+      const nav = lastNavigator || window.__fplacesNavigator;
+      const spatial = nav?.spatial;
+      const parent = spatial?.accepted && spatial.routeId === nav.route?.routeId &&
+        spatial.routeVersion === nav.route?.routeVersion && spatial.mapId === nav.route?.mapId
+        ? spatial.raw?.headingObservation : null;
+      const valid = observation => window.FplacesSpatialContract?.headingStatus?.(observation, Date.now(), spatial?.qualification?.maxHeadingErrorDegrees) === null;
+      const chosen = valid(headingObservation) ? headingObservation : valid(parent) ? parent : headingObservation || parent;
+      return chosen ? { ...chosen } : null;
     },
 
     isHeadingFresh(maxAgeMs) {

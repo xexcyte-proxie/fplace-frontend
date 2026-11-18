@@ -85,6 +85,11 @@
   }
 
   function updateLane(targetBearing, state) {
+    // Not loaded by index.html; fail closed for integrations loading this legacy lane.
+    if (window.FplacesArReadiness?.get?.().canShowWorldGuidance !== true) {
+      if (laneEl) laneEl.style.display = 'none';
+      return;
+    }
     if (webglActive) {
       if (laneEl) laneEl.style.display = 'none';
       return;

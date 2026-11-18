@@ -1,0 +1,35 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {gpsNavigation} from '../../test-support/gps-navigation';
+import {parentArHarness} from '../../test-support/parent-ar-integration';
+vi.mock('@mappedin/mappedin-js',()=>({}));
+vi.mock('@mappedin/blue-dot',()=>({}));
+afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals();});
+it('sends actual GPS policy decisions through the bridge and permits AR arrival only after parent confirmation',async()=>{
+  const gps=gpsNavigation(30);
+  const ar=await parentArHarness({route:gps.state.route!});
+  gps.state.arPresentation='fullscreen';
+  const observe=(north:number)=>{gps.feed(north,{accuracy:2});ar.tick();ar.tick();ar.flush();
+    expect(ar.nav.getDisplayAlongPathMeters()).toBeCloseTo(gps.state.routeTraveledMeters,5);
+    expect(ar.nav.getState().distanceRemainingMeters).toBeCloseTo(gps.state.routeRemainingMeters!,5);
+    expect(ar.nav.arrived).toBe(gps.state.routeSimulationComplete);
+  };
+  observe(0);
+  for(let i=0;i<20;i++)observe(6);
+  expect(gps.state.routeTraveledMeters).toBe(0);
+  // Start a new, explicitly rebased observation window after the location correction.
+  gps.app.resetLiveNavigationEvidence(0);observe(0);
+  for(let i=1;i<=30;i++)observe(i);
+  for(let i=0;i<5;i++)observe(30);
+  expect(gps.state.arrivalQualification?.status).toBe('candidate');
+  expect(ar.nav.arrived).toBe(false);
+  expect(ar.nav.getLiveGuidance(0).primary.label).toBe('Check arrival on the map');
+  expect(ar.c.FplacesArReadiness.get().canShowWorldGuidance).toBe(false);
+  expect(gps.app.confirmNavigationArrival()).toBe(true);ar.flush();
+  expect(ar.nav.arrived).toBe(true);
+  expect(ar.nav.getDisplayAlongPathMeters()).toBeCloseTo(gps.total,5);
+  expect(ar.nav.getState().distanceRemainingMeters).toBe(0);
+  expect(ar.c.__fplacesNavigationProgress.arrival.basis).toBe('user-confirmed');
+  expect(ar.c.FplacesArReadiness.get().arrivalPresentation).toBe('arrived');
+  expect(ar.c.FplacesArReadiness.get().canShowWorldGuidance).toBe(false);
+  gps.provider.stop();
+});

@@ -17,7 +17,7 @@
 
   function ensureThreeScratch() {
     const THREE = window.THREE;
-    if (!THREE) return false;
+    if (typeof THREE?.Vector3 !== 'function' || typeof THREE?.Quaternion !== 'function') return false;
     if (!forwardScratch) forwardScratch = new THREE.Vector3();
     if (!quatScratch) quatScratch = new THREE.Quaternion();
     return true;
@@ -25,14 +25,14 @@
 
   /** Raw horizontal yaw from camera world pose (0° = initial SLAM forward). */
   function readRawYawDegrees(camera) {
-    if (!camera || !ensureThreeScratch()) return null;
+    if (!camera || typeof camera.getWorldQuaternion !== 'function' || !ensureThreeScratch()) return null;
 
     forwardScratch.set(0, 0, -1);
     camera.getWorldQuaternion(quatScratch);
     forwardScratch.applyQuaternion(quatScratch);
 
     const len = Math.hypot(forwardScratch.x, forwardScratch.z);
-    if (len < 1e-4) return smoothedDeg;
+    if (!Number.isFinite(len) || len < 1e-4) return null;
 
     const yawRad = Math.atan2(forwardScratch.x, -forwardScratch.z);
     return normalizeDegrees((yawRad * 180) / Math.PI);
@@ -41,7 +41,7 @@
   function attach(camera) {
     cameraRef = camera || null;
     active = !!cameraRef;
-    smoothedDeg = null;
+    smoothedDeg = null; offsetDeg = 0; calibrated = false;
     window.FplacesArDebug?.log('SlamHeading', 'Attached to XR camera', { active });
     return active;
   }

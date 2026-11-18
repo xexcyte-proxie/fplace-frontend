@@ -9,6 +9,7 @@
   const PARENT_SIM_EXTRAP_CAP_S = 0.12;
   /** Enter "You've arrived" at this remaining distance. */
   const ARRIVE_ENTER_M = 5;
+  const INITIAL_POSITION_WAIT_MS = 15000;
 
   function haversineMeters(a, b) {
     return geo().haversineMeters(a, b);
@@ -69,7 +70,8 @@
 
     let cumulative = 0;
     return maneuvers.map((m, i) => {
-      const alongPathMeters = cumulative;
+      const alongPathMeters = Number.isFinite(m.alongPathMeters) ? m.alongPathMeters : Number.isInteger(m.pathIndex)
+        ? window.FplacesRouteGeometry.totalPathLengthMeters(path.slice(0, m.pathIndex + 1)) : cumulative;
       const stepDist =
         m.distanceMeters != null && Number(m.distanceMeters) > 0
           ? Number(m.distanceMeters)
@@ -83,7 +85,7 @@
         pathIndex = pathIndexForAlongMeters(path, alongPathMeters);
       }
       if (headingDegrees == null) {
-        headingDegrees = segmentBearingAt(path, pathIndex, 2);
+        headingDegrees = segmentBearingAt(path, pathIndex, 1);
       }
 
       if (stepDist > 0) cumulative += stepDist;
@@ -144,6 +146,7 @@
   class RouteNavigator {
     constructor() {
       this.route = null;
+      this.spatial = null;
       this.maneuvers = [];
       this.maneuverIndex = 0;
       this.watchId = null;
@@ -151,6 +154,11 @@
       this.lastPosition = null;
       this._guidancePositionAt = null;
       this._guidanceSyncAt = null;
+      this._guidanceParentReliable = null;
+      this._guidanceParentStatus = null;
+      this._guidancePositionTimestamp = null;
+      this._guidanceStartedAt = null;
+      this._guidanceHasReliableParentPosition = false;
       this._guidanceTracker = null;
       this._guidanceRoute = null;
       this.positionSource = "none";
@@ -228,7 +236,7 @@
       try {
         const cfg = window.FPLACES_AR_CONFIG || {};
         const origin = cfg.pwaOrigin || window.location.origin;
-        window.parent?.postMessage?.({ type: "fplaces_ar_arrived" }, origin);
+        window.parent?.postMessage?.({ type: "fplaces_ar_arrived", ...window.FplacesArSession?.envelope?.() }, origin);
       } catch {
         /* ignore */
       }
@@ -242,6 +250,7 @@
       window.FplacesRouteLaneHeading?.reset?.();
       this.stopGps();
       this.route = route;
+      this.spatial = null;
       window.__fplacesParentSimulatorAuthority = false;
       window.__fplacesNavigationProgress = null;
       if (route?.pathCoordinates?.length) {
@@ -257,6 +266,11 @@
       this.lastPosition = null;
       this._guidancePositionAt = null;
       this._guidanceSyncAt = null;
+      this._guidanceParentReliable = null;
+      this._guidanceParentStatus = null;
+      this._guidancePositionTimestamp = null;
+      this._guidanceStartedAt = null;
+      this._guidanceHasReliableParentPosition = false;
       this._guidanceTracker = null;
       this._guidanceRoute = null;
       this.positionSource = "none";
@@ -543,9 +557,10 @@
       const total = geo.totalPathLengthMeters(path);
       const along = Math.max(0, Math.min(total, progress.alongPathMeters));
 
-      let latitude = progress.latitude;
-      let longitude = progress.longitude;
-      let floorId = progress.floorId;
+      const committed = live && progress.spatial?.schemaVersion === 1 ? progress.spatial.committed : null;
+      let latitude = committed?.latitude ?? progress.latitude;
+      let longitude = committed?.longitude ?? progress.longitude;
+      let floorId = committed?.floorId ?? progress.floorId;
 
       if (latitude == null || longitude == null) {
         const snap = geo.snapAtDistanceAlongPath(path, along);
@@ -558,8 +573,29 @@
 
       if (latitude == null || longitude == null) return;
 
+      const spatial = progress.spatial;
+      this._navigationSyncReason = live && spatial?.schemaVersion === 1 &&
+        (!Number.isInteger(spatial.committed?.segmentIndex) || spatial.committed.segmentIndex < 0 || spatial.committed.segmentIndex >= path.length-1 ||
+          spatial.committed?.alongPathMeters !== along || spatial.raw?.timestamp !== progress.positionTimestamp ||
+          spatial.raw?.accuracy !== progress.positionAccuracy || progress.positionReliable == null)
+        ? 'inconsistent-parent-snapshot' : null;
+      this.spatial = progress.spatial?.schemaVersion === 1 ? {
+        ...progress.spatial,
+        accepted: progress.spatial.accepted === true && progress.positionReliable === true &&
+          progress.spatial.committed?.alongPathMeters === along &&
+          progress.spatial.raw?.timestamp === progress.positionTimestamp &&
+          progress.spatial.raw?.accuracy === progress.positionAccuracy,
+      } : null;
+
+      if (live && this.spatial?.accepted && committed?.floorId && this._trackedFloorId !== committed.floorId) {
+        const previousFloor = this._trackedFloorId;
+        this._trackedFloorId = committed.floorId;
+        if (previousFloor) window.FplacesSpatialAlignment?.invalidate?.('Parent accepted floor changed.');
+      }
       this._guidanceSyncAt = performance.now();
       this._guidanceParentReliable = progress.positionReliable;
+      this._guidanceParentStatus = progress.positionStatus;
+      this._guidancePositionTimestamp = progress.positionTimestamp;
       window.__fplacesNavigationProgress = {
         ...progress,
         alongPathMeters: along,
@@ -589,7 +625,7 @@
             latitude,
             longitude,
             heading: progress.heading,
-            accuracy: 4,
+            accuracy: live ? progress.positionAccuracy : 4,
             floorId,
             alongPathMeters: along,
             source: "simulator",
@@ -705,6 +741,14 @@
     }
 
     /** Set maneuver index from along-path progress without threshold skipping. */
+    updateRouteMetadata(route) {
+      if (route.routeId !== this.route?.routeId || route.routeVersion !== this.route?.routeVersion) return false;
+      this.route = { ...route, pathCoordinates: this.route.pathCoordinates };
+      this.maneuvers = enrichManeuvers(this.route);
+      this.syncManeuverIndexFromAlong(this.getDisplayAlongPathMeters());
+      return true;
+    }
+
     syncManeuverIndexFromAlong(alongMeters) {
       if (!this.maneuvers.length) {
         this.maneuverIndex = 0;
@@ -863,6 +907,7 @@
       }
 
       this._gpsOffRouteMeters = 0;
+      if (this.isParentLiveAuthority()) this._gpsOffRouteMeters = this.spatial?.projected?.offRouteMeters ?? Infinity;
       this.offPathMessage = "";
 
       const snapAlongForMesh = parentClock
@@ -1071,7 +1116,7 @@
           const cfg = window.FPLACES_AR_CONFIG || {};
           const target = cfg.pwaOrigin || window.location.origin;
           window.parent?.postMessage?.(
-            { type: "fplaces_floor_change", floorId },
+            { type: "fplaces_floor_change", floorId, ...window.FplacesArSession?.envelope?.() },
             target,
           );
         } catch {
@@ -1476,59 +1521,45 @@
         return null;
       }
 
-      const index = this.activePathIndex();
-      const nextManeuver = this.maneuvers[this.maneuverIndex + 1];
-      let lookaheadM = 14;
-
-      if (nextManeuver && typeof nextManeuver.pathIndex === "number") {
-        const distToTurn = distanceAlongPathMeters(
-          path,
-          index,
-          nextManeuver.pathIndex,
-        );
-        if (distToTurn > 0 && distToTurn < 18) {
-          lookaheadM = Math.max(4, distToTurn * 0.75);
-        }
+      if (this.isParentLiveAuthority()) {
+        const committed = this.spatial?.committed, index = committed?.segmentIndex;
+        if (!this.spatial?.accepted || !Number.isInteger(index) || index < 0 || index >= path.length - 1) return null;
+        const a = path[index], b = path[index + 1];
+        if (a.floorId !== b.floorId || (committed.floorId && a.floorId !== committed.floorId) ||
+            window.FplacesGeoMath.segmentHorizontalMeters(a, b) <= 1e-6) return null;
+        return window.FplacesGeoMath.bearingDegrees(a, b);
       }
+      return window.FplacesRouteGeometry.routeDecision(path, this.getDisplayAlongPathMeters() ?? 0, this.spatial?.floor?.floorId)?.bearingDegrees ?? null;
+    }
 
-      if (this.lastPosition) {
-        const target = window.FplacesRouteGeometry?.pointAtDistanceAlongPath?.(
-          path,
-          this.snappedOnPath || {
-            segmentIndex: index,
-            t: 0,
-            latitude: this.lastPosition.latitude,
-            longitude: this.lastPosition.longitude,
-          },
-          lookaheadM,
-        );
-        if (target) {
-          const from = this.snappedOnPath || this.lastPosition;
-          return bearingDegrees(from, target);
-        }
+    getRouteInstruction() {
+      const along = this.getDisplayAlongPathMeters() ?? 0;
+      const explicit = this.maneuvers.find(m => m.alongPathMeters > along + .05 && m.alongPathMeters - along <= 12 &&
+        /left|right|u.turn|elevator|stair|escalat|connection/i.test(`${m.actionType || ''} ${m.instruction || ''}`));
+      if (explicit) {
+        const text = `${explicit.actionType || ''} ${explicit.instruction || ''}`;
+        const symbol = /elevator|stair|escalat|connection/i.test(text) ? 'stairs' : /u.turn/i.test(text) ? 'u_turn_right'
+          : /left/i.test(text) ? 'turn_left' : 'turn_right';
+        return { label: explicit.instruction || (symbol === 'turn_left' ? 'Turn left' : symbol === 'turn_right' ? 'Turn right' : 'Follow the next maneuver'),
+          symbol, distanceLabel: `${Math.max(1, Math.round(explicit.alongPathMeters - along))} m to the maneuver` };
       }
-
-      const bearing = segmentBearingAt(path, index, 4);
-      if (bearing != null) return bearing;
-
-      const m = this.currentManeuver();
-      if (
-        typeof m?.headingDegrees === "number" &&
-        !Number.isNaN(m.headingDegrees)
-      ) {
-        return ((m.headingDegrees % 360) + 360) % 360;
+      const decision = window.FplacesRouteGeometry.routeDecision(this.route?.pathCoordinates, along, this.spatial?.floor?.floorId);
+      const next = decision?.next;
+      if (!next || next.distanceMeters > 12) return { label: 'Continue straight', symbol: 'straight' };
+      if (next.kind === 'connection') {
+        const transition = window.FplacesFloorTransitions?.detectTransitions(this.route)?.find(t => t.pathIndex === next.index);
+        const kind = transition?.kind === 'unknown' ? 'connection' : transition?.kind || 'connection';
+        return { label: transition?.instruction || `Take the ${kind} to ${transition?.toFloorId || 'the next floor'}`, symbol: 'stairs' };
       }
-
-      return null;
+      const action = next.kind === 'around' ? 'Make a U-turn' : `Turn ${next.kind}`;
+      const suffix = next.distanceMeters >= 1 ? ` in ${Math.round(next.distanceMeters)} m` : ' at the junction';
+      return { label: action + suffix, symbol: next.kind === 'around' ? 'u_turn_right' : `turn_${next.kind}` };
     }
 
     getAlignmentDeltaDegrees(deviceHeading) {
       const target = this.getTargetBearingDegrees();
-      if (target == null || deviceHeading == null) return null;
-      let delta = target - deviceHeading;
-      while (delta > 180) delta -= 360;
-      while (delta < -180) delta += 360;
-      return delta;
+      if (!Number.isFinite(target) || !Number.isFinite(deviceHeading)) return null;
+      return (((target - deviceHeading + 180) % 360) + 360) % 360 - 180;
     }
 
     turnFromManeuver(m) {
@@ -1598,16 +1629,49 @@
       return "";
     }
 
+    beginArGuidance() {
+      this._guidanceStartedAt = performance.now();
+      this._guidanceHasReliableParentPosition = false;
+    }
+
     /**
      * Main instructions follow facing relative to the current path.
      * Unreliable sensors suppress walking instructions.
      */
-    getLiveGuidance(deviceHeading) {
+    getLiveGuidance(deviceHeading, frameReadiness) {
+      const readiness = frameReadiness || window.FplacesArReadiness?.get?.();
+      const arrival = window.__fplacesNavigationProgress?.arrival;
+      if (this.isParentLiveAuthority() && !this.arrived && arrival?.status === 'candidate' &&
+          arrival.routeId === this.route?.routeId && arrival.routeVersion === this.route?.routeVersion &&
+          !this._navigationSyncReason && !readiness?.locationReason?.startsWith('position-')) {
+        return {primary:{label:'Check arrival on the map',symbol:'flag'},distanceLabel:'Location is estimated. Confirm on the map if you are at the destination.',
+          arrivalCandidate:true,uncertain:true,alignmentDelta:null,alignmentPrompt:null};
+      }
+      if (this.arrived && readiness?.arrivalPresentation !== 'arrived') {
+        return { primary: { label: 'Route complete', symbol: 'flag' }, distanceLabel: 'Confirm arrival on the map',
+          uncertain: true, arrivalPresentation: 'route-complete', alignmentDelta: null, alignmentPrompt: null };
+      }
+      if (!this.arrived && !readiness?.canGiveNavigationInstruction) {
+        const state = window.FplacesSpatialContract?.guidanceState?.(readiness, this._guidanceParentStatus);
+        return { primary: { label: state?.label || 'Navigation unavailable', symbol: 'explore' },
+          distanceLabel: state?.message || 'Use the map to continue.', readinessGroup: state?.group,
+          requiresAlignment: state?.requiresAlignment === true,
+          uncertain: true, spatialReadiness: readiness, alignmentDelta: null, alignmentPrompt: null };
+      }
+      if (this.isParentLiveAuthority() && !this.arrived && !Number.isFinite(this.getTargetBearingDegrees())) {
+        return {primary:{label:'Synchronizing navigation',symbol:'explore'},
+          distanceLabel:'Waiting for the active route segment from the map.',readinessGroup:'route',
+          uncertain:true,alignmentDelta:null,alignmentPrompt:null};
+      }
       const distRaw = this.getDisplayDistanceMeters();
-      const delta =
-        deviceHeading != null
-          ? this.getAlignmentDeltaDegrees(deviceHeading)
-          : null;
+      const compass = window.FplacesOrientationCompass;
+      const observation = compass?.getHeadingObservation?.();
+      // Parent numeric heading may be course or a display value. Use qualified
+      // true-north facing, or a camera pose in the registered world frame.
+      const facingHeading = compass?.getDeviceHeading ? compass.getDeviceHeading()
+        : window.FplacesSpatialContract?.headingStatus?.(observation, Date.now(), this.spatial?.qualification?.maxHeadingErrorDegrees) === null
+          ? window.FplacesSpatialContract.trueHeading(observation) : null;
+      const delta = Number.isFinite(facingHeading) ? this.getAlignmentDeltaDegrees(facingHeading) : null;
       const api = window.FplacesLiveGuidance;
       if (typeof api?.createGuidanceTracker === "function") {
         if (this._guidanceRoute !== this.route) {
@@ -1616,16 +1680,38 @@
         }
         const accuracy = this.lastPosition?.accuracy;
         const local = !this.isParentCommittedAuthority() && !this.isParentSimulatorAuthority();
+        const observationAge = this._guidancePositionTimestamp == null ? null
+          : Date.now() - this._guidancePositionTimestamp;
+        const observationFresh = observationAge == null ||
+          (Number.isFinite(observationAge) && observationAge >= -1000 && observationAge < INITIAL_POSITION_WAIT_MS);
         const fresh = local
           ? this._guidancePositionAt != null && performance.now() - this._guidancePositionAt <= 10000
-          : this._guidanceSyncAt != null && performance.now() - this._guidanceSyncAt <= 10000 && this._guidanceParentReliable !== false;
+          : this._guidanceSyncAt != null && performance.now() - this._guidanceSyncAt <= 10000 && this._guidanceParentReliable !== false && observationFresh;
+        const positionReliable = this.isParentLiveAuthority() ? readiness?.localizationQualified === true : !!this.lastPosition && fresh &&
+          (!local || (Number.isFinite(accuracy) && accuracy <= 20 && this.positionSource !== 'routeOrigin'));
+        const cameraStarted = window.FplacesCameraStart?.isStarted?.() === true;
+        if (cameraStarted && this._guidanceStartedAt == null) this.beginArGuidance();
+        if (cameraStarted && this.isParentLiveAuthority() && positionReliable) this._guidanceHasReliableParentPosition = true;
+        // Missing the first fix is startup. Heartbeats cannot renew this wait or mask a later loss.
+        const positionInitializing = cameraStarted && this.isParentLiveAuthority() &&
+          !this._guidanceHasReliableParentPosition &&
+          performance.now() - this._guidanceStartedAt < INITIAL_POSITION_WAIT_MS;
+        const routeReady = positionInitializing && window.FplacesAnchorEngine?.isCalibrated === true &&
+          window.FplacesSpatialAlignment?.isVisualTrackingStable?.() === true &&
+          window.FplacesPathGeometry?.hasRibbon?.(window.__fplacesXrScene) === true;
         return this._guidanceTracker.update({
           arrived: this.arrived,
+          guidanceQualified: readiness?.canGiveNavigationInstruction === true,
+          routeInstruction: this.getRouteInstruction(),
           destinationName: this.route?.destinationName,
           alignmentDeltaDeg: delta,
           distanceToTargetMeters: distRaw,
           remainingMeters: this.distanceRemainingToDestinationMeters(),
-          positionReliable: !!this.lastPosition && fresh && (!local || (Number.isFinite(accuracy) && accuracy <= 20 && this.positionSource !== 'routeOrigin')),
+          positionReliable,
+          positionInitializing,
+          routeReady,
+          positionAcquiring: !local && this._guidanceParentStatus === 'acquiring' &&
+            (!cameraStarted || !this.isParentLiveAuthority() || this._guidanceHasReliableParentPosition || positionInitializing),
           offRoute: Number.isFinite(this._gpsOffRouteMeters) && this._gpsOffRouteMeters > this.offRouteThresholdMeters(),
         }, performance.now());
       }
@@ -1880,6 +1966,7 @@
           ),
         lastPosition: this.lastPosition,
         positionSource: this.positionSource,
+        spatial: this.spatial,
         arrived: !!this.arrived,
         hasPosition: !!this.lastPosition,
       };

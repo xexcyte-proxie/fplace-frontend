@@ -39,7 +39,7 @@
     try {
       if (alignment?.canCalibrate?.(true) &&
           window.executeDemoCalibrationFlow?.({ manual: true, quiet: true, fromRequest: true }) === true) {
-        finish('Route aligned. Follow the arrows.');
+        finish('Alignment estimated. Check the route against your surroundings.');
         return;
       }
     } catch (error) {
@@ -57,6 +57,12 @@
     get message() { return request?.message ?? ''; },
     start() {
       if (request) return; // Repeated taps share the existing request and deadline.
+      const readiness = window.FplacesArReadiness?.get?.();
+      const presentation = window.FplacesArReadiness?.presentation?.();
+      if (!readiness?.localizationQualified && presentation?.canAlign !== true) {
+        window.FplacesLiveViewHud?.showAlignmentFeedback?.(readiness?.message || 'Indoor location is not verified. Use the map.', true);
+        return;
+      }
       const nav = window.__fplacesNavigator;
       if (!nav?.route?.pathCoordinates?.length || nav.arrived || window.__fplacesLiveViewParked ||
           window.document?.hidden || !window.FplacesCameraStart?.isStarted?.()) {
@@ -72,7 +78,7 @@
 
       // iOS motion permission must be requested from the original tap, not a timer.
       const compass = window.FplacesOrientationCompass;
-      if (!Number.isFinite(compass?.getRawCompassHeading?.(1500)) && compass?.requestHeadingPermission) {
+      if (presentation?.group !== 'experimental' && !Number.isFinite(compass?.getRawCompassHeading?.(1500)) && compass?.requestHeadingPermission) {
         const current = request;
         let permission;
         try { permission = compass.requestHeadingPermission(); }

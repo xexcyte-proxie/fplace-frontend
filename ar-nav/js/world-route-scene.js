@@ -21,11 +21,13 @@
     attach({ THREE, scene, camera }) {
       if (!THREE || !scene || !camera || sceneRef) return false;
       sceneRef = scene; cameraRef = camera;
+      window.FplacesTrailStability?.attach?.(scene);
       window.FplacesPathArrows?.setWebGlActive?.(true);
       window.FplacesOrientationCompass?.setWebGlActive?.(true);
       return true;
     },
     detach() {
+      window.FplacesTrailStability?.detach?.(sceneRef);
       invalidate("detach"); sceneRef = null; cameraRef = null;
       routeRef = null; snapshot = null; lastFloorId = null;
       window.FplacesPathArrows?.setWebGlActive?.(false);
@@ -43,11 +45,12 @@
       if (!sceneRef || !nav) return false;
       if (nav.route !== routeRef || !snapshot) accept(nav);
       const floor = floorId ?? nav._trackedFloorId ?? nav.lastPosition?.floorId ?? nav.route?.pathCoordinates?.[0]?.floorId;
-      if (lastFloorId != null && floor != null && lastFloorId !== floor) {
+      const anchor = window.FplacesAnchorEngine?.instance;
+      if (lastFloorId != null && floor != null && lastFloorId !== floor &&
+          anchor?.isCalibrated && anchor.ground?.floorId !== floor) {
         window.FplacesSpatialAlignment?.invalidate?.('Floor changed. Realign on this floor.');
       }
       lastFloorId = floor;
-      const anchor = window.FplacesAnchorEngine?.instance;
       if (!anchor?.isCalibrated || nav.arrived) { if (activeSection) invalidate(); return false; }
       const section = state().select(snapshot, floor, state().along(nav));
       if (!section) { if (activeSection) invalidate(); return false; }

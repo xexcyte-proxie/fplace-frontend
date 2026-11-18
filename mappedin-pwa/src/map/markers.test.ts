@@ -450,3 +450,69 @@ describe('MapMarkerService live navigation', () => {
     );
   });
 });
+
+describe('live compass glow handoff', () => {
+  beforeEach(() => {
+    blueDotMock.instances.length = 0;
+    vi.clearAllMocks();
+    vi.stubGlobal('document', { querySelector: () => null, getElementById: () => null });
+  });
+
+  function liveMarker() {
+    const service = new MapMarkerService({} as never);
+    service.prepare();
+    return { service, dot: blueDotMock.instances[0] };
+  }
+  const frame = (heading?: number) => ({
+    latitude: 6.5244, longitude: 3.3792, accuracy: 5, heading,
+    source: 'gps' as const, floorId: 'ground', timestamp: Date.now(),
+  });
+
+  it('shows a valid provider heading while the map compass has no sample', () => {
+    const { service, dot } = liveMarker();
+    service.setSimulatorParallelMode(true, { compassGlow: true });
+    service.applyProviderFrame(frame(91));
+    expect(dot.update).toHaveBeenCalledWith(expect.objectContaining({ heading: 91 }), { animate: false });
+  });
+
+  it('uses a valid provider heading if map compass permission fails, including north', async () => {
+    const { service, dot } = liveMarker();
+    dot.watchDeviceOrientation.mockRejectedValue(new Error('Permission denied'));
+    service.setSimulatorParallelMode(true, { compassGlow: true });
+    await service.enableHeading({ forceDuringSimulator: true });
+    service.applyProviderFrame(frame(0));
+    expect(dot.update).toHaveBeenCalledWith(expect.objectContaining({ heading: 0 }), { animate: false });
+  });
+
+  it('accepts a heading-only provider update while the map compass is still waiting', () => {
+    const { service, dot } = liveMarker();
+    const onPosition = vi.fn(), onAnimatedPosition = vi.fn();
+    service.attachHandlers({ onPosition, onAnimatedPosition });
+    service.setSimulatorParallelMode(true, { compassGlow: true });
+    service.applyProviderFrame(frame());
+    dot.update.mockClear();
+    service.applyHeadingOnly(45);
+    expect(dot.update).toHaveBeenCalledWith({ heading: 45 }, { silent: true, animate: false });
+    expect(onPosition).not.toHaveBeenCalled();
+    expect(onAnimatedPosition).not.toHaveBeenCalled();
+  });
+
+  it('keeps a settled map compass authoritative over provider headings', async () => {
+    const { service, dot } = liveMarker();
+    service.setSimulatorParallelMode(true, { compassGlow: true });
+    await service.enableHeading({ forceDuringSimulator: true });
+    const orientation = dot.on.mock.calls.find(([type]) => type === 'device-orientation-update')![1];
+    orientation({ heading: 45 }); orientation({ heading: 45 });
+    service.applyProviderFrame(frame(91));
+    expect(dot.update).toHaveBeenCalledWith(expect.objectContaining({ heading: 45 }), { animate: false });
+    dot.update.mockClear(); service.applyHeadingOnly(120);
+    expect(dot.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps heading unknown when neither provider nor compass has a reading', () => {
+    const { service, dot } = liveMarker();
+    service.setSimulatorParallelMode(true, { compassGlow: true });
+    service.applyProviderFrame(frame());
+    expect(dot.update).toHaveBeenCalledWith(expect.not.objectContaining({ heading: expect.anything() }), { animate: false });
+  });
+});

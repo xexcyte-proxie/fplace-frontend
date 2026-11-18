@@ -4,6 +4,12 @@ Indoor wayfinding for mapped venues, built with [Mappedin JS v6](https://develop
 
 ## Quick start
 
+Create the local environment file once (keep any existing `.env`):
+
+```bash
+cp -n mappedin-pwa/.env.example mappedin-pwa/.env
+```
+
 ```bash
 chmod +x run-mappedin-pwa   # once
 ./run-mappedin-pwa
@@ -17,7 +23,7 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:5173** (LAN URL printed for phone testing).
+Open the URL Vite prints (HTTPS by default; LAN URLs are printed for phone testing).
 
 ## Production build
 
@@ -35,8 +41,14 @@ Copy `mappedin-pwa/.env.example` → `mappedin-pwa/.env`:
 
 | Variable | Purpose |
 |----------|---------|
+| `VITE_API_URL` | Required backend origin, without `/api`; the example includes the current backend |
+| `VITE_API_PROXY` | Set to `1` to proxy browser API requests through Vite during development |
+| `VITE_WS_URL` | WebSocket backend origin |
 | `VITE_MAPPEDIN_MAP_ID` | Default venue map ID (tokens come from the backend) |
 | `VITE_AR_URL` | Hosted AR page (see below) |
+
+Development does not load `.env.production`. If startup reports that `VITE_API_URL`
+is missing, create the local `.env` above and restart `npm run dev`.
 
 Mappedin API key/secret are **not** shipped in the client. Guests get `mappedin.token` from `POST /api/users/guest/`; signed-in users use `GET /api/maps/token/`. Default map id is Mappedin **Demo Mall**.
 

@@ -1,0 +1,329 @@
+{
+  "buildId": "20261117-ar-spatial-v9",
+  "serverPort": 5173,
+  "processId": "86170",
+  "processWorkingDirectory": "p86170\nfcwd\nn/Users/mac/fplaces/.worktrees/pwa-mvp/mappedin-pwa",
+  "checkedAssets": 62,
+  "allSourceMatches": true,
+  "obsoleteControlPresent": false,
+  "parentDefaultBuildMatches": true,
+  "parentPublicArOverrides": {
+    "VITE_AR_BUILD_ID": [],
+    "VITE_AR_URL": [],
+    "VITE_ALLOW_REMOTE_AR": [
+      "\"1\""
+    ]
+  },
+  "assets": [
+    {
+      "asset": "README.md",
+      "matchesSource": true,
+      "sha256": "eb6dd1b20bd8914de5ef55d2f9439e06423becf7e18e4c5f5b726e20687d5ce2"
+    },
+    {
+      "asset": "config.js",
+      "matchesSource": true,
+      "sha256": "dc0de4f7c1695e18584a02c196567e45f8158c2b7b9d1b8984e7d890a0b180c8"
+    },
+    {
+      "asset": "css/ar.css",
+      "matchesSource": true,
+      "sha256": "afbc38a5adf3e3203fba9e21993504c3a7c90bb18349b936dd539614dd9afccb"
+    },
+    {
+      "asset": "css/arrival-dialog.css",
+      "matchesSource": true,
+      "sha256": "def13d28b47f48213c5a2f5fdb42e48046589a004064ba218123754da77364f6"
+    },
+    {
+      "asset": "css/arrival-fonts.css",
+      "matchesSource": true,
+      "sha256": "755a8b6e4a311f25d8d648c6449635ee2ce00f092f821cc8338329ae22041731"
+    },
+    {
+      "asset": "fonts/plus-jakarta-sans-LICENSE.txt",
+      "matchesSource": true,
+      "sha256": "e07fd1167c2aaaa6fb965dd66e1e73b13c9c95b76b2d648b6e938780f30b37af"
+    },
+    {
+      "asset": "fonts/plus-jakarta-sans-latin-500-normal.woff2",
+      "matchesSource": true,
+      "sha256": "bad081c8dbc15aed6c5e4cde5461914f7b3bdc295b7a7aed177e4beddb79bffa"
+    },
+    {
+      "asset": "fonts/plus-jakarta-sans-latin-600-normal.woff2",
+      "matchesSource": true,
+      "sha256": "8872bb5c9111df9bd3162c2394aee6354d782b13408a4dd5bbf65c48207206e6"
+    },
+    {
+      "asset": "fonts/plus-jakarta-sans-latin-700-normal.woff2",
+      "matchesSource": true,
+      "sha256": "2050755bf475817c96ac7d914c7f07cc3c2d11ff4b3fb4747b8d41de584aad17"
+    },
+    {
+      "asset": "fonts/source-serif-4-LICENSE.txt",
+      "matchesSource": true,
+      "sha256": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3"
+    },
+    {
+      "asset": "fonts/source-serif-4-latin-wght-normal.woff2",
+      "matchesSource": true,
+      "sha256": "c1df4596be5029233ed2afbb8b2f6ea20784b3fb1aa5d6b5c6519ccd85eb3dfb"
+    },
+    {
+      "asset": "index.html",
+      "matchesSource": true,
+      "sha256": "bb732aa5abd3d43a3a700fe950c6e17770903b91a9cc8094248a42ac6c976912"
+    },
+    {
+      "asset": "js/alignment-request.js",
+      "matchesSource": true,
+      "sha256": "beb7af93535f642df51728a4325f4a214a49c4662e8257e822e71c1d6875b15f"
+    },
+    {
+      "asset": "js/anchorEngine.js",
+      "matchesSource": true,
+      "sha256": "da4ffe63f966f0aebb84dd40c9eff17c99dd7dda9858a064f9f5cbcfc9868ef6"
+    },
+    {
+      "asset": "js/ar-debug.js",
+      "matchesSource": true,
+      "sha256": "842a73042ae06379f21194d8d63cddbfd8c2359f3cae048eebe5c3837fa09f95"
+    },
+    {
+      "asset": "js/ar-guidance.js",
+      "matchesSource": true,
+      "sha256": "f9f60d71ef47c55f38dfac6013846093577e74d4f212a88c5b8720e026413e46"
+    },
+    {
+      "asset": "js/ar-quaternion-alignment.js",
+      "matchesSource": true,
+      "sha256": "07adb6d14f22e59f3cb52a6ff6e94e409444dd766a3757ad05353089fa42fb6e"
+    },
+    {
+      "asset": "js/ar-readiness.js",
+      "matchesSource": true,
+      "sha256": "46659c9fdb3de21da877456584833f89114b8191149c0cc9ee43e3bdd173ee1f"
+    },
+    {
+      "asset": "js/bootstrap.js",
+      "matchesSource": true,
+      "sha256": "f19e2c0255e8193e6395a40e93ddc16d7e995c3b00484d04aca0b0ef50e9eac1"
+    },
+    {
+      "asset": "js/camera-luma-sampler.js",
+      "matchesSource": true,
+      "sha256": "52d2633aed08b58db3bf307989bbd20a6c4b00498e3092ba663acf9c0d41bc6e"
+    },
+    {
+      "asset": "js/camera-start.js",
+      "matchesSource": true,
+      "sha256": "1400a0172642f42507db1b9942658bbc2ac75653ff5fda139484a673cbd25ca5"
+    },
+    {
+      "asset": "js/demo-sim-walk.js",
+      "matchesSource": true,
+      "sha256": "14bb35da1d18e51e4a663ebbeb47c09f6285141ccb7f2580ad5890b0c97b466f"
+    },
+    {
+      "asset": "js/fallback-nav.js",
+      "matchesSource": true,
+      "sha256": "66c988a8038a57cb7ea0d51a87c14a6775ac95741f4624e1366f3fa001255f3b"
+    },
+    {
+      "asset": "js/floor-transitions.js",
+      "matchesSource": true,
+      "sha256": "1724c10a3b76ba91827b2785b36bfef0917bc8b2e865d460b35b7b236acf9cef"
+    },
+    {
+      "asset": "js/fplaces-xr-renderer-patch.js",
+      "matchesSource": true,
+      "sha256": "404d778430cb3017a1e23285fe58c41b59f81494802956c58d5a66e020da354c"
+    },
+    {
+      "asset": "js/geo-math.js",
+      "matchesSource": true,
+      "sha256": "bf78e737a234b13d7d8ceb0e93dbfddd0c117eb9a419a6cd6e74be31d86891d0"
+    },
+    {
+      "asset": "js/incremental-ar-path.js",
+      "matchesSource": true,
+      "sha256": "7bd523b8b67db43e4c850ba39a356b0a81f0e408ae098ef292bd66916ef450b3"
+    },
+    {
+      "asset": "js/incremental-path-spawn.js",
+      "matchesSource": true,
+      "sha256": "6537aa8ea3fa894e258bc21addb67aa8d439fac06c40f2ab530bc2652a1da608"
+    },
+    {
+      "asset": "js/indoor-position.js",
+      "matchesSource": true,
+      "sha256": "ad5f870baffafeb3d65ba963d2fc6f0d8e94b0d65f0da798ae3468723a83843e"
+    },
+    {
+      "asset": "js/lighting-compass-prompt.js",
+      "matchesSource": true,
+      "sha256": "50b137e148fd8d69d8a4df07d802a7a7f085f10ff5bf65517e891f4210ebce02"
+    },
+    {
+      "asset": "js/live-guidance.js",
+      "matchesSource": true,
+      "sha256": "cb5b18924240f648a34dbc81e45dc53c345969ed98c7e9436d22f6ba734f92c5"
+    },
+    {
+      "asset": "js/live-view-arrows-3d.js",
+      "matchesSource": true,
+      "sha256": "00c0a883262fbb5b5b27e23eb3f04ca88eaff51aae11bb7bea41e910893da0ba"
+    },
+    {
+      "asset": "js/live-view-arrows.js",
+      "matchesSource": true,
+      "sha256": "86bb517ac39ff21084510788cf1c0c91069a1651024d33bdf6ea2b69b27d7f46"
+    },
+    {
+      "asset": "js/live-view-hud.js",
+      "matchesSource": true,
+      "sha256": "505a154620a5c73027a9359d3f9a823415f288888d4ff1fc3d3fef0a26de7686"
+    },
+    {
+      "asset": "js/live-view-minimap.js",
+      "matchesSource": true,
+      "sha256": "129a079dbd63498838b27be2ad6c0abf3fd5fe684153c55413a56e176ed39dc6"
+    },
+    {
+      "asset": "js/lv-chrome.js",
+      "matchesSource": true,
+      "sha256": "90f238001065f1aecfc5009225135bba749c492d3b9c7f4bc57ad2f7efc7a808"
+    },
+    {
+      "asset": "js/mobile-device.js",
+      "matchesSource": true,
+      "sha256": "256c44f4ab10252c28b11158beaa25dad548f22c82488f9d1cf21b08a18dbcb3"
+    },
+    {
+      "asset": "js/orientation-compass.js",
+      "matchesSource": true,
+      "sha256": "3d2faa47687741cbfe19491b09d92906b280c930609fbaef1ad451cf1971ef89"
+    },
+    {
+      "asset": "js/pathGeometry.js",
+      "matchesSource": true,
+      "sha256": "b8d4176677be1ef54580782ceb513430fb44f5d3c72cfe9bf3fc39b472bfba4b"
+    },
+    {
+      "asset": "js/route-bridge.js",
+      "matchesSource": true,
+      "sha256": "456fb0ac6a864efe6f88663f2c7022ec63537bcb12b29a3985f2cf70d2984024"
+    },
+    {
+      "asset": "js/route-geometry.js",
+      "matchesSource": true,
+      "sha256": "64d360cddf4f933833091bb44aed2d75b83381d12a8335639b1e39280b8abb35"
+    },
+    {
+      "asset": "js/route-lane-heading.js",
+      "matchesSource": true,
+      "sha256": "fb5f178b772c824b059420fdb49037c37d3a6bee7f9fa4d2ac35555b7296aa17"
+    },
+    {
+      "asset": "js/route-navigator.js",
+      "matchesSource": true,
+      "sha256": "329deac434b6ef274eea1d337221b2ecbd9bae279aad0ab9fad9dc2dd4a969e2"
+    },
+    {
+      "asset": "js/route-services.js",
+      "matchesSource": true,
+      "sha256": "7814bb5b6e6d754ba3dd7f11afa50e3e095c65f15e9cc8b1598a4e1997b5b8c7"
+    },
+    {
+      "asset": "js/session-lifecycle.js",
+      "matchesSource": true,
+      "sha256": "f0a5695b12a6496d84660f22809c3f3193106a9d870a1aae143d874e83027c7b"
+    },
+    {
+      "asset": "js/slam-diagnostics.js",
+      "matchesSource": true,
+      "sha256": "7df09c53df71d346a0fbd33642917326b1c388f3ef499e27082be9b38e1251a4"
+    },
+    {
+      "asset": "js/slam-heading.js",
+      "matchesSource": true,
+      "sha256": "ce79a765473301542306616a5ba210916f02d4d55517982960407da3b13d9c65"
+    },
+    {
+      "asset": "js/slam-pose-bridge.js",
+      "matchesSource": true,
+      "sha256": "38b0d9c1f4d9c6d06c9e9efce3c213d3a481a1ccbf3c9b3adf00ec6ce3ac1487"
+    },
+    {
+      "asset": "js/spatial-alignment.js",
+      "matchesSource": true,
+      "sha256": "dd2d17bc579d5ab97333889ade4989b8482edf6212aaa68e064a9d777d0c020c"
+    },
+    {
+      "asset": "js/spatial-contract.d.ts",
+      "matchesSource": true,
+      "sha256": "f1502fc817baa5250794bc257a3c735bf1b12b60f429b388cb18a35282797a42"
+    },
+    {
+      "asset": "js/spatial-contract.js",
+      "matchesSource": true,
+      "sha256": "dd4f4dc884d7c1a81ea2ec899782ae6f3e79a37418979750f32744b5571a4b43"
+    },
+    {
+      "asset": "js/trail-diagnostics.js",
+      "matchesSource": true,
+      "sha256": "247902f69ac9fce5a0f4dc47e1db362f90d7f37f1cdcd1d7857cb3ed18550316"
+    },
+    {
+      "asset": "js/trail-stability.js",
+      "matchesSource": true,
+      "sha256": "c2308874e5fe4874e216e4c25bc9ae07ab9a0ad6cc4d2960d47db8d44af932fc"
+    },
+    {
+      "asset": "js/ui-icons.js",
+      "matchesSource": true,
+      "sha256": "b66946857e704e59ab33a20ce896eb6f14c4c49afad55a730469d8860fe26205"
+    },
+    {
+      "asset": "js/visual-route-state.js",
+      "matchesSource": true,
+      "sha256": "c38c48ebb29ec711de7f643dc7791ec9aebfaf8c10da0e43a2765bd3fc5b7228"
+    },
+    {
+      "asset": "js/visual-tracking-monitor.js",
+      "matchesSource": true,
+      "sha256": "81dfa63d8f75bd71b9c7d2be684e961ad7307c1f1aa2228a1a3b042cdc400fbf"
+    },
+    {
+      "asset": "js/visual-tracking-quality.js",
+      "matchesSource": true,
+      "sha256": "fadfd9eab97e7fc9147b20e5fd26cbd810f35f9695d4ba34574f0425fce0ff00"
+    },
+    {
+      "asset": "js/world-floor-arrows.js",
+      "matchesSource": true,
+      "sha256": "3f0f080b8b384d0493859f45e5f8728a1be546c47326cbb0f204a3d0862b9d78"
+    },
+    {
+      "asset": "js/world-route-scene.js",
+      "matchesSource": true,
+      "sha256": "2531fab066143741ae74b2a723ab3f8075520d21f9d9e52c9d480310bba52271"
+    },
+    {
+      "asset": "js/xr-nav-scene.js",
+      "matchesSource": true,
+      "sha256": "7005b3ac79595e664a0ad01ab21a13998b0dd36fbbcc41805e6ed1691b0c117d"
+    },
+    {
+      "asset": "netlify.toml",
+      "matchesSource": true,
+      "sha256": "c544b0283ffdd056ec843bbe5fb06eeefe70680c4491d19889b919b76cfffc16"
+    },
+    {
+      "asset": "tools/replay-diagnostics.mjs",
+      "matchesSource": true,
+      "sha256": "3af759817c599555fe705b4e839eacc45403745455586a1c7f9f79976a1fbbf2"
+    }
+  ]
+}

@@ -12,8 +12,14 @@ PRD implementation using **Mappedin JS v6** the [official way](https://developer
 
 ## Quick start
 
+From `mappedin-pwa`, create the local environment file once (keep any existing `.env`):
+
 ```bash
-chmod +x ../run-mappedin-pwa   # once, from repo root
+cp -n .env.example .env
+```
+
+```bash
+chmod +x ../run-mappedin-pwa   # once
 ../run-mappedin-pwa
 ```
 
@@ -21,7 +27,7 @@ Or:
 
 ```bash
 npm install
-npm run dev      # http://localhost:5173
+npm run dev      # open the HTTPS URL Vite prints
 npm run build && npm run preview
 ```
 
@@ -46,7 +52,9 @@ Future: Mappedin official `@mappedin/blue-dot` + venue IPS.
 ## Configuration
 
 For local development, copy `.env.example` to `.env` and set `VITE_API_URL`
-and `VITE_WS_URL`. Production builds load the public settings in `.env.production`;
+and `VITE_WS_URL`. The example includes backend settings. Development does not
+load `.env.production`; a missing local `.env` causes the `VITE_API_URL` startup
+error. Production builds load the public settings in `.env.production`;
 Netlify environment variables override those values. Backend URLs and demo flags
 are configured in the environment, not `netlify.toml`. Rebuild after changing them.
 
@@ -84,8 +92,8 @@ run-mappedin-pwa    Dev server launcher
 ## Phone testing
 
 1. `npm run dev` (binds `0.0.0.0:5173`)
-2. Open `http://<your-mac-ip>:5173` on phone Chrome
-3. For AR camera: deploy `dist/` to HTTPS or use `npm run preview` over LAN with caution
+2. Open the HTTPS LAN URL Vite prints on phone Chrome
+3. For AR camera and location, use a trusted development certificate or deploy `dist/` to HTTPS
 
 See also: [docs/PRD.md](../docs/PRD.md)
 

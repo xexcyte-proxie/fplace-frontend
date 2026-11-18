@@ -305,7 +305,7 @@ body.lv-awaiting-camera #hud::before {
   right: 16px;
   z-index: 1001;
   display: grid;
-  grid-template-columns: 44px 1fr 44px;
+  grid-template-columns: 44px minmax(0, 1fr) 44px 44px;
   align-items: center;
   gap: 10px;
   pointer-events: none;
@@ -1010,7 +1010,6 @@ body.lv-minimized #hud::before {
 }
 
 /* A dedicated chrome cell keeps guidance clear of Map and Back. */
-.lv-chrome { grid-template-columns: 44px minmax(0, 1fr) 44px 44px; }
 #ar-guidance {
   box-sizing: border-box;
   width: min(360px, calc(100% - 32px));
@@ -1043,35 +1042,41 @@ body.lv-minimized #hud::before {
   outline-offset: 3px;
 }
 
-.floor-height-btn {
-  position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 70px);
-  right: 16px;
-  z-index: 30;
-  min-height: 44px;
-  padding: 8px 14px;
-  border: 1px solid rgba(255,255,255,.35);
-  border-radius: 22px;
-  background: var(--lv-chrome-bg);
-  color: white;
-  font: inherit;
+.lv-device-coaching { margin-top: 8px; padding-top: 7px; border-top: 1px solid #ffffff30; font-size: .8125rem; line-height: 1.4; color: #e3f5f8; }
+.lv-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+.lv-instruction-card { box-sizing: border-box; max-width: calc(100% - 32px); }
+.lv-instruction-copy { overflow-wrap: anywhere; }
+.lv-chrome-btn:focus-visible, .lv-start-btn:focus-visible, .lv-end-nav-btn:focus-visible, .calibrate-ar-btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+@media (max-height: 540px) and (orientation: landscape) {
+  .lv-instruction-card { left: 16px; transform: none; max-width: min(48vw, 380px); }
+  .lv-bottom { left: auto; right: max(12px, env(safe-area-inset-right)); width: min(42vw, 340px); }
 }
-body.lv-arrived .floor-height-btn, body.lv-minimized .floor-height-btn { display: none; }
-#floor-height-dialog {
-  width: min(360px, calc(100vw - 48px));
-  max-height: calc(100dvh - 48px);
-  overflow: auto;
-  box-sizing: border-box;
-  padding: 24px;
-  border: 0;
-  border-radius: 20px;
-  background: #1c1c1e;
-  color: white;
-  font: inherit;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
-#floor-height-dialog::backdrop { background: rgb(0 0 0 / 55%); }
-#floor-height-dialog h2 { margin-top: 0; font-size: 1.25rem; }
-#floor-height-dialog p { line-height: 1.5; }
-#floor-height-dialog input { display: block; box-sizing: border-box; width: 100%; margin: 12px 0; padding: 12px; font: inherit; }
-#floor-height-dialog button { min-height: 44px; margin: 4px; padding: 10px 14px; border: 0; border-radius: 12px; font: inherit; }
-#floor-height-apply { background: var(--lv-cyan); color: #111; }
+
+/* Flow keeps wrapped instructions and the floor chip from overlapping. */
+#hud > .lv-guidance-stack {
+  position: absolute;
+  top: max(80px, calc(env(safe-area-inset-top) + 68px));
+  left: max(16px, env(safe-area-inset-left));
+  right: max(16px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.lv-guidance-stack > .lv-instruction-card,
+.lv-guidance-stack > .lv-floor {
+  position: relative;
+  top: auto;
+  left: auto;
+  transform: none;
+  max-width: 100%;
+}
+.lv-mode-badge { min-width: 0; max-width: 100%; box-sizing: border-box; white-space: normal; line-height: 16px; padding: 8px 10px; }
+.lv-chrome { left: max(16px, env(safe-area-inset-left)); right: max(16px, env(safe-area-inset-right)); }
+@media (max-height: 540px) and (orientation: landscape) {
+  #hud > .lv-guidance-stack { right: 50%; align-items: flex-start; gap: 8px; }
+  .lv-guidance-stack > .lv-instruction-card { max-width: 100%; }
+}

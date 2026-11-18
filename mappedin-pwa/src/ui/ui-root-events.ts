@@ -392,6 +392,9 @@ function handleClick(event: Event, host: UiRootEventHost): void {
     case 'invalid-token-dialog-dismiss-btn':
       app.dismissInvalidTokenDialog();
       return;
+    case 'confirm-route-arrival-btn':
+      app.confirmNavigationArrival();
+      return;
     case 'arrival-dialog-done-btn':
       void app.dismissArrivalDialog();
       return;

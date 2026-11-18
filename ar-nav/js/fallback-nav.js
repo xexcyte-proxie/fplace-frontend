@@ -91,6 +91,7 @@
   }
 
   async function attachCamera(options) {
+    const valid = window.FplacesArSession?.token?.() || (() => true);
     const preserveSlamCanvas = !!(options && options.preserveSlamCanvas);
     const video = document.getElementById('camera');
     if (!video) throw new Error('Camera element missing');
@@ -105,6 +106,7 @@
     }
 
     const stream = await window.navigator.mediaDevices.getUserMedia(videoConstraints());
+    if (!valid() || window.__fplacesLiveViewParked) { stream.getTracks().forEach(track => track.stop()); return null; }
 
     video.srcObject = stream;
     if (!preserveSlamCanvas) {
@@ -120,6 +122,7 @@
       video.setAttribute('playsinline', '');
     }
     await waitForVideoFrames(video);
+    if (!valid()) { stream.getTracks().forEach(track => track.stop()); if (video.srcObject === stream) video.srcObject = null; return null; }
 
     try {
       await video.play();

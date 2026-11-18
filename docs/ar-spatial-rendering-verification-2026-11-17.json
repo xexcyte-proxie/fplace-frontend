@@ -1,0 +1,655 @@
+{
+  "date": "2026-11-17",
+  "baselineBuildId": "20261117-ar-evidence-v8",
+  "buildId": "20261117-ar-spatial-v9",
+  "scope": "AR readiness/rendering/ground/UI; parent navigation behavior preserved",
+  "tests": {
+    "passed": 1317,
+    "failed": 0,
+    "skipped": 4,
+    "baselinePassed": 1270,
+    "addedCases": 47,
+    "jsonResult": "/private/tmp/fplaces-ar-spatial-v9/full-tests-final.json",
+    "command": "VITE_ALLOW_REMOTE_AR=0 VITE_ALLOW_REMOTE_POSTING=0 node node_modules/vitest/vitest.mjs run --config vitest.stabilization.config.ts --configLoader runner"
+  },
+  "build": {
+    "typescript": "passed",
+    "classicScriptAndIndexChecks": 48,
+    "productionBuild": "passed",
+    "log": "/private/tmp/fplaces-ar-spatial-v9/build-final.log",
+    "localScriptStyleBuildQueries": 50
+  },
+  "packaging": {
+    "deploymentTestsPassed": 2,
+    "arAssetCount": 62,
+    "sourcePublicDistParity": true
+  },
+  "slop": {
+    "errors": 0,
+    "existingWarnings": 6
+  },
+  "runtime": {
+    "protocolVersion": 2,
+    "deviceBuildIdentity": "not independently inspected; latest update accepted as user-provided context",
+    "cacheCause": "not established",
+    "remoteDeployPerformed": false,
+    "browserLayoutValidation": "unavailable: connector failed before navigation",
+    "offlineThreeJs": "constructor doubles; quaternion tests use deterministic math",
+    "groundMeasurements": "synthetic tests only; installed XR8 integration has no measured-floor adapter"
+  },
+  "productionPolicy": {
+    "qualificationFabricated": false,
+    "positionOrHeadingThresholdsRelaxed": false,
+    "gpsAloneCanQualifyWorldGuidance": false,
+    "expiredAcceptanceDiagnostic": "stale timestamp retained as cause"
+  },
+  "experimentalPolicy": {
+    "defaultEnabled": false,
+    "explicitOptIn": "experimentalGpsAr=1",
+    "manualPoseAssumption": "user faces parent active route direction",
+    "registrationMode": "experimental-route-facing",
+    "headingReference": "assumed-route-facing",
+    "productionQualified": false,
+    "advancesParentProgress": false,
+    "confirmsArrival": false,
+    "alternateCameraArrowAllowed": false
+  },
+  "ground": {
+    "centralConfiguration": "ar-nav/config.js: estimatedCameraHeightM",
+    "defaultEstimatedCameraHeightMeters": 1.5,
+    "arrowSurfaceOffsetMeters": 0.02,
+    "sampledAtRegistration": true,
+    "followsCameraHeight": false,
+    "manualHeightUiRemoved": true,
+    "qualifiesMapFloor": false
+  },
+  "unchangedAuthorityFiles": {
+    "mappedin-pwa/src/services/map-app.ts": {
+      "before": "c964f55e21ea2f1fb499c1147d1aff8dffaade5ad5826300fca5afbab2293884",
+      "after": "c964f55e21ea2f1fb499c1147d1aff8dffaade5ad5826300fca5afbab2293884",
+      "unchanged": true
+    },
+    "mappedin-pwa/src/map/markers.ts": {
+      "before": "47154055982d3bbcd952b7861178c5432fbeb3d057d8c2ae9c493327f30ad097",
+      "after": "47154055982d3bbcd952b7861178c5432fbeb3d057d8c2ae9c493327f30ad097",
+      "unchanged": true
+    },
+    "mappedin-pwa/src/position/providers/gpsProvider.ts": {
+      "before": "5b8fbe17bb3430e08d944f81135a5f65ca23fb6375fcabf8104e1776a696cc61",
+      "after": "5b8fbe17bb3430e08d944f81135a5f65ca23fb6375fcabf8104e1776a696cc61",
+      "unchanged": true
+    },
+    "mappedin-pwa/src/position/domain/live-movement.ts": {
+      "before": "9bf85562ebe298290d8fa53a0c1779cb3a534eb75b2b0f7c2e0832c99377c984",
+      "after": "9bf85562ebe298290d8fa53a0c1779cb3a534eb75b2b0f7c2e0832c99377c984",
+      "unchanged": true
+    },
+    "mappedin-pwa/src/position/domain/live-arrival.ts": {
+      "before": "23903929e04569b34db89474334e6d46d94a63fef4443e924da9186941e2491e",
+      "after": "23903929e04569b34db89474334e6d46d94a63fef4443e924da9186941e2491e",
+      "unchanged": true
+    },
+    "mappedin-pwa/src/position/domain/live-fix-quality.ts": {
+      "before": "2e41d56c562ca52b917aa6d1a2db437a28d2e27c4b8339e16bb02555b7e3613f",
+      "after": "2e41d56c562ca52b917aa6d1a2db437a28d2e27c4b8339e16bb02555b7e3613f",
+      "unchanged": true
+    },
+    "mappedin-pwa/src/position/domain/spatial-snapshot.ts": {
+      "before": "3b3289e4592b55b6255221654550809b873442774131413a3776f1c471d21233",
+      "after": "3b3289e4592b55b6255221654550809b873442774131413a3776f1c471d21233",
+      "unchanged": true
+    },
+    "mappedin-pwa/src/routing/route-progress.ts": {
+      "before": "1cc53dae8f6d5c6cea18bd6316fd91e7787b40f8557a37169a2df5f32aa46847",
+      "after": "1cc53dae8f6d5c6cea18bd6316fd91e7787b40f8557a37169a2df5f32aa46847",
+      "unchanged": true
+    },
+    "mappedin-pwa/src/routing/coordinate-transformation-service.ts": {
+      "before": "f1af033ff4fea20f3bf1073378e7438aac226061035b501db3ccc9fac23834ba",
+      "after": "f1af033ff4fea20f3bf1073378e7438aac226061035b501db3ccc9fac23834ba",
+      "unchanged": true
+    }
+  },
+  "changedBaselineFiles": [
+    {
+      "path": "ar-nav/index.html",
+      "beforeSha256": "0b7324ce561edc5ff6c4c7dcd7eb4da27791e5f5f300246bb80b439d61eabd89",
+      "afterSha256": "bb732aa5abd3d43a3a700fe950c6e17770903b91a9cc8094248a42ac6c976912"
+    },
+    {
+      "path": "ar-nav/config.js",
+      "beforeSha256": "4c8e3f185f8ab9450555edaf146298570a7b818aa3924a23bc44103ebba32ea6",
+      "afterSha256": "dc0de4f7c1695e18584a02c196567e45f8158c2b7b9d1b8984e7d890a0b180c8"
+    },
+    {
+      "path": "ar-nav/README.md",
+      "beforeSha256": "6816412f6c0613aaf12ca9f8e41c5211b4462b9d0aac5165490141cb92495009",
+      "afterSha256": "eb6dd1b20bd8914de5ef55d2f9439e06423becf7e18e4c5f5b726e20687d5ce2"
+    },
+    {
+      "path": "ar-nav/css/ar.css",
+      "beforeSha256": "f3c124ce842b074bcdbf7b7eaa073004be0e962df580d6c840e5792ba265b17a",
+      "afterSha256": "afbc38a5adf3e3203fba9e21993504c3a7c90bb18349b936dd539614dd9afccb"
+    },
+    {
+      "path": "ar-nav/js/incremental-ar-path.js",
+      "beforeSha256": "7f311dd97165d4158a3c227c5eaf147ec9d45dd799b265d0bf8987cf780d276f",
+      "afterSha256": "7bd523b8b67db43e4c850ba39a356b0a81f0e408ae098ef292bd66916ef450b3"
+    },
+    {
+      "path": "ar-nav/js/live-view-arrows-3d.js",
+      "beforeSha256": "253fadc4b80647964970136ee719ae96cc31ea0da90dffc6fb85d26345ae1d2f",
+      "afterSha256": "00c0a883262fbb5b5b27e23eb3f04ca88eaff51aae11bb7bea41e910893da0ba"
+    },
+    {
+      "path": "ar-nav/js/spatial-contract.d.ts",
+      "beforeSha256": "c4bdb098b0ab104bf806dfe5d2b97a79d3caf2f3365b37b0969ab2fb57c6dc03",
+      "afterSha256": "f1502fc817baa5250794bc257a3c735bf1b12b60f429b388cb18a35282797a42"
+    },
+    {
+      "path": "ar-nav/js/anchorEngine.js",
+      "beforeSha256": "bf9a9c7d7ff9c9e712b741966a5b131a5e11476e445e24fd473be280e700a3ca",
+      "afterSha256": "da4ffe63f966f0aebb84dd40c9eff17c99dd7dda9858a064f9f5cbcfc9868ef6"
+    },
+    {
+      "path": "ar-nav/js/bootstrap.js",
+      "beforeSha256": "7e01b9b2cf166c0d295d515174de93e85289bee02c14f36a3d505d39a4d77f40",
+      "afterSha256": "f19e2c0255e8193e6395a40e93ddc16d7e995c3b00484d04aca0b0ef50e9eac1"
+    },
+    {
+      "path": "ar-nav/js/trail-stability.js",
+      "beforeSha256": "923a387e328a8731b89ca7d3c4fb0868b1ea54599242ba5d490aaa909d6d4249",
+      "afterSha256": "c2308874e5fe4874e216e4c25bc9ae07ab9a0ad6cc4d2960d47db8d44af932fc"
+    },
+    {
+      "path": "ar-nav/js/alignment-request.js",
+      "beforeSha256": "b0cf3ff5797f67a0060c948deedc8fd7222c673d2ae7a111a2b25258801c7736",
+      "afterSha256": "beb7af93535f642df51728a4325f4a214a49c4662e8257e822e71c1d6875b15f"
+    },
+    {
+      "path": "ar-nav/js/ui-icons.js",
+      "beforeSha256": "8b797bae86b155329935f512bdfe5f8eac45298f0e3677897e4e222ec2585ae7",
+      "afterSha256": "b66946857e704e59ab33a20ce896eb6f14c4c49afad55a730469d8860fe26205"
+    },
+    {
+      "path": "ar-nav/js/trail-diagnostics.js",
+      "beforeSha256": "3f484d808d74091c144056b1ede5d2f153538369addb77d194578143a6d3e228",
+      "afterSha256": "247902f69ac9fce5a0f4dc47e1db362f90d7f37f1cdcd1d7857cb3ed18550316"
+    },
+    {
+      "path": "ar-nav/js/spatial-alignment.js",
+      "beforeSha256": "5eecbafee665b70e81388dbb2b094283767dc5d612a8bc75816e27015f314e21",
+      "afterSha256": "dd2d17bc579d5ab97333889ade4989b8482edf6212aaa68e064a9d777d0c020c"
+    },
+    {
+      "path": "ar-nav/js/world-route-scene.js",
+      "beforeSha256": "628058065d3b0117c55724d1c1c72712a65024c9b51053af33373480b56e0f35",
+      "afterSha256": "2531fab066143741ae74b2a723ab3f8075520d21f9d9e52c9d480310bba52271"
+    },
+    {
+      "path": "ar-nav/js/pathGeometry.js",
+      "beforeSha256": "44b1c6fd0434e6a989d640d8adaa05aaaf9015b5214bc79ff7ccdceec4702ba3",
+      "afterSha256": "b8d4176677be1ef54580782ceb513430fb44f5d3c72cfe9bf3fc39b472bfba4b"
+    },
+    {
+      "path": "ar-nav/js/live-view-hud.js",
+      "beforeSha256": "4c7873fc73eb7b37c897be17ae315cef061e7eec3fb33d73a3cb3eab70906253",
+      "afterSha256": "505a154620a5c73027a9359d3f9a823415f288888d4ff1fc3d3fef0a26de7686"
+    },
+    {
+      "path": "ar-nav/js/route-navigator.js",
+      "beforeSha256": "6a5c452a4ce70a951684cb8f858054d7f0ea8eb7278ff3cb0c95ad25ede148fb",
+      "afterSha256": "329deac434b6ef274eea1d337221b2ecbd9bae279aad0ab9fad9dc2dd4a969e2"
+    },
+    {
+      "path": "ar-nav/js/spatial-contract.js",
+      "beforeSha256": "ec267e9fe01826b2d0782a6cd852e3454ca69cd07cf787f39ea950cd37fc0070",
+      "afterSha256": "dd4f4dc884d7c1a81ea2ec899782ae6f3e79a37418979750f32744b5571a4b43"
+    },
+    {
+      "path": "ar-nav/js/ar-readiness.js",
+      "beforeSha256": "62cd8b2dc34692d3696d675bf14d87d991a82ffe81312a184741693aca54529a",
+      "afterSha256": "46659c9fdb3de21da877456584833f89114b8191149c0cc9ee43e3bdd173ee1f"
+    },
+    {
+      "path": "ar-nav/js/live-view-arrows.js",
+      "beforeSha256": "1b27580985ce86c7514dee1147eab289fa8dc088036ee931b436fb9de26e9aee",
+      "afterSha256": "86bb517ac39ff21084510788cf1c0c91069a1651024d33bdf6ea2b69b27d7f46"
+    },
+    {
+      "path": "ar-nav/js/world-floor-arrows.js",
+      "beforeSha256": "0bb2149991b1533a0af562cc1d4b21539b79f363326b53ebe3cf54dda5072b3f",
+      "afterSha256": "3f0f080b8b384d0493859f45e5f8728a1be546c47326cbb0f204a3d0862b9d78"
+    },
+    {
+      "path": "ar-nav/js/xr-nav-scene.js",
+      "beforeSha256": "fefc9880b584f79045d5e176f63868bc472f3971e31f40c87b7e712497667901",
+      "afterSha256": "7005b3ac79595e664a0ad01ab21a13998b0dd36fbbcc41805e6ed1691b0c117d"
+    },
+    {
+      "path": "mappedin-pwa/src/config.ts",
+      "beforeSha256": "56c3a1d7970a857704931a14eafdd6f3741dd45e91f855f970186fd52d31b1f9",
+      "afterSha256": "3d2acc2f7debf21b32279d2dbcfe5f62826652aa0d723fa228a67ac14bcdd933"
+    },
+    {
+      "path": "mappedin-pwa/src/position/bridge.ts",
+      "beforeSha256": "20aae4bbad0629032e8e6d434c108d5ef83c3cc56a702fc95a2126657482ff68",
+      "afterSha256": "1e580fb646dd90297951609cd3aaae7d1a4bf8e472406c7b5f253df0f71846d1"
+    },
+    {
+      "path": "mappedin-pwa/src/ar/spatial-alignment.test.ts",
+      "beforeSha256": "c04de23576376cd4c0b9df6ccf72f9cf83835d6532a4d41aaa66dac62e0a6d9e",
+      "afterSha256": "baeaf1f97c4bbc82a4ed70fbc2dbbcf83950249dcebdd19d11bb474247d1765c"
+    },
+    {
+      "path": "mappedin-pwa/src/ar/arrival-presentation.test.ts",
+      "beforeSha256": "d189a59bdb038c797ed0adb519dea459f92f58fe9d2a1775d7f0ca617acd6ffe",
+      "afterSha256": "70a45727faa94ea36c5d66834e0ca0477c4bb630d37d6c93cf1becfd19c70d08"
+    },
+    {
+      "path": "mappedin-pwa/src/ar/live-map-progress.test.ts",
+      "beforeSha256": "4df34ab09ded7f836a9b8fbcc5293cb128faaefe0fcd73395f132ec0b799384a",
+      "afterSha256": "58e48fcf5c8408e28dea53947459b1f9fa46aebda81f86a3b7c33ee5adf4fd2d"
+    },
+    {
+      "path": "mappedin-pwa/src/ar/domain/warm-iframe.ts",
+      "beforeSha256": "d34bb68f2ef5af12e5d0bfed30d6d8be83ec657e4e8ee92ef6a86f4957ae2ff9",
+      "afterSha256": "21e4ad658ad3878502209d1b3587aad06cdc16c1945ca23f634650c8b9603ad1"
+    }
+  ],
+  "newFiles": [
+    "mappedin-pwa/src/ar/render-presentation.test.ts",
+    "mappedin-pwa/src/services/ar-render-recovery.integration.test.ts",
+    "docs/ar-spatial-rendering-investigation-2026-11-17.md",
+    "docs/ar-spatial-rendering-verification-2026-11-17.json"
+  ],
+  "assets": [
+    {
+      "path": "README.md",
+      "sha256": "eb6dd1b20bd8914de5ef55d2f9439e06423becf7e18e4c5f5b726e20687d5ce2",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "config.js",
+      "sha256": "dc0de4f7c1695e18584a02c196567e45f8158c2b7b9d1b8984e7d890a0b180c8",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "css/ar.css",
+      "sha256": "afbc38a5adf3e3203fba9e21993504c3a7c90bb18349b936dd539614dd9afccb",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "css/arrival-dialog.css",
+      "sha256": "def13d28b47f48213c5a2f5fdb42e48046589a004064ba218123754da77364f6",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "css/arrival-fonts.css",
+      "sha256": "755a8b6e4a311f25d8d648c6449635ee2ce00f092f821cc8338329ae22041731",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "fonts/plus-jakarta-sans-LICENSE.txt",
+      "sha256": "e07fd1167c2aaaa6fb965dd66e1e73b13c9c95b76b2d648b6e938780f30b37af",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "fonts/plus-jakarta-sans-latin-500-normal.woff2",
+      "sha256": "bad081c8dbc15aed6c5e4cde5461914f7b3bdc295b7a7aed177e4beddb79bffa",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "fonts/plus-jakarta-sans-latin-600-normal.woff2",
+      "sha256": "8872bb5c9111df9bd3162c2394aee6354d782b13408a4dd5bbf65c48207206e6",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "fonts/plus-jakarta-sans-latin-700-normal.woff2",
+      "sha256": "2050755bf475817c96ac7d914c7f07cc3c2d11ff4b3fb4747b8d41de584aad17",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "fonts/source-serif-4-LICENSE.txt",
+      "sha256": "18aabf190848725e2576eefb5c29ba06aac1029d02132252a7f312eac2e50cf3",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "fonts/source-serif-4-latin-wght-normal.woff2",
+      "sha256": "c1df4596be5029233ed2afbb8b2f6ea20784b3fb1aa5d6b5c6519ccd85eb3dfb",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "index.html",
+      "sha256": "bb732aa5abd3d43a3a700fe950c6e17770903b91a9cc8094248a42ac6c976912",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/alignment-request.js",
+      "sha256": "beb7af93535f642df51728a4325f4a214a49c4662e8257e822e71c1d6875b15f",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/anchorEngine.js",
+      "sha256": "da4ffe63f966f0aebb84dd40c9eff17c99dd7dda9858a064f9f5cbcfc9868ef6",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/ar-debug.js",
+      "sha256": "842a73042ae06379f21194d8d63cddbfd8c2359f3cae048eebe5c3837fa09f95",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/ar-guidance.js",
+      "sha256": "f9f60d71ef47c55f38dfac6013846093577e74d4f212a88c5b8720e026413e46",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/ar-quaternion-alignment.js",
+      "sha256": "07adb6d14f22e59f3cb52a6ff6e94e409444dd766a3757ad05353089fa42fb6e",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/ar-readiness.js",
+      "sha256": "46659c9fdb3de21da877456584833f89114b8191149c0cc9ee43e3bdd173ee1f",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/bootstrap.js",
+      "sha256": "f19e2c0255e8193e6395a40e93ddc16d7e995c3b00484d04aca0b0ef50e9eac1",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/camera-luma-sampler.js",
+      "sha256": "52d2633aed08b58db3bf307989bbd20a6c4b00498e3092ba663acf9c0d41bc6e",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/camera-start.js",
+      "sha256": "1400a0172642f42507db1b9942658bbc2ac75653ff5fda139484a673cbd25ca5",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/demo-sim-walk.js",
+      "sha256": "14bb35da1d18e51e4a663ebbeb47c09f6285141ccb7f2580ad5890b0c97b466f",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/fallback-nav.js",
+      "sha256": "66c988a8038a57cb7ea0d51a87c14a6775ac95741f4624e1366f3fa001255f3b",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/floor-transitions.js",
+      "sha256": "1724c10a3b76ba91827b2785b36bfef0917bc8b2e865d460b35b7b236acf9cef",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/fplaces-xr-renderer-patch.js",
+      "sha256": "404d778430cb3017a1e23285fe58c41b59f81494802956c58d5a66e020da354c",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/geo-math.js",
+      "sha256": "bf78e737a234b13d7d8ceb0e93dbfddd0c117eb9a419a6cd6e74be31d86891d0",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/incremental-ar-path.js",
+      "sha256": "7bd523b8b67db43e4c850ba39a356b0a81f0e408ae098ef292bd66916ef450b3",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/incremental-path-spawn.js",
+      "sha256": "6537aa8ea3fa894e258bc21addb67aa8d439fac06c40f2ab530bc2652a1da608",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/indoor-position.js",
+      "sha256": "ad5f870baffafeb3d65ba963d2fc6f0d8e94b0d65f0da798ae3468723a83843e",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/lighting-compass-prompt.js",
+      "sha256": "50b137e148fd8d69d8a4df07d802a7a7f085f10ff5bf65517e891f4210ebce02",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/live-guidance.js",
+      "sha256": "cb5b18924240f648a34dbc81e45dc53c345969ed98c7e9436d22f6ba734f92c5",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/live-view-arrows-3d.js",
+      "sha256": "00c0a883262fbb5b5b27e23eb3f04ca88eaff51aae11bb7bea41e910893da0ba",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/live-view-arrows.js",
+      "sha256": "86bb517ac39ff21084510788cf1c0c91069a1651024d33bdf6ea2b69b27d7f46",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/live-view-hud.js",
+      "sha256": "505a154620a5c73027a9359d3f9a823415f288888d4ff1fc3d3fef0a26de7686",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/live-view-minimap.js",
+      "sha256": "129a079dbd63498838b27be2ad6c0abf3fd5fe684153c55413a56e176ed39dc6",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/lv-chrome.js",
+      "sha256": "90f238001065f1aecfc5009225135bba749c492d3b9c7f4bc57ad2f7efc7a808",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/mobile-device.js",
+      "sha256": "256c44f4ab10252c28b11158beaa25dad548f22c82488f9d1cf21b08a18dbcb3",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/orientation-compass.js",
+      "sha256": "3d2faa47687741cbfe19491b09d92906b280c930609fbaef1ad451cf1971ef89",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/pathGeometry.js",
+      "sha256": "b8d4176677be1ef54580782ceb513430fb44f5d3c72cfe9bf3fc39b472bfba4b",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/route-bridge.js",
+      "sha256": "456fb0ac6a864efe6f88663f2c7022ec63537bcb12b29a3985f2cf70d2984024",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/route-geometry.js",
+      "sha256": "64d360cddf4f933833091bb44aed2d75b83381d12a8335639b1e39280b8abb35",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/route-lane-heading.js",
+      "sha256": "fb5f178b772c824b059420fdb49037c37d3a6bee7f9fa4d2ac35555b7296aa17",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/route-navigator.js",
+      "sha256": "329deac434b6ef274eea1d337221b2ecbd9bae279aad0ab9fad9dc2dd4a969e2",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/route-services.js",
+      "sha256": "7814bb5b6e6d754ba3dd7f11afa50e3e095c65f15e9cc8b1598a4e1997b5b8c7",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/session-lifecycle.js",
+      "sha256": "f0a5695b12a6496d84660f22809c3f3193106a9d870a1aae143d874e83027c7b",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/slam-diagnostics.js",
+      "sha256": "7df09c53df71d346a0fbd33642917326b1c388f3ef499e27082be9b38e1251a4",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/slam-heading.js",
+      "sha256": "ce79a765473301542306616a5ba210916f02d4d55517982960407da3b13d9c65",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/slam-pose-bridge.js",
+      "sha256": "38b0d9c1f4d9c6d06c9e9efce3c213d3a481a1ccbf3c9b3adf00ec6ce3ac1487",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/spatial-alignment.js",
+      "sha256": "dd2d17bc579d5ab97333889ade4989b8482edf6212aaa68e064a9d777d0c020c",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/spatial-contract.d.ts",
+      "sha256": "f1502fc817baa5250794bc257a3c735bf1b12b60f429b388cb18a35282797a42",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/spatial-contract.js",
+      "sha256": "dd4f4dc884d7c1a81ea2ec899782ae6f3e79a37418979750f32744b5571a4b43",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/trail-diagnostics.js",
+      "sha256": "247902f69ac9fce5a0f4dc47e1db362f90d7f37f1cdcd1d7857cb3ed18550316",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/trail-stability.js",
+      "sha256": "c2308874e5fe4874e216e4c25bc9ae07ab9a0ad6cc4d2960d47db8d44af932fc",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/ui-icons.js",
+      "sha256": "b66946857e704e59ab33a20ce896eb6f14c4c49afad55a730469d8860fe26205",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/visual-route-state.js",
+      "sha256": "c38c48ebb29ec711de7f643dc7791ec9aebfaf8c10da0e43a2765bd3fc5b7228",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/visual-tracking-monitor.js",
+      "sha256": "81dfa63d8f75bd71b9c7d2be684e961ad7307c1f1aa2228a1a3b042cdc400fbf",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/visual-tracking-quality.js",
+      "sha256": "fadfd9eab97e7fc9147b20e5fd26cbd810f35f9695d4ba34574f0425fce0ff00",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/world-floor-arrows.js",
+      "sha256": "3f0f080b8b384d0493859f45e5f8728a1be546c47326cbb0f204a3d0862b9d78",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/world-route-scene.js",
+      "sha256": "2531fab066143741ae74b2a723ab3f8075520d21f9d9e52c9d480310bba52271",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "js/xr-nav-scene.js",
+      "sha256": "7005b3ac79595e664a0ad01ab21a13998b0dd36fbbcc41805e6ed1691b0c117d",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "netlify.toml",
+      "sha256": "c544b0283ffdd056ec843bbe5fb06eeefe70680c4491d19889b919b76cfffc16",
+      "publicMatches": true,
+      "distMatches": true
+    },
+    {
+      "path": "tools/replay-diagnostics.mjs",
+      "sha256": "3af759817c599555fe705b4e839eacc45403745455586a1c7f9f79976a1fbbf2",
+      "publicMatches": true,
+      "distMatches": true
+    }
+  ],
+  "remainingAuthorityFindings": [
+    "AUTH-01",
+    "AUTH-02",
+    "AUTH-03",
+    "AUTH-04",
+    "AUTH-05",
+    "AUTH-06"
+  ],
+  "physicalValidationRequired": [
+    "GPS/SLAM scale and positional accuracy",
+    "floor contact at initial camera height",
+    "rotation, tilt, height changes, sidesteps and reverse walking",
+    "tracking loss/pause/recenter and recovery",
+    "320/375/390 px portrait, landscape, large text and safe-area layout"
+  ]
+}

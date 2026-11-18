@@ -1,0 +1,368 @@
+{
+  "F03": {
+    "manualBlock": "Compass heading unavailable. Allow motion access and hold the phone steady, then retry.",
+    "automaticAllowed": true,
+    "yawOffsetDeg": -90,
+    "manualAllowedWithoutFacingDwell": true
+  },
+  "F04": {
+    "relativeEventRawHeading": 90,
+    "accuracy": null
+  },
+  "F05": {
+    "childAccuracy": 7,
+    "guidance": "Position uncertain",
+    "trailVisibleWhilePositionUncertain": true,
+    "oldMeasurementPacket": {
+      "beforeRepeat": "Position uncertain",
+      "afterRepeat": "Position uncertain"
+    }
+  },
+  "F06": {
+    "arrivedWithoutParentConfirmation": false,
+    "arrivedWithParentConfirmation": true
+  },
+  "F07": {
+    "initial": "Head straight",
+    "afterDwell": "Turn around"
+  },
+  "F11": {
+    "back": "fplaces_ar_back",
+    "endAction": "fplaces_ar_back",
+    "arrivalDone": "fplaces_ar_arrived_done"
+  },
+  "F16": {
+    "unrelatedSameOriginWindowEndedNavigation": true
+  },
+  "F09": [
+    {
+      "fromFloorId": "A",
+      "toFloorId": "B",
+      "kind": "stairs",
+      "instruction": "Take stairs to B"
+    },
+    {
+      "fromFloorId": "B",
+      "toFloorId": "C",
+      "kind": "stairs",
+      "instruction": "Take stairs to B"
+    }
+  ],
+  "routeDiagnostics": [
+    {
+      "name": "L route from live-map-progress.test.ts:19",
+      "xy": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -10
+        ],
+        [
+          40,
+          -10
+        ]
+      ],
+      "userAlongM": 8,
+      "geographicPath": [
+        {
+          "latitude": 0,
+          "longitude": 0,
+          "floorId": "A"
+        },
+        {
+          "latitude": 0.00008993216059187306,
+          "longitude": 0,
+          "floorId": "A"
+        },
+        {
+          "latitude": 0.00008993216059187306,
+          "longitude": 0.00035972864236749223,
+          "floorId": "A"
+        }
+      ],
+      "user": {
+        "latitude": 0.00007194572847349845,
+        "longitude": 0,
+        "floorId": "A",
+        "segmentIndex": 0,
+        "t": 0.8,
+        "distanceAlongPathMeters": 8,
+        "offRouteMeters": 0
+      },
+      "target": {
+        "latitude": 0.00008993216059187306,
+        "longitude": 0.00010791859271038059,
+        "floorId": "A",
+        "segmentIndex": 1,
+        "t": 0.3000000000003695
+      },
+      "targetBearingDeg": 80.53767779190315,
+      "worldYawOffsetDeg": 35,
+      "worldOrigin": {
+        "x": 3,
+        "z": -2
+      },
+      "worldPoints": [
+        {
+          "x": 3,
+          "z": -2,
+          "y": 0.17
+        },
+        {
+          "x": 8.73576436351046,
+          "z": -10.191520442889917,
+          "y": 0.17
+        },
+        {
+          "x": 41.50184613506004,
+          "z": 12.751537011144858,
+          "y": 0.17
+        }
+      ],
+      "arrows": [
+        {
+          "x": 8.73576436351046,
+          "y": 0.17,
+          "z": -10.191520442889917,
+          "rotationY": 4.101523742186674,
+          "alongM": 10,
+          "kind": "straight",
+          "forward": {
+            "x": 0.8191520442889916,
+            "z": 0.5735764363510464
+          }
+        },
+        {
+          "x": 10.374068452088444,
+          "y": 0.17,
+          "z": -9.044367570187825,
+          "rotationY": 4.101523742186674,
+          "alongM": 12,
+          "kind": "straight",
+          "forward": {
+            "x": 0.8191520442889916,
+            "z": 0.5735764363510464
+          }
+        },
+        {
+          "x": 12.012372540666428,
+          "y": 0.17,
+          "z": -7.897214697485733,
+          "rotationY": 4.101523742186673,
+          "alongM": 14,
+          "kind": "straight",
+          "forward": {
+            "x": 0.819152044288991,
+            "z": 0.5735764363510472
+          }
+        },
+        {
+          "x": 13.650676629244412,
+          "y": 0.17,
+          "z": -6.750061824783641,
+          "rotationY": 4.101523742186674,
+          "alongM": 16,
+          "kind": "straight",
+          "forward": {
+            "x": 0.8191520442889916,
+            "z": 0.5735764363510464
+          }
+        }
+      ]
+    },
+    {
+      "name": "Hairpin from trail-stability.test.ts:84",
+      "xy": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          -20
+        ],
+        [
+          0.5,
+          -20
+        ],
+        [
+          0.5,
+          0
+        ]
+      ],
+      "userAlongM": 15,
+      "geographicPath": [
+        {
+          "latitude": 0,
+          "longitude": 0,
+          "floorId": "A"
+        },
+        {
+          "latitude": 0.00017986432118374611,
+          "longitude": 0,
+          "floorId": "A"
+        },
+        {
+          "latitude": 0.00017986432118374611,
+          "longitude": 0.000004496608029593653,
+          "floorId": "A"
+        },
+        {
+          "latitude": 0,
+          "longitude": 0.000004496608029593653,
+          "floorId": "A"
+        }
+      ],
+      "user": {
+        "latitude": 0.00013489824088780959,
+        "longitude": 0,
+        "floorId": "A",
+        "segmentIndex": 0,
+        "t": 0.75,
+        "distanceAlongPathMeters": 15,
+        "offRouteMeters": 0
+      },
+      "target": {
+        "latitude": 0.00010342198468063186,
+        "longitude": 0.000004496608029593653,
+        "floorId": "A",
+        "segmentIndex": 2,
+        "t": 0.42500000000012317
+      },
+      "targetBearingDeg": 171.86989764586224,
+      "worldYawOffsetDeg": 35,
+      "worldOrigin": {
+        "x": 3,
+        "z": -2
+      },
+      "worldPoints": [
+        {
+          "x": 3,
+          "z": -2,
+          "y": 0.17
+        },
+        {
+          "x": 14.471528727020921,
+          "z": -18.383040885779835,
+          "y": 0.17
+        },
+        {
+          "x": 14.881104749164912,
+          "z": -18.096252667604666,
+          "y": 0.17
+        },
+        {
+          "x": 3.409576022144496,
+          "z": -1.713211781824477,
+          "y": 0.17
+        }
+      ],
+      "arrows": [
+        {
+          "x": 12.177222981616737,
+          "y": 0.17,
+          "z": -15.106432708623869,
+          "rotationY": 5.672320068981571,
+          "alongM": 16,
+          "kind": "straight",
+          "forward": {
+            "x": 0.5735764363510465,
+            "z": -0.8191520442889916
+          }
+        },
+        {
+          "x": 13.324375854318829,
+          "y": 0.17,
+          "z": -16.744736797201853,
+          "rotationY": 5.672320068981571,
+          "alongM": 18,
+          "kind": "straight",
+          "forward": {
+            "x": 0.5735764363510465,
+            "z": -0.8191520442889916
+          }
+        },
+        {
+          "x": 14.471528727020921,
+          "y": 0.17,
+          "z": -18.383040885779835,
+          "rotationY": 4.101523742186677,
+          "alongM": 20,
+          "kind": "straight",
+          "forward": {
+            "x": 0.8191520442889931,
+            "z": 0.5735764363510442
+          }
+        },
+        {
+          "x": 14.020740094638025,
+          "y": 0.17,
+          "z": -16.867524601170647,
+          "rotationY": 2.5307274153918096,
+          "alongM": 22,
+          "kind": "straight",
+          "forward": {
+            "x": -0.5735764363510202,
+            "z": 0.81915204428901
+          }
+        }
+      ]
+    }
+  ],
+  "cardinalTransformCheck": {
+    "cases": 20,
+    "minimumArrowTangentDot": 1
+  },
+  "routeStateTransport": {
+    "firstAccepted": true,
+    "legUpdateAccepted": false,
+    "storedLegIndex": 0,
+    "lastAck": {
+      "type": "fplaces_route_ack",
+      "routeId": "transport-audit",
+      "routeVersion": 1,
+      "accepted": false,
+      "reason": "duplicate version",
+      "generatedAt": 1794642566946
+    }
+  },
+  "parentContinuousCatchUp": {
+    "samples": [
+      {
+        "elapsedSeconds": 0,
+        "unchangedRawAlongMeters": 6,
+        "publishedAlongMeters": 1.2
+      },
+      {
+        "elapsedSeconds": 1,
+        "unchangedRawAlongMeters": 6,
+        "publishedAlongMeters": 3.5999999999999996
+      },
+      {
+        "elapsedSeconds": 2,
+        "unchangedRawAlongMeters": 6,
+        "publishedAlongMeters": 6
+      },
+      {
+        "elapsedSeconds": 3,
+        "unchangedRawAlongMeters": 6,
+        "publishedAlongMeters": 6
+      },
+      {
+        "elapsedSeconds": 4,
+        "unchangedRawAlongMeters": 6,
+        "publishedAlongMeters": 6
+      },
+      {
+        "elapsedSeconds": 5,
+        "unchangedRawAlongMeters": 6,
+        "publishedAlongMeters": 6
+      }
+    ],
+    "finalPublishedMeters": 6,
+    "arrival": false
+  }
+}

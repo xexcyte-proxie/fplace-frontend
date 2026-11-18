@@ -7,6 +7,10 @@ import type { MapData, MapView } from "@mappedin/mappedin-js";
 
 import { appConfig } from "../config";
 import { isHeadingOnlyPositionFix } from "../position/domain/heading-only-frame";
+import { LiveMovementPolicy } from '../position/domain/live-movement';
+import { LiveArrivalPolicy } from '../position/domain/live-arrival';
+import type { FplacesPositionFrame as LivePositionFrame } from '../position/types';
+import { buildSpatialSnapshot } from '../position/domain/spatial-snapshot';
 import { FloorOrchestrator } from "../position/debug/floorOrchestrator";
 import { positionTelemetry } from "../position/debug/telemetryLogger";
 import {
@@ -29,15 +33,13 @@ import { coordinateTransformationService } from "../routing/coordinate-transform
 import { navigationStateSynchronizer } from "../routing/navigation-state-synchronizer";
 import { routeLifecycleManager } from "../routing/route-lifecycle-manager";
 import {
-  advanceContinuousAlongMeters,
   computeLiveRemainingMeters,
-  hasArrivedAtDestination,
-  LiveAlongPathStabilizer,
   resolveLiveNavigationStartAlongMeters,
 } from "../routing/route-progress";
 import {
   isUsableLiveFix,
   isUsableRouteSnap,
+  LIVE_FIX_MAX_AGE_MS,
 } from "../position/domain/live-fix-quality";
 import type { PositionProviderStatus } from "../position/positionProvider";
 import { DEFAULT_MAX_ALONG_DELTA_METERS } from "../routing/snap-along-continuity";
@@ -369,10 +371,14 @@ export class MapApp {
   /** True while GPS/live navigation is tracking a ready route or resuming after an AR switch. */
   private liveRouteTracking = false;
   /** Holds remaining distance/time while indoor GPS jitters and the user is standing still. */
-  private readonly alongPathStabilizer = new LiveAlongPathStabilizer();
+  private liveMovement = new LiveMovementPolicy();
+  private liveArrival = new LiveArrivalPolicy();
   /** Last route-snap along meters from a live fix (used to seed Begin without yanking to 0). */
-  private lastProjectedAlongMeters: number | null = null;
-  private lastAlongPublishAt = 0;
+  private lastSpatialRaw: FplacesPositionFrame | null = null;
+  private previousSpatialRaw: FplacesPositionFrame | null = null;
+  private lastSpatialProjected: FplacesPositionFrame | null = null;
+  private lastSpatialAccepted = false;
+  private lastSpatialDeltaMeters = 0;
   private stopUserLocationWatch: (() => void) | null = null;
   private lastPublishedUserLocation: UserLocationCoords | null = null;
   private lastUserLocationPublishAt = 0;
@@ -380,6 +386,7 @@ export class MapApp {
     latitude: number;
     longitude: number;
     timestamp?: number;
+    accuracy?: number;
   } | null = null;
   private mapGestureGuard: {
     dispose: () => void;
@@ -6969,8 +6976,23 @@ export class MapApp {
     return this.activePositionSource;
   }
 
+  private enableMapCompassFromGesture(): void {
+    const marker = this.blueDotService;
+    if (!marker || typeof DeviceOrientationEvent === 'undefined') return;
+    // iPhone permission must start in the tap, before any GPS/location await.
+    void requestDeviceOrientationPermission().then(async granted => {
+      if (this.blueDotService !== marker) return;
+      if (!granted) {
+        this.showToast('Allow Motion & Orientation access to show the direction cone.');
+        return;
+      }
+      await marker.enableHeading({ forceDuringSimulator: true });
+    }).catch(error => appWarn('MapMarker', 'Could not enable the map compass', error));
+  }
+
   async goToMyLocation(): Promise<void> {
     if (this.store.get().routeSimulating) {
+      this.enableMapCompassFromGesture();
       this.blueDotService?.focusOnUser();
       return;
     }
@@ -6982,6 +7004,7 @@ export class MapApp {
 
     if (this.maybeShowContextualProductTour("my-location")) return;
 
+    this.enableMapCompassFromGesture();
     if (!(await this.ensureLocationEnabledForAction("my-location"))) return;
 
     if (this.isAwayFromSelectedVenue()) {
@@ -7118,7 +7141,7 @@ export class MapApp {
     this.routePlanner.clearRoute();
     this.routePlanner.endGuidedNavigation();
     this.routePlanner.setRoutePlanningPaused(false);
-    this.alongPathStabilizer.reset(0);
+    this.resetLiveNavigationEvidence(0);
     this.store.patch({
       route: null,
       showRouteSheet: false,
@@ -7410,9 +7433,39 @@ export class MapApp {
     await this.clearRoutePoints();
   }
 
+  /** Explicit map action; AR has no message that can invoke this confirmation. */
+  confirmNavigationArrival(): boolean {
+    const state = this.store.get(), route = state.route;
+    if (!route || state.routeSimulationComplete || state.arrivalQualification?.status !== 'candidate' ||
+        state.arrivalQualification.routeId !== route.routeId || state.arrivalQualification.routeVersion !== route.routeVersion) return false;
+    this.liveArrival ??= new LiveArrivalPolicy();
+    const evidence = this.liveArrival.observe(route, this.lastSpatialRaw ?? null, state.routeTraveledMeters,
+      this.lastSpatialProjected?.offRouteMeters ?? Infinity, Date.now());
+    if (evidence.status !== 'candidate') {
+      this.store.patch({arrivalQualification:evidence});
+      this.showToast('Location changed or is out of date. Check the map before confirming arrival.');
+      return false;
+    }
+    const total = route.distanceMeters ?? coordinateTransformationService.totalPathLengthMeters(route.pathCoordinates);
+    const previous = state.routeTraveledMeters;
+    this.liveMovement ??= new LiveMovementPolicy(); this.liveMovement.reset(total);
+    this.lastSpatialDeltaMeters = total - previous;
+    this.liveRouteTracking = false;
+    const movement = {...state.routeMovement!,acceptedAlongMeters:total,progressDeltaMeters:total-previous,
+      estimatedRouteDisplacementMeters:0,classification:'uncertain' as const,confidence:'unknown' as const,
+      physicalMovementVerified:false as const,correctionMeters:total-previous,reason:'user-confirmed-arrival'};
+    this.store.patch({routeTraveledMeters:total,routeRemainingMeters:0,routeSimulating:false,routeSimulationComplete:true,
+      routeMovement:movement,arrivalQualification:{...evidence,status:'confirmed',basis:'user-confirmed'}});
+    positionTelemetry.recordControl('user-confirmed-arrival',{routeId:route.routeId,routeVersion:route.routeVersion,
+      previousAlongMeters:previous,acceptedAlongMeters:total,positionTimestamp:evidence.positionTimestamp});
+    this.routePlanner?.updateDestinationProximity(0,total); this.maybeRevealArrivalDialog(true);
+    this.syncArNavigation();
+    return true;
+  }
+
   /**
-   * AR reported arrival - permanently lock 2D navigation progress so GPS
-   * jitter cannot reopen turn-by-turn / "End point" chrome.
+   * Acknowledge AR presentation only after the parent has completed navigation.
+   * A child message cannot establish arrival or change accepted progress.
    */
   lockNavigationArrival(): void {
     const state = this.store.get();
@@ -7507,7 +7560,7 @@ export class MapApp {
       return;
     }
 
-    this.alongPathStabilizer.reset(alongPathMeters);
+    this.resetLiveNavigationEvidence(alongPathMeters);
     if (!resumeNavigating) {
       this.liveRouteTracking = false;
       this.store.patch({
@@ -7520,7 +7573,6 @@ export class MapApp {
     }
 
     this.liveRouteTracking = true;
-    this.lastAlongPublishAt = performance.now();
     this.blueDotService?.follow();
     void this.blueDotService?.enableHeading({ forceDuringSimulator: true });
     this.store.patch({
@@ -7561,6 +7613,7 @@ export class MapApp {
       longitude: snapped.longitude,
       floorId: snapped.floorId ?? frame.floorId,
       alongPathMeters: snapped.distanceAlongPathMeters,
+      segmentIndex: snapped.segmentIndex,
       offRouteMeters: snapped.offRouteMeters ?? 0,
     };
   }
@@ -7629,7 +7682,7 @@ export class MapApp {
     }
 
     if (state.routeSimulating || this.liveRouteTracking) {
-      // Snapped map progress is venue authority for AR, not raw outdoor GPS.
+      // Parent clock authority; actual provider qualification remains in spatial.
       source = "pwa";
     }
 
@@ -7638,8 +7691,24 @@ export class MapApp {
     const longitude = lastPos?.coordinate.longitude;
     const heading = lastPos?.heading ?? undefined;
     const floorId = lastPos?.floorId ?? lastPos?.coordinate.floorId;
+    const positionTimestamp = this.lastProviderFix?.timestamp;
+    const fixAge = positionTimestamp == null ? Infinity : Date.now() - positionTimestamp;
+    const positionReliable = state.blueDotStatus === "active" &&
+      Number.isFinite(fixAge) && fixAge >= -1_000 && fixAge < LIVE_FIX_MAX_AGE_MS;
+    const committed = state.route?.pathCoordinates?.length
+      ? coordinateTransformationService.snapAtDistanceAlongPath(state.route.pathCoordinates, alongPathMeters) : null;
+    const spatial = state.route ? buildSpatialSnapshot({
+      route: { routeId: state.route.routeId, routeVersion: state.route.routeVersion, mapId: state.route.mapId ?? '' },
+      raw: this.lastSpatialRaw ?? null, previousRaw: this.previousSpatialRaw ?? null,
+      projected: this.lastSpatialProjected ?? null,
+      committed: committed ? { ...committed, alongPathMeters } : null,
+      display: latitude != null && longitude != null ? { latitude, longitude, floorId } : null,
+      accepted: this.lastSpatialAccepted === true && positionReliable,
+      committedDeltaMeters: this.lastSpatialDeltaMeters ?? 0, movement: state.routeMovement,
+    }) : undefined;
 
     return {
+      spatial, movement: state.routeMovement ?? null, arrival: state.arrivalQualification ?? null,
       alongPathMeters,
       routeTraveledMeters,
       routeRemainingMeters,
@@ -7654,10 +7723,21 @@ export class MapApp {
       navigationSequence: this.navigationSyncSequence = (this.navigationSyncSequence ?? 0) + 1,
       routeId: state.route?.routeId,
       routeVersion: state.route?.routeVersion,
-      positionReliable: state.blueDotStatus === "active" &&
-        this.lastProviderFix?.timestamp != null &&
-        Date.now() - this.lastProviderFix.timestamp <= 10_000,
+      positionReliable,
+      positionStatus: positionReliable ? "ready"
+        : state.blueDotStatus === "starting" ? "acquiring" : "unavailable",
+      positionTimestamp,
+      positionAccuracy: this.lastProviderFix?.accuracy,
     };
+  }
+
+  /** Refresh the mounted AR view after camera startup, even when the user is still. */
+  syncArNavigation(routeId?: string, routeVersion?: number): void {
+    const state = this.store.get();
+    if (!isArSessionActive(state.arPresentation) || !state.route ||
+        (routeId != null && routeId !== state.route.routeId) ||
+        (routeVersion != null && routeVersion !== state.route.routeVersion)) return;
+    syncNavigationToAr(this.getNavigationProgressSnapshot());
   }
 
   /** Continue or start navigation at the current map progress when AR opens. */
@@ -7693,6 +7773,7 @@ export class MapApp {
   }): Promise<void> {
     if (await this.blockNavigationOutsideVenue()) return;
     const state = this.store.get();
+    if (isArrivalLocked(state) && options?.resetProgress !== true) return;
     if (!state.route?.pathCoordinates?.length) {
       this.showToast("Generate a route before starting navigation.");
       console.warn("[PWA Bridge] startRouteMovement skipped - no route path");
@@ -7704,15 +7785,9 @@ export class MapApp {
       return;
     }
 
-    const targetAlong =
-      typeof options?.alongPathMeters === "number"
-        ? options.alongPathMeters
-        : options?.resetProgress === true
-          ? 0
-          : resolveLiveNavigationStartAlongMeters({
-              lastProjectedAlongMeters: this.lastProjectedAlongMeters,
-              routeTraveledMeters: state.routeTraveledMeters,
-            });
+    // A caller may request starting, but cannot supply walked distance.
+    const targetAlong = options?.resetProgress === true ? 0
+      : resolveLiveNavigationStartAlongMeters({routeTraveledMeters:state.routeTraveledMeters});
 
     if (!(await this.ensureLocationEnabledForAction())) {
       return;
@@ -7724,7 +7799,7 @@ export class MapApp {
       this.store.get().isCalculatingRoute
     )
       return;
-    this.alongPathStabilizer.reset(targetAlong);
+    this.resetLiveNavigationEvidence(targetAlong);
     this.applyNavigationPositionMode({
       path: state.route.pathCoordinates,
       resumeNavigating: true,
@@ -7753,7 +7828,7 @@ export class MapApp {
     this.routePlanner?.clearTravelledPathTracking();
 
     this.lastProgressUiAt = 0;
-    this.alongPathStabilizer.reset(0);
+    this.resetLiveNavigationEvidence(0);
     this.store.patch({
       routeTraveledMeters: 0,
       routeRemainingMeters: state.route.distanceMeters ?? null,
@@ -7784,11 +7859,18 @@ export class MapApp {
     // Live progress is patched in handleProviderFrame from snapped meters.
   }
 
+  private resetLiveNavigationEvidence(along: number): void {
+    this.liveMovement ??= new LiveMovementPolicy(); this.liveArrival ??= new LiveArrivalPolicy();
+    this.liveMovement.reset(along); this.liveArrival.reset();
+    this.store.patch({routeMovement:null,arrivalQualification:null});
+  }
+
   private syncLiveRouteProgress(
     alongPathMeters: number,
     options?: {
       offRouteMeters?: number;
       accuracyMeters?: number | null;
+      observation?: LivePositionFrame;
       force?: boolean;
     },
   ): number | null {
@@ -7815,45 +7897,27 @@ export class MapApp {
       coordinateTransformationService.totalPathLengthMeters(
         state.route.pathCoordinates,
       );
-    const stabilizedAlong = this.alongPathStabilizer.update({
-      nextAlongMeters: alongPathMeters,
-      offRouteMeters: options?.offRouteMeters,
-      accuracyMeters: options?.accuracyMeters,
-    });
-    const now = performance.now();
-    const dtSeconds =
-      this.lastAlongPublishAt > 0
-        ? (now - this.lastAlongPublishAt) / 1000
-        : 0.5;
-    this.lastAlongPublishAt = now;
-    // Continuous forward GPS snaps (within the L-path window) must advance the
-    // published odometer; otherwise Begin seeds correctly then freezes again.
-    const continuousAlong = advanceContinuousAlongMeters({
-      previousAlongMeters: stabilizedAlong,
-      rawAlongMeters: alongPathMeters,
-      dtSeconds,
-      maxAlongDeltaMeters: DEFAULT_MAX_ALONG_DELTA_METERS,
-    });
-    const traveled = Math.max(
-      0,
-      Math.min(total, Math.max(stabilizedAlong, continuousAlong)),
-    );
-    if (traveled > stabilizedAlong) {
-      this.alongPathStabilizer.alignTo(traveled, now);
-    }
-    const remaining = computeLiveRemainingMeters({
-      totalPathMeters: total,
-      alongPathMeters: traveled,
-      offRouteMeters: options?.offRouteMeters,
-    });
-    const atEnd =
-      options?.accuracyMeters != null &&
-      options.accuracyMeters <= 10 &&
-      hasArrivedAtDestination({
-        totalPathMeters: total,
-        alongPathMeters: traveled,
-        offRouteMeters: options?.offRouteMeters,
-      });
+    if (!this.liveMovement) { this.liveMovement = new LiveMovementPolicy(); this.liveMovement.reset(state.routeTraveledMeters); }
+    this.liveArrival ??= new LiveArrivalPolicy();
+    const raw = options?.observation ?? this.lastSpatialRaw ?? null;
+    const offRoute = options?.offRouteMeters ?? Infinity;
+    const now = Date.now();
+    const movementBefore = positionTelemetry.navigationRecording ? this.liveMovement.checkpoint() : null;
+    const arrivalBefore = positionTelemetry.navigationRecording ? this.liveArrival.checkpoint() : null;
+    const decision = this.liveMovement.observe(raw, alongPathMeters, offRoute, now, total);
+    const traveled = decision.acceptedAlongMeters;
+    // A changing location residual is also a correction, not a walked detour.
+    const remaining = decision.progressDeltaMeters !== 0 || state.routeRemainingMeters == null
+      ? computeLiveRemainingMeters({totalPathMeters:total,alongPathMeters:traveled,offRouteMeters:offRoute})
+      : state.routeRemainingMeters;
+    const arrival = this.liveArrival.observe(state.route, raw, traveled, offRoute, now);
+    this.store.patch({routeMovement:decision,arrivalQualification:arrival});
+    positionTelemetry.recordNavigation({route:state.route,raw,projected:this.lastSpatialProjected ?? null,
+      observedAt:now,observationAgeMs:raw?.timestamp != null && Number.isFinite(raw.timestamp) ? now-raw.timestamp : null,
+      projectedAlong:alongPathMeters,crossTrackMeters:offRoute,totalMeters:total,
+      progressBefore:state.routeTraveledMeters,progressAfter:traveled,remaining,
+      movement:decision,arrival,movementBefore,arrivalBefore});
+    const atEnd = arrival.status === 'qualified';
 
     if (atEnd && traveled > 0) {
       this.liveRouteTracking = false;
@@ -8076,7 +8140,7 @@ export class MapApp {
       // Keep the sheet open with Reset available so the user can start over.
       this.routePlanner.setRoutePlanningPaused(false);
       this.stopPositionProvider();
-      this.alongPathStabilizer.reset(0);
+      this.resetLiveNavigationEvidence(0);
       this.store.patch({
         route: null,
         routeNotFound: true,
@@ -8107,9 +8171,7 @@ export class MapApp {
     routeLifecycleManager.transition("recalculating");
     this.liveRouteTracking = false;
     const progress = this.seedRouteProgressFromUser(route);
-    this.alongPathStabilizer.reset(progress.traveled);
-    this.lastProjectedAlongMeters = progress.traveled;
-    this.lastAlongPublishAt = 0;
+    this.resetLiveNavigationEvidence(progress.traveled);
 
     this.store.patch({
       route,
@@ -8296,14 +8358,18 @@ export class MapApp {
     this.lastArStreamAt = 0;
     this.lastArProviderStreamAt = 0;
     this.lastProviderFix = null;
-    this.lastProjectedAlongMeters = null;
-    this.lastAlongPublishAt = 0;
+    this.lastSpatialRaw = null;
+    this.previousSpatialRaw = null;
+    this.lastSpatialProjected = null;
+    this.lastSpatialAccepted = false;
+    this.lastSpatialDeltaMeters = 0;
+    this.resetLiveNavigationEvidence(options?.preserveProgress ? this.store.get().routeTraveledMeters : 0);
     this.floorOrchestrator.reset();
     positionTelemetry.setOrchestratorState(this.floorOrchestrator.getState());
     positionTelemetry.setActiveSource("none");
     if (!options?.preserveProgress) {
       this.liveRouteTracking = false;
-      this.alongPathStabilizer.reset(0);
+      this.resetLiveNavigationEvidence(0);
       if (
         this.store.get().routeSimulating ||
         this.store.get().routeSimulationComplete
@@ -8343,20 +8409,22 @@ export class MapApp {
     positionTelemetry.recordFrame(frame, meta);
     positionTelemetry.recordStreamTick(frame.source);
 
-    if (frame.floorId) {
+    const evidenceFloor = frame.floorEvidence;
+    const floorFromGpsSnap = ['gps','physical-gps-transformed','simulator','unknown'].includes(frame.source) &&
+      (!evidenceFloor || evidenceFloor.floorId !== frame.floorId || !['provider','surveyed-checkpoint'].includes(evidenceFloor.provenance));
+    if (frame.floorId && !floorFromGpsSnap) {
       const route = this.store.get().route;
       const transitions = route?.floorTransitions ?? [];
       const alongM =
         frame.alongPathMeters ?? this.store.get().routeTraveledMeters ?? 0;
-      const upcoming = transitions.find((t) => {
-        const path = route?.pathCoordinates ?? [];
-        return path[t.pathIndex] != null;
-      });
+      const upcoming = transitions.map(t => ({ ...t,
+        distance: coordinateTransformationService.totalPathLengthMeters((route?.pathCoordinates ?? []).slice(0, t.pathIndex + 1)) - alongM,
+      })).find(t => t.distance >= 0);
       const result = this.floorOrchestrator.propose(frame.floorId, {
         headingDegrees: frame.heading,
         confidence:
           frame.accuracy != null ? Math.max(0.3, 1 - frame.accuracy / 30) : 0.6,
-        distanceToTransitionM: upcoming ? Math.max(0, alongM) : undefined,
+        distanceToTransitionM: upcoming?.distance,
         transitionKind: upcoming?.kind,
       });
       positionTelemetry.setOrchestratorState(this.floorOrchestrator.getState());
@@ -8412,9 +8480,12 @@ export class MapApp {
     if (status === "active") return; // Only accepted fixes restore live UI status.
     const previous = this.store.get().blueDotStatus;
     this.store.patch({ blueDotStatus: status });
+    if (status === 'inactive' || status === 'error') {
+      this.liveArrival?.reset();
+      this.store.patch({arrivalQualification:null});
+    }
     if ((status === "error" || status === "inactive") && previous !== status) {
       this.lastProviderFix = null;
-      this.lastProjectedAlongMeters = null;
       if (status === "error") {
         void this.showLocationGateForRequiredAction(
           new Error(
@@ -8427,18 +8498,28 @@ export class MapApp {
         );
       }
     }
+    if (previous !== status) this.syncArNavigation();
   }
 
   private handleProviderFrame(frame: FplacesPositionFrame): void {
+    this.previousSpatialRaw = this.lastSpatialRaw ?? null;
+    this.lastSpatialRaw = structuredClone(frame);
+    this.lastSpatialProjected = null;
+    this.lastSpatialAccepted = false;
+    this.lastSpatialDeltaMeters = 0;
     if (!isUsableLiveFix(frame)) {
+      this.syncLiveRouteProgress(NaN,{observation:frame,offRouteMeters:Infinity});
       this.handleLivePositionStatus("inactive");
       return;
     }
     const projected = this.projectFrameOntoRoute(frame);
     if (this.store.get().route && !isUsableRouteSnap(projected)) {
+      this.syncLiveRouteProgress(projected.alongPathMeters ?? NaN,{observation:frame,offRouteMeters:projected.offRouteMeters ?? Infinity});
       this.handleLivePositionStatus("inactive");
       return;
     }
+    this.lastSpatialAccepted = true;
+    this.lastSpatialProjected = { ...projected };
     this.store.patch({ blueDotStatus: "active" });
     if (
       isHeadingOnlyPositionFix(this.lastProviderFix, frame) &&
@@ -8465,6 +8546,7 @@ export class MapApp {
       latitude: frame.latitude,
       longitude: frame.longitude,
       timestamp: frame.timestamp,
+      accuracy: frame.accuracy,
     };
 
     this.publishUserLocation({
@@ -8473,16 +8555,14 @@ export class MapApp {
       accuracy: frame.accuracy ?? null,
     });
 
-    if (typeof projected.alongPathMeters === "number") {
-      this.lastProjectedAlongMeters = projected.alongPathMeters;
-    }
-
     let display = projected;
     if (typeof projected.alongPathMeters === "number") {
+      const previousCommittedMeters = this.store.get().routeTraveledMeters;
       const traveled = this.syncLiveRouteProgress(projected.alongPathMeters, {
         offRouteMeters: projected.offRouteMeters,
-        accuracyMeters: projected.accuracy,
+        accuracyMeters: projected.accuracy, observation: frame,
       });
+      this.lastSpatialDeltaMeters = this.store.get().routeTraveledMeters - previousCommittedMeters;
       if (traveled != null) {
         const rawAlong = projected.alongPathMeters;
         const continuous =
@@ -8495,6 +8575,7 @@ export class MapApp {
       }
     }
 
+    positionTelemetry.recordNavigationDisplay(display.alongPathMeters ?? null);
     this.ingestPositionFrame(display);
 
     this.blueDotService?.applySimulatorFrame(display);
@@ -8503,10 +8584,11 @@ export class MapApp {
       this.store.get().routeSimulating ||
       this.store.get().routeSimulationComplete;
     if (tracking) {
+      const committed = this.bindFrameToStabilizedAlong(projected, this.store.get().routeTraveledMeters);
       this.routePlanner?.updateTravelledPath({
-        latitude: display.latitude,
-        longitude: display.longitude,
-        floorId: display.floorId ?? "unknown",
+        latitude: committed.latitude,
+        longitude: committed.longitude,
+        floorId: committed.floorId ?? "unknown",
       });
     }
 
@@ -8517,7 +8599,7 @@ export class MapApp {
       const now = performance.now();
       if (now - this.lastArProviderStreamAt >= 90) {
         this.lastArProviderStreamAt = now;
-        if (this.liveRouteTracking || this.store.get().routeSimulating) {
+        if (this.store.get().route) {
           syncNavigationToAr(this.getNavigationProgressSnapshot());
         } else {
           dispatchPositionToAr(display);

@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1110" viewBox="0 0 1440 1110" role="img" aria-labelledby="title desc">
+<title id="title">Fplaces route and arrow diagnostics from repository fixtures</title>
+<desc id="desc">Two repository route fixtures, each in map coordinates and calibrated XR world coordinates. Route tangent chevrons agree with segment directions, while a fourteen meter lookahead chord can point backward before a hairpin.</desc>
+<style>text{font-family:system-ui,sans-serif;fill:#25352f}.small{font-size:14px}.axis{font-size:12px;fill:#62726b}.label{font-size:16px;font-weight:600}.title{font-size:25px;font-weight:700}</style>
+<rect width="1440" height="1110" fill="#f6f8f5"/>
+<text x="38" y="44" class="title">Route geometry, world transforms, and arrow direction</text>
+<text x="38" y="74" class="small">Controlled offline execution of the current source. Repository fixtures; no captured user route or physical tracking.</text>
+<rect x="38" y="104" width="682" height="426" rx="16" fill="white" stroke="#cbd5cc"/>
+<text x="60" y="135" class="label">L route — original map (east / north)</text>
+<line x1="108.00" y1="247.41" x2="650.00" y2="247.41" stroke="#e2e8e2" stroke-width="1" />
+<text x="100.00" y="251.41" class="axis" text-anchor="end">10</text>
+<line x1="108.00" y1="309.00" x2="650.00" y2="309.00" stroke="#e2e8e2" stroke-width="1" />
+<text x="100.00" y="313.00" class="axis" text-anchor="end">5</text>
+<line x1="108.00" y1="370.59" x2="650.00" y2="370.59" stroke="#e2e8e2" stroke-width="1" />
+<text x="100.00" y="374.59" class="axis" text-anchor="end">0</text>
+<line x1="132.64" y1="222.77" x2="132.64" y2="395.23" stroke="#e2e8e2" stroke-width="1" />
+<text x="132.64" y="413.23" class="axis" text-anchor="middle">0</text>
+<line x1="194.23" y1="222.77" x2="194.23" y2="395.23" stroke="#e2e8e2" stroke-width="1" />
+<text x="194.23" y="413.23" class="axis" text-anchor="middle">5</text>
+<line x1="255.82" y1="222.77" x2="255.82" y2="395.23" stroke="#e2e8e2" stroke-width="1" />
+<text x="255.82" y="413.23" class="axis" text-anchor="middle">10</text>
+<line x1="317.41" y1="222.77" x2="317.41" y2="395.23" stroke="#e2e8e2" stroke-width="1" />
+<text x="317.41" y="413.23" class="axis" text-anchor="middle">15</text>
+<line x1="379.00" y1="222.77" x2="379.00" y2="395.23" stroke="#e2e8e2" stroke-width="1" />
+<text x="379.00" y="413.23" class="axis" text-anchor="middle">20</text>
+<line x1="440.59" y1="222.77" x2="440.59" y2="395.23" stroke="#e2e8e2" stroke-width="1" />
+<text x="440.59" y="413.23" class="axis" text-anchor="middle">25</text>
+<line x1="502.18" y1="222.77" x2="502.18" y2="395.23" stroke="#e2e8e2" stroke-width="1" />
+<text x="502.18" y="413.23" class="axis" text-anchor="middle">30</text>
+<line x1="563.77" y1="222.77" x2="563.77" y2="395.23" stroke="#e2e8e2" stroke-width="1" />
+<text x="563.77" y="413.23" class="axis" text-anchor="middle">35</text>
+<line x1="625.36" y1="222.77" x2="625.36" y2="395.23" stroke="#e2e8e2" stroke-width="1" />
+<text x="625.36" y="413.23" class="axis" text-anchor="middle">40</text>
+<polyline points="132.64,370.59 132.64,247.41 625.36,247.41" fill="none" stroke="#54665c" stroke-width="3.5"/>
+<circle cx="132.64" cy="370.59" r="4" fill="#54665c" stroke="white" stroke-width="2"/>
+<text x="142.64" y="361.59" class="axis" text-anchor="start">P0</text>
+<circle cx="132.64" cy="247.41" r="4" fill="#54665c" stroke="white" stroke-width="2"/>
+<text x="142.64" y="238.41" class="axis" text-anchor="start">P1</text>
+<circle cx="625.36" cy="247.41" r="4" fill="#54665c" stroke="white" stroke-width="2"/>
+<text x="635.36" y="238.41" class="axis" text-anchor="start">P2</text>
+<path d="M138.14,319.00 L132.64,309.00 L127.14,319.00" fill="none" stroke="#54665c" stroke-width="3" stroke-linejoin="round"/>
+<path d="M369.00,252.91 L379.00,247.41 L369.00,241.91" fill="none" stroke="#54665c" stroke-width="3" stroke-linejoin="round"/>
+<line x1="132.64" y1="272.05" x2="280.45" y2="247.41" stroke="#cc4a3d" stroke-width="2.5" stroke-dasharray="6 4"/>
+<path d="M271.49,254.48 L280.45,247.41 L269.69,243.63" fill="none" stroke="#cc4a3d" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="132.64" cy="272.05" r="7" fill="#2266ff" stroke="white" stroke-width="2"/>
+<circle cx="280.45" cy="247.41" r="6" fill="#de9016" stroke="white" stroke-width="2"/>
+<text x="60" y="498" class="small">User along 8 m · HUD bearing 80.54° · current segment north 0°</text>
+<text x="60" y="518" class="axis">Equal metric scale. Hairpin return corridor is only 0.5 m beside approach.</text>
+<rect x="746" y="104" width="682" height="426" rx="16" fill="white" stroke="#cbd5cc"/>
+<text x="768" y="135" class="label">L route — XR world (yaw offset +35°)</text>
+<line x1="857.48" y1="187.17" x2="1316.52" y2="187.17" stroke="#e2e8e2" stroke-width="1" />
+<text x="849.48" y="191.17" class="axis" text-anchor="end">-10</text>
+<line x1="857.48" y1="241.17" x2="1316.52" y2="241.17" stroke="#e2e8e2" stroke-width="1" />
+<text x="849.48" y="245.17" class="axis" text-anchor="end">-5</text>
+<line x1="857.48" y1="295.18" x2="1316.52" y2="295.18" stroke="#e2e8e2" stroke-width="1" />
+<text x="849.48" y="299.18" class="axis" text-anchor="end">0</text>
+<line x1="857.48" y1="349.18" x2="1316.52" y2="349.18" stroke="#e2e8e2" stroke-width="1" />
+<text x="849.48" y="353.18" class="axis" text-anchor="end">5</text>
+<line x1="857.48" y1="403.18" x2="1316.52" y2="403.18" stroke="#e2e8e2" stroke-width="1" />
+<text x="849.48" y="407.18" class="axis" text-anchor="end">10</text>
+<line x1="900.68" y1="163.50" x2="900.68" y2="454.50" stroke="#e2e8e2" stroke-width="1" />
+<text x="900.68" y="472.50" class="axis" text-anchor="middle">5</text>
+<line x1="954.68" y1="163.50" x2="954.68" y2="454.50" stroke="#e2e8e2" stroke-width="1" />
+<text x="954.68" y="472.50" class="axis" text-anchor="middle">10</text>
+<line x1="1008.69" y1="163.50" x2="1008.69" y2="454.50" stroke="#e2e8e2" stroke-width="1" />
+<text x="1008.69" y="472.50" class="axis" text-anchor="middle">15</text>
+<line x1="1062.69" y1="163.50" x2="1062.69" y2="454.50" stroke="#e2e8e2" stroke-width="1" />
+<text x="1062.69" y="472.50" class="axis" text-anchor="middle">20</text>
+<line x1="1116.69" y1="163.50" x2="1116.69" y2="454.50" stroke="#e2e8e2" stroke-width="1" />
+<text x="1116.69" y="472.50" class="axis" text-anchor="middle">25</text>
+<line x1="1170.69" y1="163.50" x2="1170.69" y2="454.50" stroke="#e2e8e2" stroke-width="1" />
+<text x="1170.69" y="472.50" class="axis" text-anchor="middle">30</text>
+<line x1="1224.70" y1="163.50" x2="1224.70" y2="454.50" stroke="#e2e8e2" stroke-width="1" />
+<text x="1224.70" y="472.50" class="axis" text-anchor="middle">35</text>
+<line x1="1278.70" y1="163.50" x2="1278.70" y2="454.50" stroke="#e2e8e2" stroke-width="1" />
+<text x="1278.70" y="472.50" class="axis" text-anchor="middle">40</text>
+<polyline points="879.08,273.57 941.03,185.10 1294.92,432.90" fill="none" stroke="#54665c" stroke-width="3.5"/>
+<circle cx="879.08" cy="273.57" r="4" fill="#54665c" stroke="white" stroke-width="2"/>
+<text x="889.08" y="264.57" class="axis" text-anchor="start">P0</text>
+<circle cx="941.03" cy="185.10" r="4" fill="#54665c" stroke="white" stroke-width="2"/>
+<text x="951.03" y="176.10" class="axis" text-anchor="start">P1</text>
+<circle cx="1294.92" cy="432.90" r="4" fill="#54665c" stroke="white" stroke-width="2"/>
+<text x="1304.92" y="423.90" class="axis" text-anchor="start">P2</text>
+<path d="M927.41,183.62 L941.03,185.10 L934.98,172.81" fill="none" stroke="#009d8a" stroke-width="3" stroke-linejoin="round"/>
+<path d="M945.11,196.01 L958.72,197.49 L952.68,185.20" fill="none" stroke="#009d8a" stroke-width="3" stroke-linejoin="round"/>
+<path d="M962.80,208.40 L976.42,209.88 L970.37,197.59" fill="none" stroke="#009d8a" stroke-width="3" stroke-linejoin="round"/>
+<path d="M980.50,220.79 L994.11,222.27 L988.07,209.98" fill="none" stroke="#009d8a" stroke-width="3" stroke-linejoin="round"/>
+<line x1="928.64" y1="202.80" x2="1047.20" y2="259.44" stroke="#cc4a3d" stroke-width="2.5" stroke-dasharray="6 4"/>
+<path d="M1035.80,260.09 L1047.20,259.44 L1040.54,250.17" fill="none" stroke="#cc4a3d" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="928.64" cy="202.80" r="7" fill="#2266ff" stroke="white" stroke-width="2"/>
+<circle cx="1047.20" cy="259.44" r="6" fill="#de9016" stroke="white" stroke-width="2"/>
+<text x="768" y="498" class="small">User along 8 m · HUD bearing 80.54° · current segment north 0°</text>
+<text x="768" y="518" class="axis">World +Z is south-like after registration; all units meters.</text>
+<rect x="38" y="554" width="682" height="426" rx="16" fill="white" stroke="#cbd5cc"/>
+<text x="60" y="585" class="label">Hairpin — original map (east / north)</text>
+<line x1="351.72" y1="637.75" x2="406.28" y2="637.75" stroke="#e2e8e2" stroke-width="1" />
+<text x="343.72" y="641.75" class="axis" text-anchor="end">20</text>
+<line x1="351.72" y1="698.38" x2="406.28" y2="698.38" stroke="#e2e8e2" stroke-width="1" />
+<text x="343.72" y="702.38" class="axis" text-anchor="end">15</text>
+<line x1="351.72" y1="759.00" x2="406.28" y2="759.00" stroke="#e2e8e2" stroke-width="1" />
+<text x="343.72" y="763.00" class="axis" text-anchor="end">10</text>
+<line x1="351.72" y1="819.62" x2="406.28" y2="819.62" stroke="#e2e8e2" stroke-width="1" />
+<text x="343.72" y="823.62" class="axis" text-anchor="end">5</text>
+<line x1="351.72" y1="880.25" x2="406.28" y2="880.25" stroke="#e2e8e2" stroke-width="1" />
+<text x="343.72" y="884.25" class="axis" text-anchor="end">0</text>
+<line x1="375.97" y1="613.50" x2="375.97" y2="904.50" stroke="#e2e8e2" stroke-width="1" />
+<text x="375.97" y="922.50" class="axis" text-anchor="middle">0</text>
+<polyline points="375.97,880.25 375.97,637.75 382.03,637.75 382.03,880.25" fill="none" stroke="#54665c" stroke-width="3.5"/>
+<circle cx="375.97" cy="880.25" r="4" fill="#54665c" stroke="white" stroke-width="2"/>
+<text x="385.97" y="871.25" class="axis" text-anchor="start">P0</text>
+<circle cx="375.97" cy="637.75" r="4" fill="#54665c" stroke="white" stroke-width="2"/>
+<text x="365.97" y="628.75" class="axis" text-anchor="end">P1</text>
+<circle cx="382.03" cy="637.75" r="4" fill="#54665c" stroke="white" stroke-width="2"/>
+<text x="392.03" y="628.75" class="axis" text-anchor="start">P2</text>
+<circle cx="382.03" cy="880.25" r="4" fill="#54665c" stroke="white" stroke-width="2"/>
+<text x="372.03" y="871.25" class="axis" text-anchor="end">P3</text>
+<path d="M381.47,769.00 L375.97,759.00 L370.47,769.00" fill="none" stroke="#54665c" stroke-width="3" stroke-linejoin="round"/>
+<path d="M369.00,643.25 L379.00,637.75 L369.00,632.25" fill="none" stroke="#54665c" stroke-width="3" stroke-linejoin="round"/>
+<path d="M376.53,749.00 L382.03,759.00 L387.53,749.00" fill="none" stroke="#54665c" stroke-width="3" stroke-linejoin="round"/>
+<line x1="375.97" y1="698.38" x2="382.03" y2="740.81" stroke="#cc4a3d" stroke-width="2.5" stroke-dasharray="6 4"/>
+<path d="M375.17,731.69 L382.03,740.81 L386.06,730.14" fill="none" stroke="#cc4a3d" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="375.97" cy="698.38" r="7" fill="#2266ff" stroke="white" stroke-width="2"/>
+<circle cx="382.03" cy="740.81" r="6" fill="#de9016" stroke="white" stroke-width="2"/>
+<text x="60" y="948" class="small">User along 15 m · HUD bearing 171.87° · current segment north 0°</text>
+<text x="60" y="968" class="axis">Equal metric scale. Hairpin return corridor is only 0.5 m beside approach.</text>
+<rect x="746" y="554" width="682" height="426" rx="16" fill="white" stroke="#cbd5cc"/>
+<text x="768" y="585" class="label">Hairpin — XR world (yaw offset +35°)</text>
+<line x1="975.21" y1="618.89" x2="1198.79" y2="618.89" stroke="#e2e8e2" stroke-width="1" />
+<text x="967.21" y="622.89" class="axis" text-anchor="end">-20</text>
+<line x1="975.21" y1="689.29" x2="1198.79" y2="689.29" stroke="#e2e8e2" stroke-width="1" />
+<text x="967.21" y="693.29" class="axis" text-anchor="end">-15</text>
+<line x1="975.21" y1="759.68" x2="1198.79" y2="759.68" stroke="#e2e8e2" stroke-width="1" />
+<text x="967.21" y="763.68" class="axis" text-anchor="end">-10</text>
+<line x1="975.21" y1="830.07" x2="1198.79" y2="830.07" stroke="#e2e8e2" stroke-width="1" />
+<text x="967.21" y="834.07" class="axis" text-anchor="end">-5</text>
+<line x1="975.21" y1="900.46" x2="1198.79" y2="900.46" stroke="#e2e8e2" stroke-width="1" />
+<text x="967.21" y="904.46" class="axis" text-anchor="end">0</text>
+<line x1="1031.52" y1="613.50" x2="1031.52" y2="904.50" stroke="#e2e8e2" stroke-width="1" />
+<text x="1031.52" y="922.50" class="axis" text-anchor="middle">5</text>
+<line x1="1101.92" y1="613.50" x2="1101.92" y2="904.50" stroke="#e2e8e2" stroke-width="1" />
+<text x="1101.92" y="922.50" class="axis" text-anchor="middle">10</text>
+<line x1="1172.31" y1="613.50" x2="1172.31" y2="904.50" stroke="#e2e8e2" stroke-width="1" />
+<text x="1172.31" y="922.50" class="axis" text-anchor="middle">15</text>
+<polyline points="1003.37,872.31 1164.87,641.66 1170.63,645.69 1009.13,876.34" fill="none" stroke="#54665c" stroke-width="3.5"/>
+<circle cx="1003.37" cy="872.31" r="4" fill="#54665c" stroke="white" stroke-width="2"/>
+<text x="1013.37" y="863.31" class="axis" text-anchor="start">P0</text>
+<circle cx="1164.87" cy="641.66" r="4" fill="#54665c" stroke="white" stroke-width="2"/>
+<text x="1154.87" y="632.66" class="axis" text-anchor="end">P1</text>
+<circle cx="1170.63" cy="645.69" r="4" fill="#54665c" stroke="white" stroke-width="2"/>
+<text x="1180.63" y="636.69" class="axis" text-anchor="start">P2</text>
+<circle cx="1009.13" cy="876.34" r="4" fill="#54665c" stroke="white" stroke-width="2"/>
+<text x="999.13" y="867.34" class="axis" text-anchor="end">P3</text>
+<path d="M1131.09,701.40 L1132.57,687.79 L1120.28,693.83" fill="none" stroke="#009d8a" stroke-width="3" stroke-linejoin="round"/>
+<path d="M1147.24,678.34 L1148.72,664.72 L1136.43,670.77" fill="none" stroke="#009d8a" stroke-width="3" stroke-linejoin="round"/>
+<path d="M1151.25,640.18 L1164.87,641.66 L1158.82,629.37" fill="none" stroke="#009d8a" stroke-width="3" stroke-linejoin="round"/>
+<path d="M1160.00,649.38 L1158.52,662.99 L1170.81,656.95" fill="none" stroke="#009d8a" stroke-width="3" stroke-linejoin="round"/>
+<line x1="1124.49" y1="699.32" x2="1102.00" y2="743.72" stroke="#cc4a3d" stroke-width="2.5" stroke-dasharray="6 4"/>
+<path d="M1101.61,732.31 L1102.00,743.72 L1111.42,737.29" fill="none" stroke="#cc4a3d" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="1124.49" cy="699.32" r="7" fill="#2266ff" stroke="white" stroke-width="2"/>
+<circle cx="1102.00" cy="743.72" r="6" fill="#de9016" stroke="white" stroke-width="2"/>
+<text x="768" y="948" class="small">User along 15 m · HUD bearing 171.87° · current segment north 0°</text>
+<text x="768" y="968" class="axis">World +Z is south-like after registration; all units meters.</text>
+<text x="38" y="1041" class="small">Blue dot: route-projected user · orange: 14 m lookahead target · red dashed: HUD bearing chord · teal: computed trail chevrons</text>
+<text x="38" y="1070" class="small">The hairpin chord is behind the user before the corner. Segment arrows still point forward along their own route segments.</text>
+</svg>
