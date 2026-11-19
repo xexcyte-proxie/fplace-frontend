@@ -1,4 +1,3 @@
-import { AR_MOBILE_MESSAGE, isDesktopArDevice } from '../ar/domain/device-access';
 import { classifyLocationFailure } from "../location/domain/geolocation-permission";
 import { setArArrivalPresentation } from "../position/ar-pip-shell";
 import { mountPositionOverlay } from "../position/physical-walk/position-overlay";
@@ -400,11 +399,11 @@ export class MapApp {
   /** When session dies during splash, finish map load then open sign-in or create-account. */
   private pendingSessionRecovery: AuthSessionClearedReason | null = null;
   private authResumeInFlight = false;
-  private authSessionGeneration = 0;
-  private logoutInFlight: Promise<void> | null = null;
   private venueEnterInFlight = false;
   private handlingSessionExpiry = false;
   private interestOptionsLoaded = false;
+  /** One-shot: focus map search after the next UI paint (Try AR flow). */
+  private pendingMapSearchFocus = false;
   /** Skip without “don’t show again” hides the tour until the next app launch. */
   private productTourDismissedThisSession = false;
   /** In-memory only - used to obtain JWTs after email verification. */
@@ -1546,10 +1545,6 @@ export class MapApp {
   }
 
   openNavigateArVenuePicker(): void {
-    if (isDesktopArDevice()) {
-      this.showToast(AR_MOBILE_MESSAGE);
-      return;
-    }
     // AR is one product capability even though it has Home and Navigate entry
     // points. Remember the contextual tour as soon as it is shown so moving
     // between those entry points cannot show the same tour twice.
@@ -1571,10 +1566,6 @@ export class MapApp {
   }
 
   async openArForNavigateVenue(venueId: string): Promise<void> {
-    if (isDesktopArDevice()) {
-      this.showToast(AR_MOBILE_MESSAGE);
-      return;
-    }
     if (this.store.get().navigateDiscoverVenuePickerLoading) return;
     const state = this.store.get();
     const { forumVenue: matchedForumVenue } = this.resolveVenueSelection(
@@ -2831,10 +2822,6 @@ export class MapApp {
 
   /** Try AR from the first-visit venue home. */
   async openVenueArFromHome(): Promise<void> {
-    if (isDesktopArDevice()) {
-      this.showToast(AR_MOBILE_MESSAGE);
-      return;
-    }
     if (this.maybeShowContextualProductTour("try-ar")) return;
     if (!(await this.ensureUserLocationForVenuePresence())) return;
     if (await this.blockNavigationOutsideVenue("ar")) return;
@@ -3077,6 +3064,7 @@ export class MapApp {
   /** Confirm Try AR dialog → map with search ready for start/end. */
   async confirmArRoutePrompt(): Promise<void> {
     if (await this.blockNavigationOutsideVenue("route")) return;
+    this.pendingMapSearchFocus = true;
     this.store.patch({
       arRoutePromptOpen: false,
       arNotAtVenuePromptOpen: false,
@@ -3089,6 +3077,16 @@ export class MapApp {
     });
     // Stay on home until the map is ready — same gate as openNavigateMap.
     this.openNavigateMap();
+  }
+
+  /** Whether the map search field should be focused after render. */
+  shouldFocusMapSearch(): boolean {
+    return this.pendingMapSearchFocus;
+  }
+
+  /** Called by UI after focusing the map search field. */
+  consumeMapSearchFocus(): void {
+    this.pendingMapSearchFocus = false;
   }
 
   /** Authentication never requests GPS; contextual actions own location access. */
@@ -3617,7 +3615,6 @@ export class MapApp {
   }
 
   private async enterSelectedVenue(options?: EnterVenueOptions): Promise<void> {
-    const sessionGeneration = this.authSessionGeneration;
     if (!options?.holdEnterLock && this.venueEnterInFlight) return;
 
     const state = this.store.get();
@@ -3671,7 +3668,6 @@ export class MapApp {
             venue,
           ];
         } catch (error) {
-          if (sessionGeneration !== this.authSessionGeneration) return;
           appWarn("Venue", "Could not load venue name", error);
         }
       }
@@ -3696,7 +3692,6 @@ export class MapApp {
       }
 
       const feed = await loadInitialVenueFeed(venueId);
-      if (sessionGeneration !== this.authSessionGeneration) return;
       const venueFeedPosts = mapForumPostsToVenueFeed(
         feed.results,
         sections,
@@ -3714,7 +3709,6 @@ export class MapApp {
       const refreshedUser = user
         ? await this.refreshProfileQuietly(user)
         : null;
-      if (sessionGeneration !== this.authSessionGeneration) return;
 
       this.store.patch({
         authUser: refreshedUser ?? user,
@@ -3753,7 +3747,6 @@ export class MapApp {
       this.connectVenueLiveFeed(venueId);
       void this.bootstrapPersonalNotifications();
       await this.ensureMapForSelectedVenue();
-      if (sessionGeneration !== this.authSessionGeneration) return;
       if (this.store.get().mapStatus === "error") {
         const message =
           this.store.get().mapError ||
@@ -3782,7 +3775,6 @@ export class MapApp {
         this.beginLocationPermissionGate();
       }
     } catch (error) {
-      if (sessionGeneration !== this.authSessionGeneration) return;
       this.store.patch({ venueFeedLoading: false });
       if (options?.holdEnterLock) throw error;
       this.handleAuthFailure(
@@ -3823,7 +3815,6 @@ export class MapApp {
   }
 
   private async bootstrapPersonalNotifications(): Promise<void> {
-    const sessionGeneration = this.authSessionGeneration;
     if (!hasStoredAuthTokens()) return;
     if (!this.store.get().notificationsEnabled) return;
     if (this.personalNotificationsBootstrapInFlight) return;
@@ -3831,7 +3822,6 @@ export class MapApp {
     this.personalNotificationsBootstrapInFlight = true;
     try {
       const page = await loadInitialNotifications();
-      if (sessionGeneration !== this.authSessionGeneration) return;
       const notifications = page.results.map(mapNotificationToItem);
       this.store.patch({
         notifications,
@@ -3840,7 +3830,6 @@ export class MapApp {
       });
       this.connectPersonalNotifications();
     } catch (error) {
-      if (sessionGeneration !== this.authSessionGeneration) return;
       appWarn("Notifications", "Initial inbox fetch failed", error);
       // Still open the socket so live badge updates can arrive.
       this.connectPersonalNotifications();
@@ -4095,7 +4084,6 @@ export class MapApp {
   private async restoreReturningSession(
     snapshot: ReturningSessionSnapshot,
   ): Promise<void> {
-    const sessionGeneration = this.authSessionGeneration;
     let venueId = snapshot.selectedVenueId;
     let gateId = snapshot.selectedGateId;
     const storedUser = loadStoredUser();
@@ -4126,7 +4114,6 @@ export class MapApp {
     if (hasStoredAuthTokens()) {
       try {
         const user = await fetchCurrentUser();
-        if (sessionGeneration !== this.authSessionGeneration) return;
         this.persistSessionUser(user);
         this.store.patch({
           authUser: user,
@@ -4157,7 +4144,6 @@ export class MapApp {
         });
         return;
       } catch (error) {
-        if (sessionGeneration !== this.authSessionGeneration) return;
         clearStoredAuthTokens();
         clearStoredAuthUser();
         this.store.patch({ authUser: null });
@@ -4258,7 +4244,6 @@ export class MapApp {
   }
 
   private async resumeAuthSession(): Promise<void> {
-    const sessionGeneration = this.authSessionGeneration;
     if (this.authResumeInFlight) return;
 
     const state = this.store.get();
@@ -4280,7 +4265,6 @@ export class MapApp {
     this.store.patch({ authLoading: true, authFieldErrors: {} });
     try {
       const user = await fetchCurrentUser();
-      if (sessionGeneration !== this.authSessionGeneration) return;
       this.persistSessionUser(user);
       this.store.patch({
         authUser: user,
@@ -4294,7 +4278,6 @@ export class MapApp {
         promptLocation: false,
       });
     } catch (error) {
-      if (sessionGeneration !== this.authSessionGeneration) return;
       clearStoredAuthTokens();
       clearStoredAuthUser();
       markDeviceHasUsedApp();
@@ -4929,19 +4912,17 @@ export class MapApp {
   }
 
   async logout(): Promise<void> {
-    if (this.logoutInFlight) return this.logoutInFlight;
-    // Capture/send the old credentials before clearing them locally. The UI must
-    // not depend on a successful or timely response from the logout endpoint.
-    const request = logoutUser();
-    clearStoredAuthTokens();
-    this.pendingSessionRecovery = null;
+    this.store.patch({ authLoading: true, settingsConfirm: "logout" });
+    this.disconnectVenueLiveFeed();
+    this.disconnectLocationLiveFeed();
+    this.disconnectPersonalNotifications();
+    try {
+      await logoutUser();
+    } catch (error) {
+      clearStoredAuthTokens();
+      appWarn("Auth", "Logout request failed; cleared local session", error);
+    }
     this.resetAuthState({ showLogin: true, toast: "Logged out." });
-    this.logoutInFlight = request.catch((error) => {
-      appWarn("Auth", "Logout request failed; local session is already cleared", error);
-    }).finally(() => {
-      this.logoutInFlight = null;
-    });
-    return this.logoutInFlight;
   }
 
   async deleteAccount(): Promise<void> {
@@ -4983,7 +4964,6 @@ export class MapApp {
     /** After account deletion, allow marketing onboarding again. */
     preserveAsNewDevice?: boolean;
   }): void {
-    this.authSessionGeneration = (this.authSessionGeneration ?? 0) + 1;
     this.pendingAuthPassword = null;
     clearStoredAuthUser();
     clearAllVenueSelections();
@@ -5228,14 +5208,13 @@ export class MapApp {
   private async refreshProfileQuietly(
     fallback: RegisteredUser,
   ): Promise<RegisteredUser> {
-    const sessionGeneration = this.authSessionGeneration;
     try {
       const user = await fetchCurrentUser();
-      if (sessionGeneration === this.authSessionGeneration) this.persistSessionUser(user);
+      this.persistSessionUser(user);
       return user;
     } catch (error) {
       appWarn("Auth", "Could not refresh profile after onboarding step", error);
-      if (sessionGeneration === this.authSessionGeneration) this.persistSessionUser(fallback);
+      this.persistSessionUser(fallback);
       return fallback;
     }
   }
@@ -5590,6 +5569,7 @@ export class MapApp {
       if (hasDestination) {
         this.scheduleAutoRoute();
       } else if (continueArSetup) {
+        this.pendingMapSearchFocus = true;
         this.showToast("Now pick your destination.");
       }
     } catch (error) {
@@ -6771,6 +6751,7 @@ export class MapApp {
         await this.routePlanner.setOriginFromLocation(target, name);
         this.routePlanner.clearHighlights();
         const continueArSetup = this.store.get().arRouteSetupActive;
+        this.pendingMapSearchFocus = true;
         this.store.patch({
           searchResults: [],
           searchQuery: "",
@@ -6862,6 +6843,7 @@ export class MapApp {
       if (this.routePlanner.hasOrigin) {
         this.scheduleAutoRoute();
       } else {
+        this.pendingMapSearchFocus = true;
         this.showToast("Destination set. Choose your start point.");
       }
     } catch (error) {
@@ -7191,10 +7173,6 @@ export class MapApp {
   }
 
   async openAr(): Promise<void> {
-    if (isDesktopArDevice()) {
-      this.showToast(AR_MOBILE_MESSAGE);
-      return;
-    }
     if (await this.blockNavigationOutsideVenue("ar")) return;
     const state = this.store.get();
     if (!state.route) {
@@ -7253,10 +7231,6 @@ export class MapApp {
    * backend immediately, then open AR.
    */
   async confirmGuestArOneTimeTrial(): Promise<void> {
-    if (isDesktopArDevice()) {
-      this.showToast(AR_MOBILE_MESSAGE);
-      return;
-    }
     if (await this.blockNavigationOutsideVenue("ar")) return;
     if (!isGuestMode()) {
       this.store.patch({ guestArGatePrompt: null });
@@ -7282,10 +7256,6 @@ export class MapApp {
   }
 
   private async enterArFullscreen(): Promise<void> {
-    if (isDesktopArDevice()) {
-      this.showToast(AR_MOBILE_MESSAGE);
-      return;
-    }
     if (await this.blockNavigationOutsideVenue("ar")) return;
     const state = this.store.get();
     if (!state.route) {
@@ -7420,10 +7390,6 @@ export class MapApp {
   }
 
   maximizeAr(): void {
-    if (isDesktopArDevice()) {
-      this.showToast(AR_MOBILE_MESSAGE);
-      return;
-    }
     if (!isArSessionActive(this.store.get().arPresentation)) return;
     setArMaximized();
     this.store.patch({ arPresentation: "fullscreen" });
@@ -8713,10 +8679,9 @@ export class MapApp {
   }
 
   /**
-   * Project the browser pointer onto the current floor, after checking bounds.
-   * The installed SDK subtracts its container's viewport offset internally, so
-   * its screen-to-coordinate API must receive client pixels, not canvas-local
-   * pixels. Subtracting here too shifts taps on maps beside the desktop rail.
+   * Prefer projecting the real finger position through the map canvas.
+   * SDK click raycasts can land on the wrong 3D surface and place the pin
+   * across the venue from where the guest tapped.
    */
   private resolveTapCoordinateFromPointer(
     pointer: { x: number; y: number } | null | undefined,
@@ -8731,8 +8696,8 @@ export class MapApp {
     try {
       return (
         this.mapView.createCoordinateFromScreenCoordinate?.(
-          pointer.x,
-          pointer.y,
+          canvasPoint.x,
+          canvasPoint.y,
           this.mapView.currentFloor ?? undefined,
         ) ?? null
       );

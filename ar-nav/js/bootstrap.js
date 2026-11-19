@@ -2,7 +2,6 @@
  * Bootstraps 8th Wall XR or fallback mode after route is available.
  */
 (function () {
-  if (window.__fplacesArDesktopBlocked) return;
   const cfg = window.FPLACES_AR_CONFIG || {};
   const DBG = () => window.FplacesArDebug;
   const SLOG = () => window.FplacesSlamDiagnostics;
@@ -64,7 +63,6 @@
 
   function parkLiveView() {
     window.__fplacesLiveViewParked = true;
-    window.FplacesAlignmentRequest?.cancel?.();
     window.__fplacesLiveViewRequested = false;
     try {
       window.XR8?.stop?.();

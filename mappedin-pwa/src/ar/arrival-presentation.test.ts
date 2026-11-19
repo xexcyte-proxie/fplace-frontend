@@ -20,7 +20,7 @@ function fixture() {
     };
   }
   const ids = ['live-nav', 'trip-footer', 'status', 'offPath', 'scan-overlay', 'arrival-card', 'arrival-dest', 'arrival-ok-btn',
-    'turn-text', 'distance-bar', 'turn-icon', 'fplaces-calibrate-btn', 'lv-chrome', 'lv-back-btn', 'lv-map-btn', 'lv-end-nav-btn', 'lv-sheet-toggle'];
+    'lv-chrome', 'lv-back-btn', 'lv-map-btn', 'lv-end-nav-btn', 'lv-sheet-toggle'];
   const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
   elements['arrival-card'].classList.add('hidden'); elements['arrival-card'].setAttribute('aria-hidden', 'true');
   const body = new Element(); let message: (event: unknown) => void;
@@ -79,72 +79,5 @@ describe('confirmed arrival presentation', () => {
     expect(h.elements['arrival-dest'].textContent).toBe('<img src=x>'); expect(h.elements['arrival-dest'].innerHTML).toBe('');
     h.elements['arrival-ok-btn'].events.get('click')!();
     expect(h.c.parent.postMessage).toHaveBeenCalledWith({ type: 'fplaces_ar_arrived_done' }, h.c.location.origin);
-  });
-});
-
-it('requests Align route whenever the visible card is requesting alignment, and clears it afterward', () => {
-  const h = fixture();
-  const setFindingDirection = vi.fn();
-  h.c.FplacesSpatialAlignment = { setFindingDirection };
-  h.nav.getLiveGuidance = () => ({ primary: { label: 'Face the route', symbol: 'explore' } });
-  h.update(false); expect(setFindingDirection).toHaveBeenLastCalledWith(true);
-  h.nav.getLiveGuidance = () => ({ primary: { label: 'Head straight', symbol: 'straight' } });
-  h.update(false); expect(setFindingDirection).toHaveBeenLastCalledWith(false);
-  h.update(true); expect(setFindingDirection).toHaveBeenLastCalledWith(false);
-  h.camera(false); h.update(false); expect(setFindingDirection).toHaveBeenLastCalledWith(false);
-});
-
-it('uses one stable red instruction card for alignment and restores its normal theme', () => {
-  const h = fixture();
-  const setFindingDirection = vi.fn();
-  h.c.FplacesSpatialAlignment = { setFindingDirection, needsControl: true };
-  h.nav.getLiveGuidance = () => ({ primary: { label: 'Head straight', symbol: 'straight' } });
-  h.update(false);
-  const card = h.elements['live-nav'], title = h.elements['turn-text'], detail = h.elements['distance-bar'];
-  expect(title.textContent).toBe('Face the route');
-  expect(card.classList.contains('lv-instruction-card--alignment')).toBe(true);
-  expect(card.classList.contains('hidden')).toBe(false);
-  expect(h.elements['status'].classList.contains('hidden')).toBe(true);
-  const writes = [title.writes, detail.writes, h.elements['turn-icon'].innerHTML];
-  setFindingDirection.mockClear();
-  for (let i = 0; i < 100; i++) h.update(false);
-  expect([title.writes, detail.writes, h.elements['turn-icon'].innerHTML]).toEqual(writes);
-  expect(setFindingDirection.mock.calls.every(([visible]) => visible === true)).toBe(true);
-  h.c.FplacesSpatialAlignment.needsControl = false;
-  h.update(false);
-  expect(title.textContent).toBe('Head straight');
-  expect(card.classList.contains('lv-instruction-card--alignment')).toBe(false);
-  expect(setFindingDirection).toHaveBeenLastCalledWith(false);
-});
-
-describe('alignment feedback visibility', () => {
-  it('keeps blocked and successful click feedback visible through navigation updates', () => {
-    const h = fixture(); h.update(false);
-    for (const isError of [true, false]) {
-      const message = isError ? 'Compass heading unavailable.' : 'Route aligned.';
-      h.c.FplacesLiveViewHud.showAlignmentFeedback(message, isError);
-      h.update(false); h.update(false);
-      expect(h.elements.status.textContent).toBe(message);
-      expect(h.elements.status.classList.contains('hidden')).toBe(false);
-      expect(h.elements.status.classList.contains('lv-status--error')).toBe(isError);
-    }
-    h.update(true);
-    expect(h.elements.status.classList.contains('hidden')).toBe(true);
-  });
-});
-
-describe('alignment request loader guidance', () => {
-  it('keeps waiting guidance visible through updates without asking for another tap', () => {
-    const h = fixture(); h.update(false);
-    h.c.FplacesAlignmentRequest = { pending: true, message: 'Steadying the arrows. Hold your phone still.' };
-    h.c.FplacesLiveViewHud.showAlignmentFeedback('Old failure', true);
-    h.update(false); h.update(false);
-    expect(h.elements.status.textContent).toBe(h.c.FplacesAlignmentRequest.message);
-    expect(h.elements.status.classList.contains('hidden')).toBe(false);
-    expect(h.elements.status.classList.contains('lv-status--error')).toBe(false);
-    expect(h.elements['distance-bar'].textContent).toBe(h.c.FplacesAlignmentRequest.message);
-    h.c.FplacesAlignmentRequest.pending = false;
-    h.c.FplacesLiveViewHud.showAlignmentFeedback('Route aligned.', false); h.update(false);
-    expect(h.elements.status.textContent).toBe('Route aligned.');
   });
 });

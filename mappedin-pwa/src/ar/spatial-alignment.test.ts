@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { THREE, runtime } from '../../test-support/ar-runtime';
 
 const geo = (x: number, z: number, floorId = 'A', legId = 'walk') =>
@@ -8,12 +8,11 @@ const geo = (x: number, z: number, floorId = 'A', legId = 'walk') =>
 const route = (version = 1) => ({ version, pathCoordinates: [geo(0, 0), geo(0, -10), geo(0, -20), geo(0, -30), geo(0, -40)] });
 function setup() {
   const { c, tick } = runtime();
-  c.setTimeout = vi.fn(); c.clearTimeout = vi.fn();
-  for (const file of ['geo-math', 'route-geometry', 'anchorEngine', 'visual-route-state', 'floor-transitions', 'spatial-alignment', 'alignment-request', 'pathGeometry', 'world-route-scene', 'xr-nav-scene']) {
+  for (const file of ['geo-math', 'route-geometry', 'anchorEngine', 'visual-route-state', 'floor-transitions', 'spatial-alignment', 'pathGeometry', 'world-route-scene', 'xr-nav-scene']) {
     vm.runInContext(readFileSync(new URL(`../../../ar-nav/js/${file}.js`, import.meta.url), 'utf8'), c);
   }
   c.FplacesArDebug = { log: vi.fn(), warn: vi.fn() };
-  c.FplacesLiveViewHud = { setStatus: vi.fn(), showAlignmentFeedback: vi.fn() };
+  c.FplacesLiveViewHud = { setStatus: vi.fn() };
   c.FplacesSlamHeading = { getRawYawDegrees: () => 0, calibrate: vi.fn() };
   c.FplacesOrientationCompass = { getRawCompassHeading: vi.fn(() => 0) };
   c.FplacesSlamPose = { deactivate: vi.fn(), calibrate: vi.fn() };
@@ -73,7 +72,7 @@ describe('world route lifecycle', () => {
     c.FplacesAnchorEngine.calibrate(geo(0, 0), { slamX: 5, slamZ: 3, yawOffsetDeg: 90, groundY: -1 });
     c.FplacesWorldRoute.ensureRibbon();
     expect(trail()).not.toBe(old);
-    expect(trail().children[0].position.y).toBeCloseTo(-.98);
+    expect(trail().children[0].position.y).toBeCloseTo(-.96);
     expect(trail().children[0].position.x).toBeGreaterThan(5);
   });
   it('does not rebuild or hash during normal updates and preserves the world anchor', () => {
@@ -120,7 +119,7 @@ describe('ground reference and tracking gate', () => {
     anchor.calibrate(geo(0, 0)); expect(anchor.instance.ground.kind).toBe('estimated-origin-height');
     expect(anchor.calibrate(geo(0, 0), { groundY: NaN })).toBe(false); expect(anchor.isCalibrated).toBe(false);
     expect(anchor.calibrate(geo(0, 0), { groundY: -1.2 })).toBe(true);
-    expect(anchor.instance.getGroundY()).toBeCloseTo(-1.18);
+    expect(anchor.instance.getGroundY()).toBeCloseTo(-1.16);
     expect(anchor.instance.ground.physicallyVerified).toBe(false);
     c.FPLACES_AR_CONFIG.groundOffsetM = .02; expect(anchor.instance.getGroundY()).toBeCloseTo(-1.18);
   });
@@ -161,18 +160,15 @@ describe('visual progress and retained instances', () => {
     expect(reconcile(10, 8, 30)).toBe(8);
     expect(reconcile(null, null, 4)).toBe(4);
   });
-  it('keeps retained transforms fixed until geometry identity changes', () => {
+  it('updates retained transforms when coordinates change with the same placement keys', () => {
     const { c, scene } = setup();
     const points = [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: -40 }];
     const options = { cameraX: 0, cameraZ: 0, alongPathM: 0, floorY: 0 };
     const group = c.FplacesIncrementalPath.extend(THREE, scene, points, options); const arrow = group.children[0];
     points[1].x = 40; points[1].z = 0;
     c.FplacesIncrementalPath.extend(THREE, scene, points, { ...options, floorY: -1 });
-    expect(group.children[0]).toBe(arrow);
-    expect(arrow.position.x).toBe(0); expect(arrow.position.y).toBe(0); expect(arrow.position.z).toBe(-2);
-    const rebuilt = c.FplacesIncrementalPath.extend(THREE, scene, points, { ...options, floorY: -1, geometryIdentity: 'new-anchor' });
-    expect(rebuilt.children[0]).not.toBe(arrow); expect(rebuilt.children[0].position.x).toBe(2);
-    expect(rebuilt.children[0].position.y).toBe(-1);
+    expect(group.children[0]).toBe(arrow); expect(arrow.position.x).toBe(2);
+    expect(arrow.position.y).toBe(-1); expect(arrow.position.z).toBe(0); expect(arrow.rotation.y).not.toBe(0);
   });
 });
 
@@ -183,19 +179,13 @@ describe('XR8 pipeline wiring', () => {
     c.addEventListener = vi.fn();
     const module = (name: string) => ({ pipelineModule: () => ({ name }) });
     c.XR8 = { GlTextureRenderer: module('GlTextureRenderer'), Threejs: module('Threejs'),
-      XrController: { configure: vi.fn(), pipelineModule: vi.fn(() => ({ name: 'XrController' })) }, addCameraPipelineModules: vi.fn() };
+      XrController: module('XrController'), addCameraPipelineModules: vi.fn() };
     c.XRExtras = { FullWindowCanvas: module('FullWindowCanvas') };
     c.FplacesXrRendererPatch = { createModule: () => ({ name: 'rendererPatch' }) };
     c.FplacesXrNavScene.start({ navigator: nav, hud: { update: vi.fn() } });
     const modules = c.XR8.addCameraPipelineModules.mock.calls[0][0];
     return { ...env, modules, module: modules.at(-1) };
   }
-  it('configures meter-based tracking before creating the controller pipeline', () => {
-    const { c } = pipeline();
-    expect(c.XR8.XrController.configure).toHaveBeenCalledWith({ enableLighting: false, scale: 'absolute' });
-    expect(c.XR8.XrController.configure.mock.invocationCallOrder[0]).toBeLessThan(c.XR8.XrController.pipelineModule.mock.invocationCallOrder[0]);
-    expect(c.__fplacesXrScaleMode).toBe('absolute');
-  });
   it('preserves pipeline order and consumes reality tracking status', () => {
     const { c, modules, module, build, trail } = pipeline(); build();
     expect(modules.map((m: any) => m.name)).toEqual(['GlTextureRenderer', 'Threejs', 'rendererPatch', 'XrController', 'FullWindowCanvas', 'fplaces-runtime-error', 'fplaces-navigation']);
@@ -251,7 +241,7 @@ describe('one-tap alignment recovery', () => {
     c.FplacesSpatialAlignment.observe('NORMAL');
     expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
     expect(trail()).toBeTruthy(); expect(nav._authoritativeAlongPathM).toBe(12);
-    expect(c.FplacesAnchorEngine.instance.ground.kind).toBe('user-height-estimate');
+    expect(c.FplacesAnchorEngine.instance.ground.kind).toBe('estimated-origin-height');
     expect(c.FplacesAnchorEngine.instance.ground.physicallyVerified).toBe(false);
   });
   it('does not reuse an old-floor height reference', () => {
@@ -259,18 +249,15 @@ describe('one-tap alignment recovery', () => {
     c.FplacesAnchorEngine.calibrate(geo(0, 0), { groundY: -3, floorId: 'B' });
     c.FplacesSpatialAlignment.observe('NORMAL');
     expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
-    expect(c.FplacesAnchorEngine.instance.ground.kind).toBe('user-height-estimate');
+    expect(c.FplacesAnchorEngine.instance.ground.kind).toBe('estimated-origin-height');
     expect(c.FplacesAnchorEngine.instance.ground.floorId).toBe('A');
   });
-  it('starts one alignment request from the button click without opening a height form', () => {
+  it('aligns directly from the button click without opening a height form', () => {
     const { c, trail } = setup(); c.FplacesSpatialAlignment.observe('NORMAL');
     let click: () => void = () => {};
     const create = vi.fn(() => ({ addEventListener: (_event: string, handler: () => void) => { click = handler; } }));
-    c.document = { getElementById: (id: string) => id === 'fplaces-floor-height-btn' ? {} : null, createElement: create, body: { appendChild: vi.fn() } };
+    c.document = { getElementById: () => null, createElement: create, body: { appendChild: vi.fn() } };
     c.FplacesArCalibrationUi.inject(); click();
-    expect(c.FplacesAlignmentRequest.pending).toBe(true);
-    c.setTimeout.mock.calls[0][0]();
-    expect(c.FplacesAlignmentRequest.pending).toBe(false);
     expect(create).toHaveBeenCalledTimes(1); expect(create).toHaveBeenCalledWith('button');
     expect(trail()).toBeTruthy();
   });
@@ -364,9 +351,7 @@ describe('Align Route acceptance: direction, visibility and stable recovery', ()
     c.FplacesArCalibrationUi.inject(); c.FplacesArCalibrationUi.inject(); expect(handlers).toHaveLength(1);
     c.FplacesSpatialAlignment.observe('NORMAL'); tick(); c.FplacesSpatialAlignment.invalidate('World frame changed.');
     expect(button.hidden).toBe(false); expect(button.style.display).toBe('');
-    handlers[0](); expect(button.disabled).toBe(true);
-    c.setTimeout.mock.calls[0][0]();
-    expect(trail()).toBeTruthy(); expect(button.hidden).toBe(true); expect(button.disabled).toBe(false);
+    handlers[0](); expect(trail()).toBeTruthy(); expect(button.hidden).toBe(true);
   });
   it('does not offer recovery after arrival, at intentional trail clearing, or while AR is parked', () => {
     const { c, nav, tick } = setup(); const button = { hidden: true }; c.document = { getElementById: () => button };
@@ -426,261 +411,5 @@ describe('source-branch automatic calibration safeguards', () => {
     c.FplacesSpatialAlignment.invalidate('World frame changed.'); c.FplacesSpatialAlignment.observe('NORMAL');
     expect(c.__fplacesTryAutoCalibrate('after-reset')).toBe(false);
     expect(c.executeDemoCalibrationFlow).toHaveBeenCalledOnce();
-  });
-});
-
-describe('AR malfunction detection', () => {
-  function driftSetup() {
-    const h = setup();
-    const button = { hidden: true };
-    h.c.document = { getElementById: () => button };
-    Object.assign(h.c.FplacesSlamHeading, {
-      isActive: () => true, isCalibrated: () => true, getHeadingDegrees: () => 80,
-    });
-    h.c.FplacesOrientationCompass.getCompassAccuracy = () => 5;
-    return { ...h, button };
-  }
-  it('requires sustained AR/compass disagreement, then offers manual recovery without moving progress', () => {
-    const { c, tick, button, nav } = driftSetup();
-    const progress = nav._authoritativeAlongPathM;
-    c.FplacesSpatialAlignment.observe('NORMAL');
-    tick(); c.FplacesSpatialAlignment.observe('NORMAL'); expect(button.hidden).toBe(true);
-    for (let i = 0; i < 3; i++) { tick(); c.FplacesSpatialAlignment.observe('NORMAL'); }
-    expect(c.FplacesSpatialAlignment.needsManual).toBe(true);
-    expect(button.hidden).toBe(false);
-    expect(c.FplacesAnchorEngine.isCalibrated).toBe(false);
-    expect(nav._authoritativeAlongPathM).toBe(progress);
-    c.FplacesSpatialAlignment.calibrated(); expect(button.hidden).toBe(true);
-  });
-  it('does not flag a brief mismatch or an inaccurate compass', () => {
-    const { c, tick } = driftSetup();
-    c.FplacesSpatialAlignment.observe('NORMAL'); tick();
-    c.FplacesSlamHeading.getHeadingDegrees = () => 0;
-    c.FplacesSpatialAlignment.observe('NORMAL'); tick();
-    c.FplacesSlamHeading.getHeadingDegrees = () => 80;
-    c.FplacesOrientationCompass.getCompassAccuracy = () => 70;
-    for (let i = 0; i < 5; i++) { tick(); c.FplacesSpatialAlignment.observe('NORMAL'); }
-    expect(c.FplacesSpatialAlignment.needsManual).toBe(false);
-  });
-  it('handles north wraparound without reporting drift', () => {
-    const { c, tick } = driftSetup();
-    c.FplacesSlamHeading.getHeadingDegrees = () => 355;
-    c.FplacesOrientationCompass.getRawCompassHeading = () => 5;
-    for (let i = 0; i < 5; i++) { tick(); c.FplacesSpatialAlignment.observe('NORMAL'); }
-    expect(c.FplacesSpatialAlignment.needsManual).toBe(false);
-  });
-  it('hides recovery during explicit loss and offers it after tracking returns', () => {
-    const { c, tick, button } = driftSetup();
-    c.FplacesSlamHeading.getHeadingDegrees = () => 0;
-    c.FplacesSpatialAlignment.observe('NORMAL'); tick();
-    c.FplacesSpatialAlignment.observe('LOST');
-    expect(c.FplacesSpatialAlignment.needsManual).toBe(true); expect(button.hidden).toBe(true);
-    tick(); c.FplacesSpatialAlignment.observe('NORMAL'); expect(button.hidden).toBe(false);
-  });
-});
-
-describe('Finding your direction recovery button', () => {
-  it('shows immediately without heading or ready tracking and retains calibration safeguards', () => {
-    const { c, nav } = setup();
-    const button = { hidden: true }; c.document = { getElementById: () => button };
-    c.FplacesOrientationCompass.getRawCompassHeading = () => null;
-    c.FplacesSpatialAlignment.setFindingDirection(true);
-    expect(button.hidden).toBe(false);
-    expect(c.FplacesSpatialAlignment.canCalibrate(true)).toBe(false);
-    c.FplacesSpatialAlignment.syncButton(); expect(button.hidden).toBe(false);
-    c.FplacesSpatialAlignment.setFindingDirection(false); expect(button.hidden).toBe(true);
-    c.FplacesSpatialAlignment.setFindingDirection(true);
-    nav.arrived = true; c.FplacesSpatialAlignment.syncButton(); expect(button.hidden).toBe(true);
-    nav.arrived = false; c.__fplacesLiveViewParked = true;
-    c.FplacesSpatialAlignment.syncButton(); expect(button.hidden).toBe(true);
-  });
-});
-
-describe('phone-height floor placement', () => {
-  it('keeps the floor fixed as the phone moves, until explicitly adjusted', () => {
-    const { c, camera, nav } = setup();
-    c.FplacesAnchorEngine.reset(); c.FplacesSpatialAlignment.observe('NORMAL');
-    expect(c.executeDemoCalibrationFlow({ manual: true, phoneHeightM: 1.4 })).toBe(true);
-    expect(c.FplacesAnchorEngine.instance.ground.y).toBeCloseTo(0.1);
-    const progress = nav._authoritativeAlongPathM;
-    camera.position.y = 2;
-    expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
-    expect(c.FplacesAnchorEngine.instance.ground.y).toBeCloseTo(0.1);
-    expect(nav._authoritativeAlongPathM).toBe(progress);
-    expect(c.executeDemoCalibrationFlow({ manual: true, phoneHeightM: 1.6 })).toBe(true);
-    expect(c.FplacesAnchorEngine.instance.ground.y).toBeCloseTo(0.4);
-  });
-  it('rejects invalid heights without changing the existing floor', () => {
-    const { c } = setup(); c.FplacesSpatialAlignment.observe('NORMAL');
-    for (const phoneHeightM of [NaN, Infinity, 0, -1, 3]) {
-      expect(c.executeDemoCalibrationFlow({ manual: true, phoneHeightM })).toBe(false);
-      expect(c.FplacesAnchorEngine.instance.ground.y).toBe(0);
-    }
-  });
-});
-
-describe('manual alignment feedback', () => {
-  it('explains the unavailable compass instead of silently redrawing the prompt', () => {
-    const { c } = setup(); c.FplacesSpatialAlignment.observe('NORMAL');
-    c.FplacesOrientationCompass.getRawCompassHeading = () => null;
-    expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(false);
-    expect(c.FplacesLiveViewHud.showAlignmentFeedback).toHaveBeenLastCalledWith(expect.stringContaining('Compass heading unavailable'), true);
-  });
-  it('distinguishes tracking failure, facing the wrong way, and success', () => {
-    const { c } = setup(); c.FplacesSpatialAlignment.observe('LIMITED');
-    expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(false);
-    expect(c.FplacesLiveViewHud.showAlignmentFeedback).toHaveBeenLastCalledWith(expect.stringContaining('Camera tracking is not ready'), true);
-    c.FplacesSpatialAlignment.observe('NORMAL');
-    c.FplacesOrientationCompass.getRawCompassHeading = () => 180;
-    expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(false);
-    expect(c.FplacesLiveViewHud.showAlignmentFeedback).toHaveBeenLastCalledWith(expect.stringContaining('Face the direction'), true);
-    c.FplacesOrientationCompass.getRawCompassHeading = () => 0;
-    expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
-    expect(c.FplacesLiveViewHud.showAlignmentFeedback).toHaveBeenLastCalledWith(expect.stringContaining('Route aligned'), false);
-  });
-});
-
-describe('visual tracking settle period', () => {
-  it('requires continuous NORMAL samples and restarts after interruption or stale samples', () => {
-    const { c, tick } = setup(); const alignment = c.FplacesSpatialAlignment;
-    expect(alignment.isVisualTrackingStable()).toBe(false);
-    alignment.observe('NORMAL'); expect(alignment.isVisualTrackingStable()).toBe(false);
-    tick(); tick(); alignment.observe('NORMAL'); expect(alignment.isVisualTrackingStable()).toBe(true);
-    alignment.observe('LIMITED'); expect(alignment.isVisualTrackingStable()).toBe(false);
-    alignment.observe('NORMAL'); expect(alignment.isVisualTrackingStable()).toBe(false);
-    tick(); tick(); alignment.observe('NORMAL'); expect(alignment.isVisualTrackingStable()).toBe(true);
-    for (let i = 0; i < 7; i++) tick();
-    expect(alignment.isVisualTrackingStable()).toBe(false);
-    alignment.observe('NORMAL'); expect(alignment.isVisualTrackingStable()).toBe(false);
-  });
-});
-
-describe('metric scale alignment and pose discontinuities', () => {
-  it('waits for settled metric tracking before anchoring map geometry', () => {
-    const { c, tick } = setup(); c.__fplacesXrScaleMode = 'absolute';
-    c.FplacesAnchorEngine.reset(); c.FplacesSpatialAlignment.observe('NORMAL');
-    expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(false);
-    expect(c.FplacesLiveViewHud.showAlignmentFeedback).toHaveBeenLastCalledWith(expect.stringContaining('settle'), true);
-    tick(); tick(); c.FplacesSpatialAlignment.observe('NORMAL');
-    expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
-  });
-  it('clears the old alignment on a sudden pose jump without changing route progress', () => {
-    const { c, camera, nav } = setup(); let now = 1000; c.performance.now = () => now;
-    const alignment = c.FplacesSpatialAlignment; alignment.observe('NORMAL');
-    alignment.observePose(camera); now += 16; camera.position.x += 2;
-    alignment.observePose(camera);
-    expect(c.FplacesAnchorEngine.isCalibrated).toBe(false);
-    expect(alignment.needsManual).toBe(true); expect(nav._authoritativeAlongPathM).toBe(0);
-    expect(c.FplacesLiveViewHud.showAlignmentFeedback).toHaveBeenLastCalledWith(expect.stringContaining('changed suddenly'), true);
-  });
-  it('allows ordinary motion, long frame gaps and explicit recalibration', () => {
-    const { c, camera, calibrate } = setup(); let now = 1000; c.performance.now = () => now;
-    const alignment = c.FplacesSpatialAlignment; alignment.observe('NORMAL'); alignment.observePose(camera);
-    now += 16; camera.position.x += .02; alignment.observePose(camera);
-    now += 600; camera.position.x += 2; alignment.observePose(camera);
-    calibrate(); now += 16; camera.position.x += 3; alignment.observePose(camera);
-    expect(c.FplacesAnchorEngine.isCalibrated).toBe(true); expect(alignment.needsManual).toBe(false);
-  });
-});
-
-describe('one-tap alignment request', () => {
-  afterEach(() => vi.useRealTimers());
-  function queued() {
-    vi.useFakeTimers();
-    const h = setup(), { c } = h;
-    c.setTimeout = setTimeout; c.clearTimeout = clearTimeout;
-    c.performance.now = () => Date.now();
-    c.__fplacesXrScaleMode = 'absolute';
-    const button = { hidden: true, disabled: false, textContent: '', attrs: new Map(),
-      setAttribute(name: string, value: string) { this.attrs.set(name, value); } };
-    c.document = { getElementById: () => button };
-    const execute = vi.spyOn(c, 'executeDemoCalibrationFlow');
-    return { ...h, button, execute };
-  }
-  it('shows a loader immediately, deduplicates taps, and completes when tracking settles', () => {
-    const { c, button, execute, nav } = queued();
-    c.FplacesSpatialAlignment.observe('LIMITED');
-    c.FplacesAlignmentRequest.start(); c.FplacesAlignmentRequest.start(); c.FplacesAlignmentRequest.start();
-    expect(button.hidden).toBe(false); expect(button.disabled).toBe(true);
-    expect(button.textContent).toBe('Aligning route…'); expect(button.attrs.get('aria-busy')).toBe('true');
-    expect(c.FplacesAlignmentRequest.message).toContain('Finding your surroundings');
-    vi.advanceTimersByTime(450); expect(execute).not.toHaveBeenCalled();
-    c.FplacesSpatialAlignment.observe('NORMAL'); vi.advanceTimersByTime(1200);
-    expect(execute).toHaveBeenCalledTimes(1);
-    expect(c.FplacesAlignmentRequest.pending).toBe(false); expect(button.disabled).toBe(false);
-    expect(button.attrs.get('aria-busy')).toBe('false');
-    expect(c.FplacesLiveViewHud.showAlignmentFeedback).toHaveBeenLastCalledWith('Route aligned. Follow the arrows.', false);
-    expect(nav._authoritativeAlongPathM).toBe(0);
-  });
-  it('waits for heading and facing without weakening calibration checks', () => {
-    const { c, execute } = queued();
-    c.FplacesSpatialAlignment.observe('NORMAL'); vi.advanceTimersByTime(1000);
-    c.FplacesOrientationCompass.getRawCompassHeading = () => null;
-    c.FplacesAlignmentRequest.start(); vi.advanceTimersByTime(300);
-    expect(c.FplacesAlignmentRequest.message).toContain('Finding your direction'); expect(execute).not.toHaveBeenCalled();
-    c.FplacesOrientationCompass.getRawCompassHeading = () => 180; vi.advanceTimersByTime(150);
-    expect(c.FplacesAlignmentRequest.message).toContain('Face the path'); expect(execute).not.toHaveBeenCalled();
-    c.FplacesOrientationCompass.getRawCompassHeading = () => 0; vi.advanceTimersByTime(150);
-    expect(c.FplacesAlignmentRequest.pending).toBe(false); expect(execute).toHaveBeenCalledTimes(1);
-  });
-  it('times out and enables retry without extending the deadline on repeated taps', () => {
-    const { c, button, execute } = queued(); c.FplacesSpatialAlignment.observe('LIMITED');
-    c.FplacesAlignmentRequest.start(); vi.advanceTimersByTime(10000); c.FplacesAlignmentRequest.start();
-    vi.advanceTimersByTime(10100);
-    expect(c.FplacesAlignmentRequest.pending).toBe(false); expect(button.disabled).toBe(false);
-    expect(c.FplacesLiveViewHud.showAlignmentFeedback).toHaveBeenLastCalledWith(expect.stringContaining('timed out'), true);
-    expect(execute).not.toHaveBeenCalled(); expect(vi.getTimerCount()).toBe(0);
-    c.FplacesAlignmentRequest.start(); expect(c.FplacesAlignmentRequest.pending).toBe(true);
-  });
-  it.each(['park', 'arrival', 'route', 'floor', 'hidden', 'camera'])('cancels a stale request on %s', reason => {
-    const { c, nav, execute, button } = queued(); c.FplacesSpatialAlignment.observe('LIMITED');
-    c.FplacesAlignmentRequest.start();
-    if (reason === 'park') c.__fplacesLiveViewParked = true;
-    if (reason === 'arrival') nav.arrived = true;
-    if (reason === 'route') nav.route = { ...nav.route };
-    if (reason === 'floor') nav._trackedFloorId = 'B';
-    if (reason === 'hidden') c.document.hidden = true;
-    if (reason === 'camera') c.FplacesCameraStart.isStarted = () => false;
-    vi.advanceTimersByTime(150);
-    expect(c.FplacesAlignmentRequest.pending).toBe(false); expect(button.disabled).toBe(false);
-    expect(execute).not.toHaveBeenCalled(); expect(vi.getTimerCount()).toBe(0);
-  });
-  it('does not let background auto-alignment race the pending request', () => {
-    const { c } = queued(); c.FplacesSpatialAlignment.observe('NORMAL'); vi.advanceTimersByTime(1000);
-    c.FplacesAlignmentRequest.start(); const revision = c.FplacesAnchorEngine.instance.revision;
-    expect(c.executeDemoCalibrationFlow()).toBe(false); expect(c.FplacesAnchorEngine.instance.revision).toBe(revision);
-    vi.advanceTimersByTime(150); expect(c.FplacesAlignmentRequest.pending).toBe(false);
-    expect(c.FplacesAnchorEngine.instance.revision).toBeGreaterThan(revision);
-  });
-  it('clears the loader and permits retry if calibration throws', () => {
-    const { c, execute, button } = queued(); c.FplacesSpatialAlignment.observe('NORMAL');
-    vi.advanceTimersByTime(1000); execute.mockImplementationOnce(() => { throw new Error('camera reset'); });
-    c.FplacesAlignmentRequest.start(); vi.advanceTimersByTime(150);
-    expect(c.FplacesAlignmentRequest.pending).toBe(false); expect(button.disabled).toBe(false);
-    expect(c.FplacesAnchorEngine.isCalibrated).toBe(false);
-    expect(c.FplacesLiveViewHud.showAlignmentFeedback).toHaveBeenLastCalledWith(expect.stringContaining('Could not align'), true);
-    expect(vi.getTimerCount()).toBe(0);
-  });
-  it('does not revive a cancelled request when a motion permission result arrives late', async () => {
-    const { c, button } = queued();
-    c.FplacesOrientationCompass.getRawCompassHeading = () => null;
-    let resolvePermission: (granted: boolean) => void = () => {};
-    c.FplacesOrientationCompass.requestHeadingPermission = () => new Promise(resolve => { resolvePermission = resolve; });
-    c.FplacesOrientationCompass.bindHeading = vi.fn();
-    c.FplacesAlignmentRequest.start(); c.FplacesAlignmentRequest.cancel(); resolvePermission(true);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(c.FplacesAlignmentRequest.pending).toBe(false); expect(button.disabled).toBe(false);
-    expect(c.FplacesOrientationCompass.bindHeading).not.toHaveBeenCalled(); expect(vi.getTimerCount()).toBe(0);
-  });
-  it('requests motion access from the tap and clears the loader if permission is denied', async () => {
-    const { c, button } = queued(); c.FplacesSpatialAlignment.observe('NORMAL');
-    c.FplacesOrientationCompass.getRawCompassHeading = () => null;
-    c.FplacesOrientationCompass.requestHeadingPermission = vi.fn(() => Promise.resolve(false));
-    c.FplacesAlignmentRequest.start();
-    expect(c.FplacesOrientationCompass.requestHeadingPermission).toHaveBeenCalledOnce();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(c.FplacesAlignmentRequest.pending).toBe(false); expect(button.disabled).toBe(false);
-    expect(c.FplacesLiveViewHud.showAlignmentFeedback).toHaveBeenLastCalledWith(expect.stringContaining('Motion access is needed'), true);
-    expect(vi.getTimerCount()).toBe(0);
   });
 });

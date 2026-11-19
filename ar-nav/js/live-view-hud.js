@@ -157,7 +157,6 @@
   }
 
   let arrivalConfirmed = false;
-  let alignmentFeedback = null;
   function toggleClass(element, name, on) {
     if (element && element.classList.contains(name) !== on) element.classList.toggle(name, on);
   }
@@ -189,18 +188,6 @@
   window.FplacesLiveViewHud = {
     setTrackingMode,
     syncPresentation: syncArrivalPresentation,
-    showAlignmentFeedback(message, isError = false) {
-      if (arrivalConfirmed) return;
-      alignmentFeedback = { message, isError, until: Date.now() + 8000 };
-      const statusEl = document.getElementById('status');
-      statusEl?.setAttribute('role', 'status');
-      this.setStatus(message, isError);
-      this.showAlignmentPrompt();
-    },
-    showAlignmentPrompt() {
-      const nav = window.__fplacesNavigator;
-      if (nav) this.update(nav.getState?.(), nav);
-    },
 
     update(state, navigator) {
       const liveNav = document.getElementById('live-nav');
@@ -208,18 +195,15 @@
       const tripFooter = document.getElementById('trip-footer');
       const offPathEl = document.getElementById('offPath');
       const arrivalCard = document.getElementById('arrival-card');
-      const clearAlignment = () => window.FplacesSpatialAlignment?.setFindingDirection?.(false);
-      if (!liveNav) { clearAlignment(); return; }
+      if (!liveNav) return;
 
       const route = navigator?.route;
       if (updateArrival(state, route)) {
-        clearAlignment();
         for (const id of ['live-nav', 'trip-footer', 'status', 'offPath', 'scan-overlay']) toggleClass(document.getElementById(id), 'hidden', true);
         toggleClass(document.body, 'lv-active', false);
         return;
       }
       if (!state || !route) {
-        clearAlignment();
         liveNav.classList.add('hidden');
         tripFooter?.classList.add('hidden');
         arrivalCard?.classList.add('hidden');
@@ -231,7 +215,6 @@
         window.FplacesCameraStart?.isAwaiting?.() ||
         !window.FplacesCameraStart?.isStarted?.()
       ) {
-        clearAlignment();
         liveNav.classList.add('hidden');
         tripFooter?.classList.add('hidden');
         arrivalCard?.classList.add('hidden');
@@ -242,17 +225,23 @@
       setScanOverlay(false);
 
       const deviceHeading =
-        window.FplacesOrientationCompass?.getDeviceHeading?.() ?? null;
+        window.FplacesOrientationCompass?.getDeviceHeading?.() ??
+        state.deviceHeadingDegrees ??
+        null;
       const guidance = navigator?.getLiveGuidance?.(deviceHeading) || {};
-      const requiresAlignment = guidance.requiresAlignment || guidance.primary?.label === 'Face the route' ||
-        window.FplacesSpatialAlignment?.needsControl === true;
-      const primary = requiresAlignment ? { label: 'Face the route', symbol: 'explore' }
-        : guidance.primary || { label: 'Follow route', symbol: 'straight' };
-      toggleClass(liveNav, 'lv-instruction-card--alignment', !!requiresAlignment);
-      window.FplacesSpatialAlignment?.setFindingDirection?.(!!requiresAlignment);
-      if (requiresAlignment && !document.getElementById('fplaces-calibrate-btn')) {
-        window.FplacesArCalibrationUi?.inject?.();
-      }
+      const primary = guidance.primary || { label: 'Follow route', symbol: 'straight' };
+      const compassDelta = window.FplacesSlamHeading?.isActive?.()
+        ? null
+        : window.FplacesOrientationCompass?.getAlignmentDelta?.(state);
+      const headingDelta =
+        compassDelta != null && Number.isFinite(compassDelta)
+          ? compassDelta
+          : guidance.alignmentDelta;
+
+      const liveDist =
+        navigator?.getDisplayDistanceMeters?.() ??
+        state.distanceToTargetMeters ??
+        guidance.distanceMeters;
 
       const destName = state.destinationName || route.destinationName || 'Destination';
       const remainingTotal =
@@ -265,23 +254,11 @@
       arrivalCard?.setAttribute('aria-hidden', 'true');
       liveNav.classList.remove('hidden');
       tripFooter?.classList.remove('hidden');
-      const alignmentRequest = window.FplacesAlignmentRequest;
-      if (alignmentRequest?.pending) {
-        if (statusEl) {
-          statusEl.setAttribute('role', 'status');
-          if (statusEl.textContent !== alignmentRequest.message) statusEl.textContent = alignmentRequest.message;
-          statusEl.classList.remove('hidden', 'lv-status--error');
-        }
-      } else if (alignmentFeedback && Date.now() < alignmentFeedback.until) {
-        if (statusEl) {
-          statusEl.textContent = alignmentFeedback.message;
-          statusEl.classList.toggle('lv-status--error', alignmentFeedback.isError);
-          statusEl.classList.remove('hidden');
-        }
-      } else {
-        alignmentFeedback = null;
-        statusEl?.classList.add('hidden');
-      }
+      statusEl?.classList.add('hidden');
+      const aligned =
+        headingDelta == null ||
+        !Number.isFinite(headingDelta) ||
+        Math.abs(headingDelta) < 18;
 
       const turnIconEl = document.getElementById('turn-icon');
       const turnTextEl = document.getElementById('turn-text');
@@ -297,12 +274,15 @@
       }
 
       if (turnTextEl && distBar) {
-        const label = instructionLabel(primary);
-        if (turnTextEl.textContent !== label) turnTextEl.textContent = label;
-        const detail = alignmentRequest?.pending ? alignmentRequest.message
-          : requiresAlignment ? 'Point your phone toward the path, then tap Align route'
-          : [guidance.distanceLabel, guidance.alignmentPrompt].filter(Boolean).join(' · ');
-        if (distBar.textContent !== detail) distBar.textContent = detail;
+        // Never announce an upcoming route turn early; only head-straight
+        // while aligned, or alignment corrections (left/right/around).
+        turnTextEl.textContent = instructionLabel(primary);
+        if (!aligned) {
+          distBar.textContent = 'Point your phone at the path';
+        } else {
+          distBar.textContent =
+            distancePhrase(liveDist) || guidance.distanceLabel || '';
+        }
       }
 
       const tripDistEl = document.getElementById('trip-dist');

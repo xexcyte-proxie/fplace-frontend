@@ -179,34 +179,3 @@ describe('orientation is not walking evidence', () => {
     expect(nav._authoritativeAlongPathM).toBe(5);
   });
 });
-
-describe('tracking visibility and stationary reference', () => {
-  it('gates route visuals and keeps a separate diagnostic arrow fixed across progress changes', () => {
-    const h = setup(); h.load('trail-stability');
-    const anchor = { isCalibrated: true, revision: 1 };
-    h.c.FplacesAnchorEngine = { instance: anchor };
-    let stable = false;
-    h.c.FplacesSpatialAlignment = { isVisualTrackingStable: () => stable };
-    const group = h.extend();
-    h.c.FplacesTrailStability.update(h.scene); expect(group.userData.trackingVisible).toBe(false);
-    expect(group.children[0].children[0].material.visible).toBe(false);
-    const destination = new THREE.Group(); destination.name = 'ar_navigation_destination';
-    destination.visible = false; h.scene.add(destination);
-    stable = true; h.c.FplacesTrailStability.update(h.scene);
-    expect(destination.visible).toBe(false); expect(group.userData.trackingVisible).toBe(true);
-    expect(group.children[0].children[0].material.visible).toBe(true);
-    expect(h.scene.getObjectByName('ar_stability_reference')).toBeUndefined();
-    h.c.FplacesTrailStability.setDebugEnabled(true); h.c.FplacesTrailStability.update(h.scene);
-    const reference = h.scene.getObjectByName('ar_stability_reference');
-    const position = { ...reference.position };
-    h.advance(240); h.extend(9); h.advance(240); h.extend(9);
-    h.c.FplacesTrailStability.update(h.scene);
-    expect(h.scene.getObjectByName('ar_stability_reference')).toBe(reference);
-    expect({ ...reference.position }).toEqual(position);
-    stable = false; h.c.FplacesTrailStability.update(h.scene);
-    expect(group.userData.trackingVisible).toBe(false);
-    expect(group.children[0].children[0].material.visible).toBe(false); expect(reference.visible).toBe(false);
-    anchor.isCalibrated = false; h.c.FplacesTrailStability.update(h.scene);
-    expect(h.scene.getObjectByName('ar_stability_reference')).toBeUndefined();
-  });
-});

@@ -45,19 +45,12 @@ Future: Mappedin official `@mappedin/blue-dot` + venue IPS.
 
 ## Configuration
 
-For local development, copy `.env.example` to `.env` and set `VITE_API_URL`
-and `VITE_WS_URL`. Production builds load the public settings in `.env.production`;
-Netlify environment variables override those values. Backend URLs and demo flags
-are configured in the environment, not `netlify.toml`. Rebuild after changing them.
+Copy `.env.example` → `.env`:
 
-`VITE_API_URL` is the upstream backend origin without `/api`. With
-`VITE_API_PROXY=1`, the browser calls same-origin `/api` and the build generates
-`dist/_redirects` pointing to that upstream. Netlify and Vite development/preview
-proxy to the same environment-defined destination. This avoids browser CORS and
-allows an HTTP upstream behind Netlify HTTPS. No backend URL is in `netlify.toml`.
-Set `VITE_API_PROXY=0` only for direct HTTPS API calls with backend CORS configured.
-`VITE_WS_URL` configures WebSockets separately. Rebuild after environment changes.
-Never put private credentials in `VITE_*` variables: they are public build settings.
+```
+VITE_MAPPEDIN_MAP_ID=...
+VITE_AR_URL=https://fplaces-test.netlify.app/
+```
 
 Mappedin **key/secret are not used in the client**. Map credentials come from the backend:
 - guests: `POST /api/users/guest/` → `mappedin.token`
@@ -88,24 +81,3 @@ run-mappedin-pwa    Dev server launcher
 3. For AR camera: deploy `dist/` to HTTPS or use `npm run preview` over LAN with caution
 
 See also: [docs/PRD.md](../docs/PRD.md)
-
-## Vercel deployment
-
-Use Node.js 22 or newer. The build copies AR assets with Node; `rsync` is not needed.
-Vercel configuration is included for either repository root or `mappedin-pwa` as
-Root Directory. With `mappedin-pwa` selected, enable **Include source files outside
-of the Root Directory in the Build Step** so the sibling `ar-nav` folder is available.
-The repository-root configuration includes the entire source tree automatically.
-
-Set `VITE_API_URL` to your backend origin (without `/api`) and `VITE_API_PROXY=1`
-in Vercel. Set `VITE_WS_URL` to the actual WebSocket backend origin separately.
-The configuration reads `.env.production` defaults and lets hosting environment
-variables override them. It creates the API rewrite and SPA fallback for Vercel;
-Netlify continues using the build-generated `_redirects` file.
-
-Vercel uses `vercel.json` in the selected Root Directory. Its build command runs
-`prepare-vercel-output.mjs` after Vite, producing `.vercel/output/static` and a
-Build Output API `config.json` with the environment-based API proxy, real static
-file routing, and SPA fallback. Keep dashboard Build Command overrides disabled
-so this packaging step runs. Do not set Output Directory to the repository root;
-Vercel consumes the generated Build Output API directory automatically.

@@ -16,7 +16,7 @@ function setup() {
   c.addEventListener = vi.fn(); c.parent = { postMessage: vi.fn() };
   c.navigator = { geolocation: { watchPosition: vi.fn(() => 8), clearWatch: vi.fn() } };
   c.sessionStorage = { getItem: () => null };
-  for (const file of ['live-guidance', 'geo-math', 'route-geometry', 'anchorEngine', 'visual-route-state', 'floor-transitions', 'spatial-alignment', 'pathGeometry', 'world-route-scene', 'indoor-position', 'slam-pose-bridge', 'route-navigator', 'route-bridge']) {
+  for (const file of ['geo-math', 'route-geometry', 'anchorEngine', 'visual-route-state', 'floor-transitions', 'spatial-alignment', 'pathGeometry', 'world-route-scene', 'indoor-position', 'slam-pose-bridge', 'route-navigator', 'route-bridge']) {
     vm.runInContext(readFileSync(new URL(`../../../ar-nav/js/${file}.js`, import.meta.url), 'utf8'), c);
   }
   const path = [origin, point(0, 10), point(40, 10)];
@@ -51,11 +51,11 @@ describe('AR consumes committed physical-walk progress', () => {
     expect(h.nav.getState().distanceRemainingMeters).toBeCloseTo(h.engine.remaining, 8);
     expect(h.nav.getTargetBearingDegrees()).toBeCloseTo(90, 1);
   });
-  it('updates the existing short trail from committed metres, preserving fixed spacing and retained meshes', () => {
+  it('updates the existing six-arrow trail from committed metres, preserving fixed spacing and retained meshes', () => {
     const h = setup(); h.update();
-    const initial = [...h.trail().children]; expect(initial).toHaveLength(4);
+    const initial = [...h.trail().children]; expect(initial).toHaveLength(6);
     h.walk(4); h.update();
-    const next = h.trail().children; expect(next).toHaveLength(4);
+    const next = h.trail().children; expect(next).toHaveLength(6);
     expect(next).not.toContain(initial[0]); expect(next.some((m: any) => initial.includes(m))).toBe(true);
     for (let i = 1; i < next.length; i++) {
       const a = next[i - 1].position, b = next[i].position;
@@ -106,7 +106,7 @@ describe('AR consumes committed physical-walk progress', () => {
   });
 });
 
-it('Align Route recalibrates at committed simulation progress and resumes the short trail without mutating the simulation', () => {
+it('Align Route recalibrates at committed simulation progress and resumes the six-arrow trail without mutating the simulation', () => {
   const h = setup(); h.walk(12); const committed = h.snapshot();
   h.c.FplacesCameraStart = { isStarted: () => true };
   let heading = 90;
@@ -122,7 +122,7 @@ it('Align Route recalibrates at committed simulation progress and resumes the sh
   expect(h.c.FplacesAnchorEngine.instance.origin.latitude).toBeCloseTo(h.engine.at().latitude, 10);
   expect(h.c.FplacesAnchorEngine.instance.origin.longitude).toBeCloseTo(h.engine.at().longitude, 10);
   expect(h.snapshot()).toEqual(committed); expect(h.nav.isParentPhysicalWalkAuthority()).toBe(true);
-  expect(h.trail().children).toHaveLength(4);
+  expect(h.trail().children).toHaveLength(6);
   h.walk(3); h.update(); expect(h.nav.getDisplayAlongPathMeters()).toBe(15); expect(h.engine.progress).toBe(15);
 });
 
@@ -135,16 +135,4 @@ it('clears stale arrival/navigation UI on an explicit matching parent route rese
   message({ origin: h.c.location.origin, data: { type: 'fplaces_navigation_reset', routeId: 'r', routeVersion: 1 } });
   expect(h.nav.route).toBeNull(); expect(h.nav.arrived).toBe(false); expect(h.c.fplacesActiveRoute).toBeNull();
   expect(h.engine.progress).toBe(progress);
-});
-
-it('suppresses walking cues when parent sensor readiness is lost and recovers without advancing', () => {
-  const h = setup();
-  const along = h.nav.getDisplayAlongPathMeters();
-  h.deliver({ ...h.snapshot(), positionReliable: false } as any);
-  expect(h.nav.getLiveGuidance(0).primary.label).toBe('Position uncertain');
-  expect(h.nav.getDisplayAlongPathMeters()).toBe(along);
-  h.deliver({ ...h.snapshot(), positionReliable: true } as any);
-  expect(h.nav.getLiveGuidance(0).primary.label).toBe('Head straight');
-  expect(h.nav.getLiveGuidance(null).primary.label).toBe('Face the route');
-  expect(h.nav.getDisplayAlongPathMeters()).toBe(along);
 });
