@@ -1,7 +1,8 @@
 import type { NavigationProgressSnapshot } from '../position/types';
-import type { RoutePayload, RouteStep } from '../types';
+import type { RouteCoordinate, RoutePayload, RouteStep } from '../types';
 import { coordinateTransformationService as geometry } from './coordinate-transformation-service';
 import { estimateLiveWalkSeconds } from './route-progress';
+import { bearingDegrees, segmentHorizontalMeters } from '../utils/geo-math';
 
 /**
  * Finished turn-by-turn guidance produced by the 2D layer. AR only displays this.
@@ -43,17 +44,87 @@ export interface PlacedStep {
   step: RouteStep;
   /** Where the step begins, in metres along the route. */
   alongMeters: number;
+  /** Measured bend of the route at the step (degrees, signed), when it can be measured. */
+  turnDegrees: number | null;
+  /** True when the route does not actually turn here, so the step is shown as "Go straight". */
+  minor: boolean;
 }
 
-/** Each step begins where the previous steps' distances end (same rule AR used before this contract). */
-export function placeSteps(steps: readonly RouteStep[]): PlacedStep[] {
-  let cumulative = 0;
+/** Turns gentler than this (measured on the route itself) are not announced as turns. */
+export const MIN_TURN_DEGREES = 20;
+const TURN_WINDOW_M = 4;
+const MIN_ARM_M = 1;
+
+function cumulativeLengths(path: readonly RouteCoordinate[]): number[] {
+  const out = [0];
+  for (let i = 1; i < path.length; i++) out.push(out[i - 1] + segmentHorizontalMeters(path[i - 1], path[i]));
+  return out;
+}
+
+function pointAt(path: readonly RouteCoordinate[], cumulative: number[], meters: number): RouteCoordinate {
+  const d = Math.max(0, Math.min(cumulative[cumulative.length - 1], meters));
+  let i = 0;
+  while (i < path.length - 2 && cumulative[i + 1] < d) i++;
+  const length = cumulative[i + 1] - cumulative[i];
+  const t = length > 0 ? (d - cumulative[i]) / length : 0;
+  return geometry.interpolateCoordinate(path[i], path[i + 1], t);
+}
+
+/** Signed bend of the route at `meters` (incoming vs outgoing direction over ~4 m arms). */
+function turnAt(path: readonly RouteCoordinate[], cumulative: number[], meters: number): number | null {
+  const total = cumulative[cumulative.length - 1];
+  const before = Math.max(0, meters - TURN_WINDOW_M);
+  const after = Math.min(total, meters + TURN_WINDOW_M);
+  if (meters - before < MIN_ARM_M || after - meters < MIN_ARM_M) return null;
+  const a = pointAt(path, cumulative, before), m = pointAt(path, cumulative, meters), b = pointAt(path, cumulative, after);
+  const delta = bearingDegrees(m, b) - bearingDegrees(a, m);
+  return ((delta + 540) % 360) - 180;
+}
+
+function isConnection(step: RouteStep): boolean {
+  const type = (step.actionType ?? '').toLowerCase();
+  return type.includes('connection') || /elevator|escalat|stair|ramp|floor|level/i.test(step.instruction ?? '');
+}
+
+function isEndpoint(step: RouteStep): boolean {
+  const key = String(step.actionType ?? '');
+  return key === 'Departure' || key === 'Arrival';
+}
+
+/**
+ * Where each step begins along the route. Uses the routing engine's coordinate for the
+ * step when present (projected onto the route), else where the previous steps' distances
+ * end. Positions never go backwards.
+ */
+export function placeSteps(steps: readonly RouteStep[], path: readonly RouteCoordinate[] = []): PlacedStep[] {
+  const cumulative = path.length >= 2 ? cumulativeLengths(path) : null;
+  const total = cumulative ? cumulative[cumulative.length - 1] : 0;
+  let summed = 0;
+  let previous = 0;
   return steps.map((step) => {
-    const alongMeters = cumulative;
+    let along = summed;
+    if (cumulative && Number.isFinite(step.latitude) && Number.isFinite(step.longitude)) {
+      // No continuity hint: the coordinate is exact, and order is enforced below.
+      const snap = geometry.snapToRoute(path as RouteCoordinate[], step.latitude!, step.longitude!, { floorId: step.floorId });
+      if (snap && Number.isFinite(snap.distanceAlongPathMeters)) along = snap.distanceAlongPathMeters;
+    }
+    along = Math.max(previous, cumulative ? Math.min(total, along) : along);
+    previous = along;
     const length = Number(step.distanceMeters);
-    if (Number.isFinite(length) && length > 0) cumulative += length;
-    return { step, alongMeters };
+    summed = Math.max(summed, along) + (Number.isFinite(length) && length > 0 ? length : 0);
+    const turnDegrees = cumulative ? turnAt(path, cumulative, along) : null;
+    // A bend that cannot be measured sits within a metre of the start or end of the route:
+    // it is part of departing or arriving, not a turn to announce.
+    const minor = !isEndpoint(step) && !isConnection(step) && cumulative != null &&
+      (turnDegrees == null || Math.abs(turnDegrees) < MIN_TURN_DEGREES);
+    return { step, alongMeters: along, turnDegrees, minor };
   });
+}
+
+/** Compact one-line summary for the diagnostic log. */
+export function describePlacement(placed: readonly PlacedStep[]): string {
+  return placed.map((p) => `${p.step.bearing || p.step.actionType || '?'}@${p.alongMeters.toFixed(1)}` +
+    `${p.turnDegrees == null ? '' : `(${Math.round(p.turnDegrees)}°)`}${p.minor ? '~' : ''}`).join(' | ').slice(0, 300);
 }
 
 const BEARING_ACTIONS: Record<string, Omit<GuidanceStep, 'instruction'>> = {
@@ -103,7 +174,7 @@ export function deriveGuidance(input: GuidanceInput): NavigationGuidance {
     ? Math.max(0, progress.routeRemainingMeters)
     : total > 0 ? Math.max(0, total - along) : null;
   const arrived = progress.routeSimulationComplete === true;
-  const placed = placeSteps(route.maneuvers ?? []);
+  const placed = placeSteps(route.maneuvers ?? [], route.pathCoordinates);
   const offRoute = input.offRouteMeters != null && Number.isFinite(input.offRouteMeters) &&
     input.offRouteMeters > (input.offRouteThresholdMeters ?? 30);
   const base = {
@@ -131,10 +202,12 @@ export function deriveGuidance(input: GuidanceInput): NavigationGuidance {
     if (placed[i].alongMeters <= along) index = i;
     else break;
   }
-  const next = placed[index + 1] ?? null;
+  // The next step worth announcing: steps where the route does not actually turn are skipped.
+  const next = placed.slice(index + 1).find((p) => !p.minor) ?? null;
+  const current = placed[index];
   return {
     ...base,
-    ...describeStep(placed[index].step),
+    ...(current.minor ? { label: 'Go straight', symbol: 'straight' as const, instruction: current.step.instruction ?? '' } : describeStep(current.step)),
     stepIndex: index,
     distanceToNextMeters: next ? Math.max(0, next.alongMeters - along) : remaining,
     next: next ? describeStep(next.step) : null,

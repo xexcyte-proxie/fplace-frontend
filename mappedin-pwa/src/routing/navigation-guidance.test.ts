@@ -67,3 +67,45 @@ describe('2D navigation guidance', () => {
     expect(describeStep({ instruction: 'Take the elevator to Level 2 (12 m)' })).toMatchObject({ label: 'Take the elevator to Level 2', symbol: 'straight' });
   });
 });
+
+describe('announcing only real turns', () => {
+  // 16 m straight north, like the phone test.
+  const straight = [anchor, pt(0, 8), pt(0, 16)];
+  const north = (along: number) => deriveGuidance({ route: { pathCoordinates: straight, destinationName: 'End point', durationSeconds: 13,
+    maneuvers: [
+      { instruction: 'Departure', actionType: 'Departure', distanceMeters: 0.4, ...pt(0, 0) },
+      { instruction: 'Turn SlightLeft in 16 m', actionType: 'Turn', bearing: 'SlightLeft', distanceMeters: 15.6, ...pt(0, 0.4) },
+      { instruction: 'Arrival', actionType: 'Arrival', distanceMeters: 0, ...pt(0, 16) },
+    ] }, progress: { alongPathMeters: along, routeRemainingMeters: null, routeSimulationComplete: false } });
+
+  it('does not announce a "slight left" where the route does not bend', () => {
+    const g = north(0);
+    expect(g.next).toMatchObject({ label: 'Arrive', symbol: 'flag' });
+    expect(g.distanceToNextMeters).toBeCloseTo(16, 0);
+    expect(north(3)).toMatchObject({ label: 'Go straight', symbol: 'straight', next: { label: 'Arrive' } });
+  });
+
+  it('still announces a real turn, measured on the route geometry', () => {
+    const placed = placeSteps(steps, path); // the 90° L-route from above
+    expect(placed[1]).toMatchObject({ minor: false });
+    expect(Math.abs(placed[1].turnDegrees!)).toBeGreaterThan(80);
+    expect(at(10).next).toMatchObject({ label: 'Turn left' });
+  });
+
+  it('places a step at its routing-engine coordinate rather than summed distances', () => {
+    const placed = placeSteps([
+      { instruction: 'Departure', actionType: 'Departure', distanceMeters: 5 },
+      { instruction: 'Turn Left', bearing: 'Left', distanceMeters: 20, ...pt(30, 0) },
+    ], path);
+    expect(placed[1].alongMeters).toBeCloseTo(30, 0);
+  });
+
+  it('never skips floor connections, departure or arrival', () => {
+    const placed = placeSteps([
+      { instruction: 'Departure', actionType: 'Departure', distanceMeters: 4 },
+      { instruction: 'Take the elevator to Level 2', actionType: 'TakeConnection', distanceMeters: 8 },
+      { instruction: 'Arrival', actionType: 'Arrival', distanceMeters: 0 },
+    ], straight);
+    expect(placed.map(p => p.minor)).toEqual([false, false, false]);
+  });
+});

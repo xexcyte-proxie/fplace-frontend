@@ -100,6 +100,10 @@ export interface RouteStep {
   legIndex?: number;
   stepIndex?: number;
   headingDegrees?: number;
+  /** Where the routing engine says this instruction applies. */
+  latitude?: number;
+  longitude?: number;
+  floorId?: string;
 }
 
 export interface RouteLeg {

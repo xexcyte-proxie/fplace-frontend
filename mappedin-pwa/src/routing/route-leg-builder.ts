@@ -51,12 +51,16 @@ function instructionText(instruction: {
 function instructionStep(instruction: {
   action?: { type?: string; bearing?: string };
   distance?: number;
+  coordinate?: { latitude?: number; longitude?: number; floorId?: string | null };
 }): RouteStep {
+  const c = instruction.coordinate;
+  const located = c != null && Number.isFinite(c.latitude) && Number.isFinite(c.longitude);
   return {
     instruction: instructionText(instruction),
     actionType: instruction.action?.type,
     bearing: instruction.action?.bearing,
     distanceMeters: instruction.distance,
+    ...(located ? { latitude: c!.latitude, longitude: c!.longitude, ...(c!.floorId ? { floorId: c!.floorId } : {}) } : {}),
   };
 }
 

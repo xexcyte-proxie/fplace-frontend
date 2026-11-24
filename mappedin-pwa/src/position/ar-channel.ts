@@ -1,6 +1,6 @@
 import type { RoutePayload } from '../types';
 import type { NavigationProgressSnapshot } from './types';
-import { deriveGuidance, type NavigationGuidance } from '../routing/navigation-guidance';
+import { deriveGuidance, describePlacement, placeSteps, type NavigationGuidance } from '../routing/navigation-guidance';
 
 /**
  * Versioned 2D → AR navigation channel (protocol v1).
@@ -65,6 +65,7 @@ export class ArChannel {
   private progress: NavigationProgressSnapshot | null = null;
   private offRouteMeters: number | null = null;
   private sentByKind: Record<string, number> = {};
+  private lastGuidanceKey = '';
   private refusedHellos = 0;
 
   constructor(private readonly deps: ArChannelDeps) {}
@@ -158,7 +159,11 @@ export class ArChannel {
     const { navigationProgress: _ignored, ...rest } = route as Record<string, unknown>;
     // Plain JSON only: a MessagePort must structured-clone everything it sends.
     this.route = JSON.parse(JSON.stringify(rest)) as ArRouteRecord;
-    if (changed) this.progress = null;
+    if (changed) {
+      this.progress = null;
+      this.lastGuidanceKey = '';
+      this.trace('route steps', { routeId: this.route.routeId, steps: describePlacement(placeSteps(this.route.maneuvers ?? [], this.route.pathCoordinates)) });
+    }
     this.send('route', this.route);
     const embedded = routePayload.navigationProgress as NavigationProgressSnapshot | undefined;
     if (embedded) this.publishProgress(embedded);
@@ -184,6 +189,13 @@ export class ArChannel {
   private sendGuidanceAndProgress(): void {
     const guidance = this.guidance;
     if (!guidance || !this.progress) return;
+    const key = `${guidance.stepIndex}|${guidance.label}|${guidance.next?.label ?? ''}|${guidance.arrived}|${guidance.positionReliable}`;
+    if (key !== this.lastGuidanceKey) {
+      this.lastGuidanceKey = key;
+      this.trace('guidance changed', { stepIndex: guidance.stepIndex, label: guidance.label, nextLabel: guidance.next?.label ?? null,
+        distanceToNextMeters: guidance.distanceToNextMeters, alongMeters: this.progress.alongPathMeters,
+        arrived: guidance.arrived, positionReliable: guidance.positionReliable });
+    }
     this.send('guidance', guidance);
     this.send('progress', {
       alongMeters: this.progress.alongPathMeters,
