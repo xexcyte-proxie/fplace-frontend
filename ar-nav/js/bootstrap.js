@@ -153,10 +153,7 @@
     const mode = cfg.xrMode || 'auto';
     let resolved;
     if (mode === 'fallback') resolved = 'fallback';
-    else if (mode === 'platform') {
-      const hasKey = !!(cfg.eighthWallAppKey || '').trim();
-      resolved = hasKey ? 'platform' : 'binary';
-    } else if (mode === 'auto' && !window.isSecureContext) resolved = 'fallback';
+    else if (mode === 'auto' && !window.isSecureContext) resolved = 'fallback';
     else resolved = 'binary';
 
     SLOG()?.log?.('resolveXrMode', `Resolved mode: ${resolved}`, {
@@ -175,7 +172,7 @@
     const bootstrap = document.getElementById('xr-bootstrap');
     if (bootstrap?.dataset?.loaded === 'true') return true;
     // Scripts may still be loading (THREE/XR8 not defined yet) - check tags.
-    if (document.querySelector('script[data-fplaces-xr], script[src*="three@0.160.0"], script[src*="engine-binary"]')) {
+    if (document.querySelector('script[data-fplaces-xr]')) {
       return true;
     }
     return !!(window.THREE && window.XR8);
@@ -204,53 +201,8 @@
     if (bootstrap) bootstrap.dataset.loaded = 'true';
 
     DBG()?.log('Bootstrap', 'Injecting XR scripts', { mode });
-
-    const three = document.createElement('script');
-    three.src = 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js';
-    three.dataset.fplacesXr = 'three';
-    three.onload = () => {
-      DBG()?.log('Bootstrap', 'THREE.js loaded');
-      SLOG()?.log?.('scripts', 'THREE.js loaded');
-    };
-    three.onerror = () => {
-      DBG()?.error('Bootstrap', 'THREE.js failed to load');
-      SLOG()?.log?.('scripts', 'THREE.js failed to load');
-    };
-    document.head.appendChild(three);
-
-    const extras = document.createElement('script');
-    extras.src = 'https://cdn.jsdelivr.net/npm/@8thwall/xrextras@1/dist/xrextras.js';
-    extras.crossOrigin = 'anonymous';
-    extras.dataset.fplacesXr = 'xrextras';
-    extras.onload = () => {
-      DBG()?.log('Bootstrap', 'XRExtras loaded');
-      SLOG()?.log?.('scripts', 'XRExtras loaded');
-    };
-    extras.onerror = () => {
-      DBG()?.error('Bootstrap', 'XRExtras failed to load');
-      SLOG()?.log?.('scripts', 'XRExtras failed to load');
-    };
-    document.head.appendChild(extras);
-
-    const xr = document.createElement('script');
-    xr.async = true;
-    xr.dataset.fplacesXr = 'xr8';
-    if (mode === 'platform') {
-      xr.src = `https://apps.8thwall.com/xrweb?appKey=${encodeURIComponent(cfg.eighthWallAppKey)}`;
-    } else {
-      xr.src = 'https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js';
-      xr.crossOrigin = 'anonymous';
-      xr.dataset.preloadChunks = 'slam';
-    }
-    xr.onload = () => {
-      DBG()?.log('Bootstrap', 'XR8 script tag onload', { src: xr.src });
-      SLOG()?.log?.('scripts', 'XR8 script loaded', { src: xr.src });
-    };
-    xr.onerror = () => {
-      DBG()?.error('Bootstrap', 'XR8 script failed to load', { src: xr.src });
-      SLOG()?.log?.('scripts', 'XR8 script failed to load', { src: xr.src });
-    };
-    document.head.appendChild(xr);
+    // Engine identity, URLs and integrity live only in engine-loader.js.
+    window.FplacesEngineLoader?.inject?.('bootstrap');
   }
 
   function recoverSlamSession(reason) {

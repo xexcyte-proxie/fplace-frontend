@@ -18,7 +18,25 @@ const MIME_TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.ico': 'image/x-icon',
+  '.glb': 'model/gltf-binary',
+  '.tflite': 'application/octet-stream',
+  '.wasm': 'application/wasm',
 };
+
+/** Dev/preview: serve self-hosted AR engine files straight from the pinned npm packages. */
+const arVendorDirs: Array<{ servedDir: string; root: string }> = (() => {
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(arNavRoot, 'vendor.json'), 'utf8')) as {
+      packages: Array<{ name: string; servedDir: string }>;
+    };
+    return manifest.packages.map((p) => ({
+      servedDir: `/${p.servedDir}/`,
+      root: path.join(repoRoot, 'mappedin-pwa', 'node_modules', p.name, 'dist'),
+    }));
+  } catch {
+    return [];
+  }
+})();
 
 function serveArNav(): Plugin {
   const handler: Parameters<NonNullable<Plugin['configureServer']>>[0]['middlewares']['use'] =
@@ -30,8 +48,12 @@ function serveArNav(): Plugin {
       if (!rel || rel === '/') rel = '/index.html';
       if (rel.endsWith('/')) rel += 'index.html';
 
-      const filePath = path.normalize(path.join(arNavRoot, rel));
-      if (!filePath.startsWith(arNavRoot)) {
+      const vendor = arVendorDirs.find((v) => rel.startsWith(v.servedDir));
+      const root = vendor ? vendor.root : arNavRoot;
+      const filePath = path.normalize(
+        vendor ? path.join(vendor.root, rel.slice(vendor.servedDir.length)) : path.join(arNavRoot, rel),
+      );
+      if (!filePath.startsWith(root)) {
         res.statusCode = 403;
         res.end('Forbidden');
         return;
@@ -135,6 +157,8 @@ export default defineConfig(({ mode }) => {
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json,woff2}'],
         navigateFallbackDenylist: [/^\/ar\//],
+        // The AR engine (~6.6 MB for SLAM) is fetched on first AR use, not at PWA install.
+        globIgnores: ['**/ar/vendor/**'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [
           {
@@ -152,6 +176,16 @@ export default defineConfig(({ mode }) => {
               cacheName: 'ar-engine-cdn',
               expiration: { maxEntries: 24, maxAgeSeconds: 60 * 60 * 24 * 14 },
               cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            // Versioned, hash-verified engine files: cache once, never revalidate.
+            urlPattern: /\/ar\/vendor\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'ar-engine-vendor',
+              expiration: { maxEntries: 16, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [200] },
             },
           },
           {

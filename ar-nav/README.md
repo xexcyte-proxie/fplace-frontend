@@ -23,7 +23,7 @@ As of **February 28, 2026**, the hosted platform at 8thwall.com is retired. 8th 
 - **SLAM / world tracking** via the free [Distributed Engine Binary](https://8thwall.org/docs/open-source) (`@8thwall/engine-binary` on npm/CDN)
 - You **self-host** (e.g. Netlify) - the Cloud Editor project you may have created is not needed for this repo
 
-This project loads the engine from jsDelivr by default (`xrMode: 'auto'` in `config.js`).
+The engine is **self-hosted and pinned** (`@8thwall/engine-binary@1.0.0`, `@8thwall/xrextras@1.0.0`). `mappedin-pwa` installs the exact versions; the build copies them unmodified to `/ar/vendor/` after checking every file against `vendor.json`. `js/engine-loader.js` is the only place that knows the engine's URLs and integrity hashes. To upgrade: bump the npm pins, run `node mappedin-pwa/scripts/ar-vendor.mjs manifest`, then update the versions and hashes in `engine-loader.js` (a test checks they agree).
 
 ### Deploy
 
@@ -55,9 +55,8 @@ flutter run --dart-define=EIGHTH_WALL_AR_URL=https://your-site.netlify.app/
 
 | Mode       | Behavior |
 |-----------|----------|
-| `auto`    | `@8thwall/engine-binary` from CDN (default, no key) |
+| `auto`    | Self-hosted `@8thwall/engine-binary` (default) |
 | `binary`  | Same as `auto` |
-| `platform`| Legacy `apps.8thwall.com/xrweb?appKey=…` (retired; only if you still have an old key) |
 | `fallback`| Camera HUD only, no SLAM |
 
 ## Route payload

@@ -18,6 +18,12 @@
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 
+# Self-hosted AR engine: the path contains the exact version, so it never changes in place.
+[[headers]]
+  for = "/ar/vendor/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
 # Password-reset email deep links → SPA (then opens Set new password).
 [[redirects]]
   from = "/reset-password"

@@ -4,9 +4,16 @@ set -e
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$ROOT/ar-nav"
 
+# Build the deployable folder: ar-nav plus the pinned, hash-verified engine in vendor/.
+if [[ ! -d "$ROOT/mappedin-pwa/node_modules/@8thwall/engine-binary" ]]; then
+  npm ci --prefix "$ROOT/mappedin-pwa"
+fi
+node "$ROOT/mappedin-pwa/scripts/copy-ar-public.mjs"
+DEPLOY_DIR="$ROOT/mappedin-pwa/public/ar"
+
 if [[ -n "${NETLIFY_AUTH_TOKEN:-}" && -n "${NETLIFY_SITE_ID:-}" ]]; then
   echo "→ Deploying with NETLIFY_AUTH_TOKEN to site ${NETLIFY_SITE_ID}…"
-  npx --yes netlify-cli deploy --prod --dir=. --site="$NETLIFY_SITE_ID"
+  npx --yes netlify-cli deploy --prod --dir="$DEPLOY_DIR" --site="$NETLIFY_SITE_ID"
   exit 0
 fi
 
@@ -30,7 +37,7 @@ if [[ ! -d "$ROOT/.netlify" && ! -f "$ROOT/ar-nav/.netlify/state.json" ]]; then
 fi
 
 echo "→ Deploying ar-nav to Netlify (production)…"
-"${CLI[@]}" deploy --prod --dir=.
+"${CLI[@]}" deploy --prod --dir="$DEPLOY_DIR"
 
 echo ""
 echo "  Done. App uses: https://fplaces-test.netlify.app/ (or your linked site URL)"

@@ -16,7 +16,9 @@ await mkdir(output, { recursive: true });
 await cp(path.join(pwaRoot, 'dist'), path.join(output, 'static'), { recursive: true });
 const routes = [
   { src: '/assets/(.*)', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
-  { src: '/(?!assets/)(.*)', headers: {
+  // Self-hosted AR engine: versioned path, never changes in place.
+  { src: '/ar/vendor/(.*)', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
+  { src: '/(?!assets/|ar/vendor/)(.*)', headers: {
     'Cache-Control': 'no-cache, no-store, must-revalidate',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'strict-origin-when-cross-origin',

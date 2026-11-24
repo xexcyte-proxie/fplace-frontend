@@ -24,40 +24,13 @@
     />
     <link
       rel="preload"
-      href="https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js"
+      href="./vendor/8thwall-engine-1.0.0/xr.js"
       as="script"
-      crossorigin
+      integrity="sha384-sH8AXfEATN+EQxSgGL852nRJGeh567wcA55RkkDGgi0cWoE5Zh0Mi8c2bxsLZuya"
     />
     <script src="./js/mobile-device.js"></script>
-    <script>
-      (function () {
-        if (window.__fplacesArDesktopBlocked || !window.isSecureContext) return;
-        // Start THREE / 8th Wall immediately so SLAM chunks download during HTML parse.
-        window.__fplacesXrScriptsInjected = true;
-        const three = document.createElement("script");
-        three.src =
-          "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js";
-        three.crossOrigin = "anonymous";
-        three.async = true;
-        three.dataset.fplacesXr = "three";
-        document.head.appendChild(three);
-        const extras = document.createElement("script");
-        extras.src =
-          "https://cdn.jsdelivr.net/npm/@8thwall/xrextras@1/dist/xrextras.js";
-        extras.crossOrigin = "anonymous";
-        extras.async = true;
-        extras.dataset.fplacesXr = "xrextras";
-        document.head.appendChild(extras);
-        const xr = document.createElement("script");
-        xr.async = true;
-        xr.src =
-          "https://cdn.jsdelivr.net/npm/@8thwall/engine-binary@1/dist/xr.js";
-        xr.crossOrigin = "anonymous";
-        xr.dataset.preloadChunks = "slam";
-        xr.dataset.fplacesXr = "xr8";
-        document.head.appendChild(xr);
-      })();
-    </script>
+    <!-- Self-hosted, pinned AR engine (see js/engine-loader.js and vendor.json). -->
+    <script src="./js/engine-loader.js?v=20261124-self-hosted-engine-v1"></script>
   </head>
   <body>
     <video id="camera" autoplay playsinline muted></video>

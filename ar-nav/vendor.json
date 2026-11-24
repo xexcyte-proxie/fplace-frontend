@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "packages": [
+    {
+      "name": "@8thwall/engine-binary",
+      "version": "1.0.0",
+      "servedDir": "vendor/8thwall-engine-1.0.0",
+      "files": {
+        "LICENSE": "ed166ff1e5002cd7557f2c595a2398b092e76481070e6bc3b253e51517f3ae61",
+        "resources/dom-tablet-button.glb": "69bb197329b5382906360a58e8a00995dae958667dbe93b002cb51068bfefda6",
+        "resources/dom-tablet-frame.glb": "ceb73d8655c544b8fe0c60fdf7de9a6c5e20ed9410e5c412f325b183360ed9ed",
+        "resources/face-ear-model.tflite": "4cd07c3ecc4ac3a19097ad5d8e2920113e8786d29302e48064b5e21b9f828552",
+        "resources/face-mesh-model.tflite": "97cd5b1d16d1d205445134d0d8882a619068c1a49277652c468049d0fc7f2756",
+        "resources/face-model.tflite": "0d800dd37230bb0503e2bc84ce547a1328dc0e2d8c54a5a92df953710decc4ed",
+        "resources/media-worker.js": "db47c89ca2ec7d9eba75e114c195896c74c7b0ff888ce2970dfd9bd8bdfeda8d",
+        "resources/powered-by.svg": "4c8bf13771807ac55c963fc08421f611e6e1ab37d5410dc0bbf049f94bea0797",
+        "resources/semantics-model.tflite": "b25bebe3ec1b7390feec937d1e4eafb3d6f2104d584a738c0bdf6486030b70a0",
+        "resources/semantics-worker.js": "7db219a04051354c20d0fbe16333236ba0b49054fbe985a334b49817032da45e",
+        "xr-face.js": "43b3966b709871bf64216d31983e472693f21d1846bc5c52d014c0e132dc3a65",
+        "xr-slam.js": "398f675c920892afd4521d5196df2b6b8a1b8a90b6a5c749cf5ad1a6e0a85270",
+        "xr.js": "b3973936862f4cb77ae32d24f253d8a0e8b1de4fa2a0cf688833742889ee829d"
+      }
+    },
+    {
+      "name": "@8thwall/xrextras",
+      "version": "1.0.0",
+      "servedDir": "vendor/8thwall-xrextras-1.0.0",
+      "files": {
+        "LICENSE": "0a320756838ccfc28f5652e81e9d20dec1a23428c1841d9d378af5f44c7b5cde",
+        "resources/Nunito-Regular-1c6859b0d94c85eeab14.ttf": "3a43894fe7325d24a680cf14831f6bc9e0ae24be7d902e85c66b02995f3323cc",
+        "resources/Nunito-Regular-e8aadc1b678fa56c9d09.woff": "ffd2cb159789db573cdd7d640a5cb257b9bfcacd6a74ba4649a09c13e5a066c4",
+        "resources/Nunito-SemiBold-30a2630500a6934f6e62.ttf": "4bfe940da7acc909552e13ce7d1d42a310c2afbfbb83c93738a2761e48492829",
+        "resources/Nunito-SemiBold-51aac6462452f9d89a71.woff": "f84f2521be747ea29c43e14a189a288282602aa40665112b0c6a541656b47464",
+        "resources/android-fallback-e7f674541b4f5499c9f6.png": "a9de3e5c752b5b8510db57bd8948bedd14df76d70a4745d9cd313a0ca0c044a4",
+        "resources/camera-9a529c4cbecd57bdd44d.svg": "958b3eeb87840eb7429e9d3c24eaacf651563148d71e1efb54ca5c1fe2e7206a",
+        "resources/close-c1a3ef4f62e661792b89.svg": "9ef6df02f5c91b9f978878f9d1455d054557d0de9b73331906fbc669aea00730",
+        "resources/computer-voxel-81a0a7b770f943336d6b.png": "81d9ad5a6d9d9d4511625edd3382b77423349e5ca383d68ef3090616fb1661f6",
+        "resources/dots-80d25cf3012227aa2cd3.svg": "50688f420e20e5c5c546584ed598a3fc0d555feae13063137fa2e88642e91b84",
+        "resources/download-579ee96584dfa7773ded.svg": "e25ddd907117022301840369f2127aafe21d957eb7dbba0f4ce52ebc5a144185",
+        "resources/google-chrome-36a08b3267faf39f1efd.png": "c8ea003428d905327cb8b9bea5dfd9cc238272968b059be957337f9671cf0646",
+        "resources/load-grad-212951b3b037207ca630.png": "b183cbc642150abb54528d7a5ca53a552b9f0a770f548bc7b2832162d86b0cce",
+        "resources/microphone-3962338638d992842c39.svg": "da2d333c7adc4f84db3186e327eb4801c7285fe83df0f4b937bf0c0d04f63742",
+        "resources/poweredby-horiz-white-0b1f38e485e6541907d3.svg": "8c3226e1746f6d8ea85615ece49bbfdda848b308de21ea34986bba85c90739fb",
+        "resources/reload-4629651ddd76db4ade3b.svg": "c74875cc92d072dd875a239948229cbd406a4bc06a3b5e610c84e8aef25eaeef",
+        "resources/safari-fallback-651a4291492cf0a55a49.png": "3c5b24d9ec10045d487b6c8639ea507b2a39a78c736e703ebd08b3ae3c45306f",
+        "resources/safari-icon-9417dd5cd0f9e038ffa9.png": "d284a6bb30cdcfdf1d6ecc8760d1c4c580ea0dbe235471dffbcbb5d09d393894",
+        "resources/settings-icon-ios-b97b7b2ff938e94fe85d.png": "c0e86aa59cef3cd9a53bfea1768f016a2532642ffa8eac290c52ce4f093c165f",
+        "resources/share-1828fa0caa6e19778f10.svg": "66c4a2be7e0af13c985e0c51036ea0048d4d1fea8e252304b6402203fbab857b",
+        "resources/sound-off-6132727c7910ba93733a.svg": "4dce8c55a72b5dcd84b524b1e8e4568c7a5ab352698770c335fb8f334161db96",
+        "resources/sound-on-0c58ab154bdbbc9c963f.svg": "0a013458b4f3d5b35a61db69e8648a531b119801aa14f8543b7ed0d4df6114a9",
+        "resources/stats.16.min-aab1b1111df515c30351.js": "22112903935543a9b1ae0279a15fe0d1047224db1bd2497d3fd99986a6477257",
+        "resources/view-e6a2fc57812528d050f1.svg": "155a3116e1e2da90257c2d2166241f4df1e759c53e3ba8e7f3e6c78c1e7cd949",
+        "resources/xtra-arrow-7ee38c097d8b81c7c5fa.svg": "64086de93936a4eef01125d4e894cb3c90b40a3c074461f1a201b4daad1f4e76",
+        "xrextras.js": "2f87a0a4a22821f85399f58d758e69ad7d7fa1868611b3f4b6fb70608a87f678"
+      }
+    }
+  ]
+}

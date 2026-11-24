@@ -7,7 +7,6 @@
   window.FPLACES_AR_CONFIG = {
     /** Bumped when AR camera/SLAM boot changes - check console on load. */
     buildId: "20261119-tracking-settle-v1",
-    eighthWallAppKey: "",
     xrMode: "auto",
     arrowDistanceM: 2.5,
     showPathInWorld: true,
@@ -92,11 +91,6 @@
     /** Production PWA origin allowed to postMessage into this AR frame (e.g. https://your-pwa.app). */
     pwaOrigin: "",
   };
-
-  const urlKey = params.get("appKey");
-  if (urlKey) {
-    window.FPLACES_AR_CONFIG.eighthWallAppKey = urlKey;
-  }
 
   const urlMode = params.get("xrMode");
   if (urlMode) {
