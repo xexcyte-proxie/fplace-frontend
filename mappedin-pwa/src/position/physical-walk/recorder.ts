@@ -17,7 +17,11 @@ const FIELDS = new Set(['navigationAuthority', 'simulationSequence', 'mode', 'bu
   'motion', 'previousMotion', 'steps', 'walkedSteps', 'strideMeters', 'gpsMeters', 'sample', 'chain', 'intervalMs', 'peakMps2', 'credited',
   'samplesPerSecond', 'maxDynamicMps2', 'windowSteps', 'riseMps2',
   // System events captured by the log overlay.
-  'message', 'level', 'status', 'online', 'visibility', 'errorSource', 'line', 'column']);
+  'message', 'level', 'status', 'online', 'visibility', 'errorSource', 'line', 'column',
+  // AR iframe telemetry (ar.log / ar.metrics).
+  'phase', 'detail', 'droppedLogs', 'fps', 'frameP95Ms', 'longFrames', 'trackingStatus', 'trackingReason', 'trackingSettled',
+  'needsManual', 'aligned', 'anchorRevision', 'groundKind', 'arrowCount', 'visibleArrows', 'visibilityToggles',
+  'arrowMaxMoveMm', 'arrowMaxYawDeg', 'arMode', 'engineVersion']);
 for (const key of [...Object.keys(PHYSICAL_WALK_TUNING.movement), ...Object.keys(PHYSICAL_WALK_TUNING.interpolation)]) FIELDS.add(key);
 for (const role of ['raw', 'accepted', 'interpolated', 'sdk', 'model', 'candidate', 'projected', 'anchor', 'routeStart', 'green', 'lastDrawn', 'animationStart', 'callback']) {
   FIELDS.add(`${role}Latitude`); FIELDS.add(`${role}Longitude`);
@@ -76,7 +80,9 @@ export class PhysicalWalkRecorder {
     }
     if (this.events.length > this.capacity) {
       // Heading/render chatter must not evict GPS decisions and session transitions.
-      const lowPriority = this.events.findIndex(event => REPETITIVE.has(event.type));
+      // Per-second AR metrics are evicted before anything else.
+      let lowPriority = this.events.findIndex(event => event.type === 'ar.metrics');
+      if (lowPriority < 0) lowPriority = this.events.findIndex(event => REPETITIVE.has(event.type));
       this.events.splice(lowPriority >= 0 ? lowPriority : 0, 1); this.dropped++;
     }
   }

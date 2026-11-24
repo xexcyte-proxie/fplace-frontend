@@ -109,6 +109,8 @@
       console.log(`[fplaces AR] ${line}`);
     }
     appendPanel(line, level);
+    // LOG overlay feed (rate-capped, explicit origin). Independent of the panel flag.
+    window.FplacesArTelemetry?.log?.(level, phase, message, detail);
     if (debugEnabled && (panelEnabled || level !== 'log')) {
       mirrorToFlutter(level, phase, message, detail);
     }
@@ -130,7 +132,8 @@
               /* fall through */
             }
           }
-          return '*';
+          // Never broadcast to any origin.
+          return window.location.origin;
         })();
         window.parent.postMessage(
           { type: 'fplaces_ar_debug', level, phase, message, detail, line },

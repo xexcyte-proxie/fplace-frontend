@@ -775,6 +775,7 @@
         onResume() { window.FplacesSpatialAlignment?.invalidate('Camera resumed.'); },
         onUpdate({ processCpuResult } = {}) {
           window.FplacesSpatialAlignment?.observe(processCpuResult?.reality?.trackingStatus, processCpuResult?.reality?.trackingReason);
+          window.FplacesArTelemetry?.frame?.(performance.now());
           if (!xrInitialized) {
             setupXrScene();
           }

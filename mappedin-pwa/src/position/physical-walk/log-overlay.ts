@@ -1,5 +1,6 @@
 import { PhysicalWalkRecorder } from './recorder';
 import type { PhysicalWalkNavigation } from './navigation';
+import { installArRelay, type ArMetrics } from './ar-relay';
 
 /** On by default whenever Physical Walk is enabled; set VITE_PHYSICAL_WALK_LOG_OVERLAY=0 to hide. */
 export function walkLogOverlayEnabled(): boolean {
@@ -50,6 +51,9 @@ export function mountWalkLogOverlay(controller: PhysicalWalkNavigation): () => v
     };
     cleanups.push(() => { console[level] = original; });
   }
+  let arMetrics: ArMetrics | null = null;
+  let arMetricsAt = 0;
+  cleanups.push(installArRelay(recorder, (metrics) => { arMetrics = metrics; arMetricsAt = Date.now(); }));
   recorder.record('system.log-overlay', { visibility: document.visibilityState, online: navigator.onLine }, now());
 
   // ---- UI -------------------------------------------------------------------
@@ -105,7 +109,12 @@ export function mountWalkLogOverlay(controller: PhysicalWalkNavigation): () => v
     pill.textContent = `LOG ${recorder.size} · ${String(motion.motion ?? '—')}${m ? ` · ${m.alongMeters.toFixed(1)}m` : ''}`;
     if (panel.hidden) return;
     live.textContent = `${controller.status}\nmotion=${String(motion.motion)} steps=${String(motion.walkedSteps ?? '—')} stride=${Number(motion.strideMeters ?? 0).toFixed(2)}m` +
-      (m ? ` along=${m.alongMeters.toFixed(1)}/${(m.alongMeters + m.remainingMeters).toFixed(1)}m walked=${m.physicalMeters.toFixed(1)}m` : '');
+      (m ? ` along=${m.alongMeters.toFixed(1)}/${(m.alongMeters + m.remainingMeters).toFixed(1)}m walked=${m.physicalMeters.toFixed(1)}m` : '') +
+      (arMetrics && Date.now() - arMetricsAt < 3000
+        ? `\nAR ${String(arMetrics.fps)}fps p95=${String(arMetrics.frameP95Ms)}ms tracking=${String(arMetrics.trackingStatus)} ` +
+          `aligned=${String(arMetrics.aligned)} rev=${String(arMetrics.anchorRevision)} arrows=${String(arMetrics.visibleArrows)}/${String(arMetrics.arrowCount)} ` +
+          `move=${String(arMetrics.arrowMaxMoveMm)}mm yaw=${String(arMetrics.arrowMaxYawDeg)}°`
+        : '\nAR —');
     const events = recorder.latest(TAIL_LINES);
     origin ??= events[0]?.at ?? null;
     const atBottom = tail.scrollTop + tail.clientHeight >= tail.scrollHeight - 4;
