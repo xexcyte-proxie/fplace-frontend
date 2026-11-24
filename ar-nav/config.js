@@ -11,10 +11,7 @@
     arrowDistanceM: 2.5,
     showPathInWorld: true,
     useWorldRoute: true,
-    useGpsProgress: true,
     useSlamHeading: true,
-    useSlamPoseFusion: true,
-    slamPoseCorrectionM: 3,
     /** Off by default: auto-compass on a black XR canvas was killing SLAM. */
     poorLightingPrompt: false,
     poorLightingDarkLuma: 22,
@@ -81,8 +78,6 @@
     arrowRotationSlerpT: 0.15,
     /** π rad Euler-only correction for trail chevron rotation.y (pathHeadingYawRad). Not used by LookRotation. */
     arrowHeadingOffsetRad: Math.PI,
-    preferVenuePositioning: false,
-    demoSimWalk: false,
     autoCalibrate: false,
     externalPositionTimeoutMs: 3500,
     xrLoadTimeoutMs: 25000,
@@ -97,22 +92,6 @@
     window.FPLACES_AR_CONFIG.xrMode = urlMode;
   }
 
-  const gps = params.get("useGpsProgress");
-  if (gps === "0" || gps === "false") {
-    window.FPLACES_AR_CONFIG.useGpsProgress = false;
-  }
-
-  const positioning = params.get("positioning");
-  if (positioning === "mappedin" || positioning === "venue") {
-    window.FPLACES_AR_CONFIG.preferVenuePositioning = true;
-    window.FPLACES_AR_CONFIG.useGpsProgress = false;
-    const worldDisabled =
-      params.get("worldRoute") === "0" || params.get("worldRoute") === "false";
-    if (!worldDisabled) {
-      window.FPLACES_AR_CONFIG.useWorldRoute = true;
-    }
-  }
-
   const arDebug = params.get("arDebug");
   if (arDebug === "1" || arDebug === "true") {
     window.FPLACES_AR_CONFIG.arDebug = true;
@@ -120,11 +99,6 @@
   } else if (arDebug === "0" || arDebug === "false") {
     window.FPLACES_AR_CONFIG.arDebug = false;
     window.FPLACES_AR_CONFIG.arDebugPanel = false;
-  }
-
-  const demoSim = params.get("demoSim");
-  if (demoSim === "1" || demoSim === "true") {
-    window.FPLACES_AR_CONFIG.demoSimWalk = true;
   }
 
   const autoCalibrate = params.get("autoCalibrate");

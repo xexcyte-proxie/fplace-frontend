@@ -3,11 +3,9 @@
  */
 (function () {
   const TARGET_SMOOTH = 0.22;
-  const MIN_COURSE_MOVE_M = 1.8;
 
   let instantHeading = null;
   let smoothedTargetBearing = null;
-  let lastCourseSample = null;
 
   function normalizeDegrees(deg) {
     return ((deg % 360) + 360) % 360;
@@ -40,38 +38,9 @@
     return instantHeading;
   }
 
-  function ingestCourseSample(lat, lng) {
-    if (lat == null || lng == null) return null;
-    if (!lastCourseSample) {
-      lastCourseSample = { lat, lng };
-      return null;
-    }
-
-    const R = window.FplacesGeoMath?.EARTH_RADIUS_M ?? 6371000;
-    const dLat = ((lat - lastCourseSample.lat) * Math.PI) / 180;
-    const dLng = ((lng - lastCourseSample.lng) * Math.PI) / 180;
-    const lat1 = (lastCourseSample.lat * Math.PI) / 180;
-    const lat2 = (lat * Math.PI) / 180;
-    const h =
-      Math.sin(dLat / 2) ** 2 +
-      Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
-    const distM = 2 * R * Math.asin(Math.sqrt(h));
-    if (distM < MIN_COURSE_MOVE_M) return null;
-
-    const y = Math.sin(dLng) * Math.cos(lat2);
-    const x =
-      Math.cos(lat1) * Math.sin(lat2) -
-      Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
-    const course = normalizeDegrees((Math.atan2(y, x) * 180) / Math.PI);
-    lastCourseSample = { lat, lng };
-    instantHeading = course;
-    return course;
-  }
-
   function reset() {
     instantHeading = null;
     smoothedTargetBearing = null;
-    lastCourseSample = null;
   }
 
   function resolveDeviceHeading(state) {
@@ -86,9 +55,6 @@
     const ext = state?.externalHeadingDegrees;
     if (typeof ext === 'number' && !Number.isNaN(ext)) {
       instantHeading = normalizeDegrees(ext);
-    }
-    if (state?.lastPosition?.latitude != null && state?.lastPosition?.longitude != null) {
-      ingestCourseSample(state.lastPosition.latitude, state.lastPosition.longitude);
     }
     return instantHeading;
   }
@@ -115,7 +81,6 @@
     reset,
     normalizeDeltaDegrees,
     setInstantHeading,
-    ingestCourseSample,
     resolveDeviceHeading,
     smoothTargetBearing,
     computeAlignmentDelta,

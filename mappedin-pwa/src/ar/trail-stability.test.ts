@@ -154,30 +154,19 @@ describe('opt-in diagnostics', () => {
 });
 
 describe('orientation is not walking evidence', () => {
-  it('does not advance navigator progress when stationary with an untrusted GPS snap', () => {
-    const { c, load, advance } = setup(); load('route-navigator');
-    c.FplacesRouteGeometry = { totalPathLengthMeters: () => 40 };
+  it('heading changes and passing time never move committed 2D progress', () => {
+    const { c, load, advance } = setup(); load('navigation-store');
+    const path = [{ latitude: 0, longitude: 0, floorId: 'A' }, { latitude: 0, longitude: 0.0004, floorId: 'A' }];
+    c.FplacesRouteGeometry = { totalPathLengthMeters: () => 40, snapAtDistanceAlongPath: () => null };
     c.FplacesSlamHeading = { isActive: () => true, getHeadingDegrees: () => 0 };
-    const nav = new c.FplacesRouteNavigator();
-    nav.route = { pathCoordinates: [{}, {}] }; nav.positionSource = 'gps';
-    nav.isGpsSnapTrustworthy = () => false; nav.isVenueSnapTrustworthy = () => false;
-    nav.getTargetBearingDegrees = () => 0; nav._moveSpeedMps = 0;
-    expect(nav.getDisplayAlongPathMeters(5)).toBe(5);
+    const nav = new c.FplacesNavigationStore(); nav.notify = () => {};
+    nav.setRoute({ routeId: 'r', pathCoordinates: path });
+    nav.applyProgress({ alongMeters: 5, floorId: 'A', positionReliable: true });
     for (const heading of [0, 20, 180, 0, 10, 0]) {
       c.FplacesSlamHeading.getHeadingDegrees = () => heading; advance(1000);
-      expect(nav.getDisplayAlongPathMeters(5)).toBe(5);
+      expect(nav.getDisplayAlongPathMeters()).toBe(5);
     }
-    nav._moveSpeedMps = 1; advance(1000);
-    expect(nav.getDisplayAlongPathMeters(5)).toBe(6);
-  });
-  it('preserves the separate parent simulator clock', () => {
-    const { c, load, advance } = setup(); load('route-navigator');
-    c.FPLACES_AR_CONFIG.useGpsProgress = false;
-    c.FplacesRouteGeometry = { totalPathLengthMeters: () => 40 };
-    const nav = new c.FplacesRouteNavigator(); nav.route = { pathCoordinates: [{}, {}] };
-    nav.positionSource = 'simulator'; nav.enableParentSimulatorAuthority(); nav.recordParentSimulatorClock(5);
-    const before = nav.getDisplayAlongPathMeters(5); advance(100);
-    expect(nav.getDisplayAlongPathMeters(5)).toBeGreaterThanOrEqual(before);
-    expect(nav._authoritativeAlongPathM).toBe(5);
+    nav.applyProgress({ alongMeters: 6, floorId: 'A', positionReliable: true });
+    expect(nav.getDisplayAlongPathMeters()).toBe(6);
   });
 });

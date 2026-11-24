@@ -102,11 +102,9 @@ const ui = new UiRoot(uiContainer);
 /** Stable bound surface for the AR iframe - avoids HMR/`this`/`instanceof` breakage. */
 (window as Window & { __fplacesMapApp?: ArMessageBridgeHost }).__fplacesMapApp = {
   isArOpen: () => app.isArOpen(),
-  startRouteMovement: (options) => app.startRouteMovement(options),
   closeAr: () => app.closeAr(),
   minimizeAr: () => app.minimizeAr(),
   maximizeAr: () => app.maximizeAr(),
-  lockNavigationArrival: () => app.lockNavigationArrival(),
   endArNavigation: () => app.endArNavigation(),
 };
 

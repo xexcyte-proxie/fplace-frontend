@@ -7326,15 +7326,7 @@ export class MapApp {
       this.store.get().floors,
       progress,
     );
-    const url = buildArUrl(
-      state.route,
-      state.currentLegIndex,
-      state.routeInstructions,
-      userPosition,
-      this.store.get().floors,
-      progress,
-      { cameraReady: cameraReadyHint },
-    );
+    const url = buildArUrl({ cameraReady: cameraReadyHint });
     openArFullscreen(url, routePayload, { cameraReady: cameraReadyHint });
     this.store.patch({
       arPresentation: "fullscreen",

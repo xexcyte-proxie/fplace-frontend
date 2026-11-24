@@ -128,7 +128,6 @@
       xrScene: !!window.__fplacesXrScene,
       cameraStarted: !!window.FplacesCameraStart?.isStarted?.(),
       slamHeadingActive: !!window.FplacesSlamHeading?.isActive?.(),
-      slamPoseActive: !!window.FplacesSlamPose?.isActive?.(),
     };
     const slamActive = slamActiveFromFlags(flags);
     return {
@@ -171,7 +170,6 @@
       slamHeadingCalibrated: !!window.FplacesSlamHeading?.isCalibrated?.(),
       slamPoseActive: flags.slamPoseActive,
       useSlamHeading: cfg.useSlamHeading !== false,
-      useSlamPoseFusion: cfg.useSlamPoseFusion !== false,
       autoCalibrate: !!cfg.autoCalibrate,
     };
   }

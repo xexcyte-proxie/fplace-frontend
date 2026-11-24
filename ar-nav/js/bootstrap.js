@@ -15,7 +15,6 @@
   channel?.on('progress', (progress) => navigatorInstance.applyProgress(progress));
   channel?.on('reset', () => {
     window.fplacesActiveRoute = null;
-    window.__fplacesActiveRouteFp = null;
     navigatorInstance.setRoute(null);
     window.FplacesWorldRoute?.invalidate?.('navigation-reset');
     window.FplacesSpatialAlignment?.syncButton?.();
@@ -37,10 +36,6 @@
     if (!options || typeof options !== 'object') return;
     const cfg = window.FPLACES_AR_CONFIG || (window.FPLACES_AR_CONFIG = {});
     if (options.autoCalibrate) cfg.autoCalibrate = true;
-    if (options.preferVenuePositioning) {
-      cfg.preferVenuePositioning = true;
-      cfg.useGpsProgress = false;
-    }
     if (options.useWorldRoute !== false) cfg.useWorldRoute = true;
     if (options.cameraReady) cfg.cameraReady = true;
     if (options.pwaOrigin) cfg.pwaOrigin = options.pwaOrigin;
@@ -86,7 +81,6 @@
     window.FplacesPathArrows3d?.detach?.();
     window.FplacesAnchorEngine?.reset?.();
     window.FplacesSlamHeading?.deactivate?.();
-    window.FplacesSlamPose?.deactivate?.();
     window.__fplacesResetXrNavScene?.();
     window.FplacesCameraStart?.stopPreviewCamera?.();
     window.FplacesCameraStart?.resetForReuse?.();
@@ -518,7 +512,6 @@
     SLOG()?.scheduleAudits?.();
 
     navigatorInstance.setRoute(route);
-    window.FplacesRouteBridge?.flushPendingPositions?.();
 
     resetPrematureFallback();
 
@@ -565,19 +558,11 @@
         routeWaitTimer = null;
       }
       navigatorInstance.setRoute(route);
-      window.FplacesRouteBridge?.flushPendingPositions?.();
       if (!started) startExperience();
       else if (resetPrematureFallback()) armXrWait();
       else if (window.FplacesCameraStart?.isStarted?.()) scheduleAutoCalibrate();
     }
   });
-
-  if (cfg.demoSimWalk) {
-    window.addEventListener('keydown', (event) => {
-      if (event.key === 'ArrowUp') window.FplacesDemoSim?.nudge?.(2);
-      if (event.key === 'ArrowDown') window.FplacesDemoSim?.nudge?.(-2);
-    });
-  }
 
   const isPreloadOnly =
     new URLSearchParams(window.location.search).get('preload') === '1';
@@ -612,9 +597,6 @@
 
   window.setInterval(() => {
     window.FplacesSpatialAlignment?.checkFreshness?.();
-    const nav = window.__fplacesNavigator;
-    if (!nav || typeof nav.managePositionSources !== 'function') return;
-    nav.managePositionSources();
   }, 1500);
 
   document.addEventListener('visibilitychange', () => {

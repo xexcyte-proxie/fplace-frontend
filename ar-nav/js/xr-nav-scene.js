@@ -82,8 +82,6 @@
     const path = route?.pathCoordinates || [];
     if (!path.length) return null;
 
-    nav?.ensureSnap?.();
-
     const displaySnap = nav?.getDisplaySnap?.();
     if (displaySnap?.latitude != null && displaySnap?.longitude != null) {
       return {
@@ -94,45 +92,8 @@
       };
     }
 
-    const wireFrame = window.__fplacesLastPositionFrame;
-    const venueSource =
-      wireFrame?.source &&
-      window.FplacesIndoorPosition?.isVenueSource?.(wireFrame.source);
-    const positionSeed = venueSource
-      ? wireFrame
-      : nav?.lastPosition || wireFrame;
-
-    if (positionSeed?.latitude != null && positionSeed?.longitude != null) {
-      const snapOpts = window.FplacesIndoorPosition?.snapOptions?.(
-        positionSeed,
-        positionSeed.source || nav?.positionSource,
-      ) || { floorId: positionSeed.floorId || null };
-      const routeSnap = window.FplacesRouteGeometry?.snapToRoute?.(
-        path,
-        positionSeed.latitude,
-        positionSeed.longitude,
-        snapOpts,
-      );
-      if (routeSnap) {
-        return {
-          latitude: routeSnap.latitude,
-          longitude: routeSnap.longitude,
-          floorId: routeSnap.floorId ?? positionSeed.floorId,
-          distanceAlongPathMeters: routeSnap.distanceAlongPathMeters ?? 0,
-        };
-      }
-      return {
-        ...positionSeed,
-        distanceAlongPathMeters: 0,
-      };
-    }
-
-    const fallback =
-      nav?.getDisplaySnap?.() ||
-      nav?.snappedOnPath ||
-      path[0] ||
-      null;
-    if (!fallback) return null;
+    // Before the first 2D progress arrives, anchor at the route start.
+    const fallback = path[0];
     return {
       latitude: fallback.latitude,
       longitude: fallback.longitude,
@@ -503,14 +464,6 @@
         window.FplacesSlamHeading?.calibrate?.(cam, headingNow);
       }
     }
-    if (cam && snap) {
-      window.FplacesSlamPose?.calibrate?.(
-        cam,
-        nav,
-        snap,
-        snap.distanceAlongPathMeters ?? 0,
-      );
-    }
 
     window.FplacesLiveViewHud?.setStatus?.('Route realigned using estimated floor height. Tap Align route if it drifts.');
     return true;
@@ -606,15 +559,7 @@
 
       DBG?.log('XR', 'FplacesXrNavScene.start()', {
         useWorldRoute: cfg.useWorldRoute !== false,
-        demoSim: cfg.demoSimWalk,
       });
-
-      const parentStreamsSimulator =
-        navigator?.positionSource === 'simulator' ||
-        navigator?.lastPosition?.source === 'simulator';
-      if (!parentStreamsSimulator) {
-        window.FplacesDemoSim?.start?.();
-      }
 
       injectCalibrationUi();
 
@@ -671,27 +616,6 @@
           window.FplacesOrientationCompass?.setWebGlActive?.(true);
         }
 
-        if (cfg.useSlamPoseFusion !== false) {
-          const poseOk = window.FplacesSlamPose?.activate?.(xrCamera);
-          const initialSnap =
-            navigator.getDisplaySnap?.() ||
-            navigator.route?.pathCoordinates?.[0];
-          let poseCalibOk = false;
-          if (initialSnap) {
-            poseCalibOk = !!window.FplacesSlamPose?.calibrate?.(
-              xrCamera,
-              navigator,
-              initialSnap,
-              initialSnap.distanceAlongPathMeters ?? 0,
-            );
-          }
-          SLOG()?.log?.('slamPose', 'SlamPose activate result', {
-            poseOk,
-            poseCalibOk,
-            hasInitialSnap: !!initialSnap,
-          });
-        }
-
         if (cfg.useWorldRoute !== false && xrScene && xrCamera) {
           window.FplacesWorldRoute?.attach?.({ THREE, scene: xrScene, camera: xrCamera });
           if (navigator.route) {
@@ -723,7 +647,6 @@
         navigator.onUpdate = onNavUpdate;
         navigator.notify();
 
-        window.FplacesRouteBridge.sendToFlutter({ event: 'trackingGood' });
         xrInitialized = true;
         return true;
       }
@@ -780,9 +703,6 @@
           }
           if (xrCamera && cfg.useSlamHeading !== false) {
             window.FplacesSlamHeading?.update?.(xrCamera);
-          }
-          if (xrCamera && cfg.useSlamPoseFusion !== false) {
-            window.FplacesSlamPose?.update?.(xrCamera);
           }
           if (
             xrScene &&

@@ -85,20 +85,6 @@
     return panelEl;
   }
 
-  function mirrorToFlutter(level, phase, message, detail) {
-    try {
-      window.FplacesRouteBridge?.sendToFlutter?.({
-        event: 'debug',
-        level,
-        phase,
-        message,
-        detail: detail ?? null,
-        step,
-        elapsedMs: elapsedMs(),
-      });
-    } catch (_) {}
-  }
-
   function emit(level, phase, message, detail) {
     const line = formatLine(level, phase, message, detail);
     if (level === 'error') {
@@ -111,9 +97,6 @@
     appendPanel(line, level);
     // LOG overlay feed (rate-capped, explicit origin). Independent of the panel flag.
     window.FplacesArTelemetry?.log?.(level, phase, message, detail);
-    if (debugEnabled && (panelEnabled || level !== 'log')) {
-      mirrorToFlutter(level, phase, message, detail);
-    }
     if (window.parent !== window && panelEnabled) {
       try {
         const targetOrigin = (() => {
@@ -179,7 +162,6 @@
       pathSegmentIndex: state.pathSegmentIndex,
       targetBearingDegrees: state.targetBearingDegrees,
       externalHeadingDegrees: state.externalHeadingDegrees,
-      positionSource: state.positionSource,
       hasPosition: state.hasPosition,
       offPathMessage: state.offPathMessage,
       arrived: state.arrived,
@@ -323,14 +305,6 @@
       return;
     }
     showFatalBanner(`AR error: ${message}`);
-    try {
-      window.FplacesRouteBridge?.sendToFlutter?.({
-        event: 'arRuntimeError',
-        message,
-        stack,
-        source,
-      });
-    } catch (_) {}
     if (
       !window.__fplacesFallbackTriggered &&
       typeof window.__fplacesStartFallback === 'function'
@@ -404,7 +378,6 @@
         debugEnabled,
         panelEnabled,
         xrMode: cfg.xrMode,
-        useGpsProgress: cfg.useGpsProgress,
       });
     },
 

@@ -170,16 +170,8 @@
     };
   }
 
-  /**
-   * Deterministic geometry hash - delegates to FplacesRouteServices when available.
-   */
-  function pathGeometryHash(path, extras) {
-    if (window.FplacesRouteServices?.computeGeometryHash) {
-      return window.FplacesRouteServices.computeGeometryHash({
-        pathCoordinates: path,
-        ...(extras || {}),
-      });
-    }
+  /** Deterministic geometry hash (fallback when the 2D route has none). */
+  function pathGeometryHash(path) {
     if (!path?.length) return '0';
     let hash = path.length;
     for (let i = 0; i < path.length; i++) {

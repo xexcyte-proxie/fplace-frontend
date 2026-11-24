@@ -10,7 +10,7 @@ import { routeLifecycleManager } from "../routing/route-lifecycle-manager";
 import type { FloorInfo, RouteCoordinate, RoutePayload } from "../types";
 import { buildArRoutePayload } from "../utils/route-helpers";
 import { setArArrivalPresentation, applyPipShellLayout, hideArBootOverlay, isArShellVisible, showArBootOverlay, armArBootOverlayFallback } from "./ar-pip-shell";
-import type { FplacesPositionFrame, NavigationProgressSnapshot } from "./types";
+import type { NavigationProgressSnapshot } from "./types";
 import { appLog, appWarn } from "../utils/logger";
 import { arChannel } from "./ar-channel";
 
@@ -44,13 +44,10 @@ let currentArPresentation: ArPresentation = "closed";
 
 export interface ArMessageBridgeHost {
   isArOpen(): boolean;
-  startRouteMovement(options?: { alongPathMeters?: number }): void;
   closeAr(): void;
   minimizeAr(): void;
   maximizeAr(): void;
-  lockNavigationArrival(): void;
   endArNavigation(): void | Promise<void>;
-  forceFloor?(floorId: string): void;
 }
 
 function notifyArPresentation(mode: ArPresentation): void {
@@ -129,24 +126,9 @@ export function isArSameOrigin(): boolean {
 const AR_IFRAME_ALLOW =
   "camera; geolocation; gyroscope; accelerometer; magnetometer; xr-spatial-tracking; fullscreen";
 
-export function buildArUrl(
-  route: RoutePayload,
-  currentLegIndex: number,
-  instructions: string,
-  userPosition?: RouteCoordinate | null,
-  floors?: FloorInfo[],
-  navigationProgress?: NavigationProgressSnapshot | null,
-  options?: { cameraReady?: boolean },
-): string {
+/** Live View URL: launch flags only. The route reaches AR over the versioned channel. */
+export function buildArUrl(options?: { cameraReady?: boolean }): string {
   const base = resolveArBaseUrl();
-  const payload = buildArRoutePayload(
-    route,
-    currentLegIndex,
-    instructions,
-    userPosition,
-    floors,
-    navigationProgress,
-  );
   const pwaOrigin =
     typeof window !== "undefined"
       ? encodeURIComponent(window.location.origin)
@@ -157,12 +139,8 @@ export function buildArUrl(
   const arDebugParam = "arDebug=0&";
   const arBuildParam = `build=${encodeURIComponent(appConfig.arBuildId)}&`;
   const cameraReadyParam = options?.cameraReady ? "cameraReady=1&" : "";
-  const query = `${xrModeParam}${arDebugParam}${arBuildParam}${cameraReadyParam}useGpsProgress=0&positioning=mappedin&worldRoute=1&autoCalibrate=1&pwaOrigin=${pwaOrigin}`;
-  void payload;
-  const hash = "";
-  return base.includes("?")
-    ? `${base}&${query}${hash}`
-    : `${base}?${query}${hash}`;
+  const query = `${xrModeParam}${arDebugParam}${arBuildParam}${cameraReadyParam}worldRoute=1&autoCalibrate=1&pwaOrigin=${pwaOrigin}`;
+  return base.includes("?") ? `${base}&${query}` : `${base}?${query}`;
 }
 
 export function buildArRoutePayloadForHandoff(
@@ -183,48 +161,6 @@ export function buildArRoutePayloadForHandoff(
   );
 }
 
-export interface ArPositionUpdate {
-  latitude: number;
-  longitude: number;
-  accuracy?: number;
-  heading?: number;
-  floorId?: string;
-  timestamp?: number;
-  animated?: boolean;
-  source?: FplacesPositionFrame["source"] | "pwa";
-  alongPathMeters?: number;
-}
-
-export function normalizePositionFrame(
-  position: ArPositionUpdate | FplacesPositionFrame,
-): FplacesPositionFrame {
-  return {
-    latitude: position.latitude,
-    longitude: position.longitude,
-    heading: position.heading ?? 0,
-    accuracy: position.accuracy ?? 15,
-    source:
-      position.source === "pwa" || !position.source
-        ? "gps"
-        : (position.source as FplacesPositionFrame["source"]),
-    floorId: position.floorId,
-    timestamp: position.timestamp ?? Date.now(),
-  };
-}
-
-function legacyPayload(frame: FplacesPositionFrame) {
-  return {
-    latitude: frame.latitude,
-    longitude: frame.longitude,
-    accuracy: frame.accuracy,
-    heading: frame.heading,
-    floorId: frame.floorId,
-    source: frame.source,
-    timestamp: frame.timestamp ?? Date.now(),
-    alongPathMeters: frame.alongPathMeters,
-  };
-}
-
 function resolvePostMessageTargetOrigin(frame: HTMLIFrameElement): string {
   const src = frame.src;
   if (src && src !== "about:blank") {
@@ -237,35 +173,13 @@ function resolvePostMessageTargetOrigin(frame: HTMLIFrameElement): string {
   return window.location.origin;
 }
 
-export function notifyArSimulatorStarted(detail: {
-  alongPathMeters: number;
-  pathPoints: number;
-}): void {
-  const shell = document.querySelector("#ar-pip-shell") as HTMLElement | null;
-  const frame = document.querySelector("#ar-frame") as HTMLIFrameElement | null;
-  if (!shell || shell.hidden || !frame?.contentWindow) return;
-  const targetOrigin = resolvePostMessageTargetOrigin(frame);
-  frame.contentWindow.postMessage(
-    { type: "fplaces_simulator_started", ...detail },
-    targetOrigin,
-  );
-}
-
-function withParentSimulatorAuthority(
-  progress: NavigationProgressSnapshot,
-): NavigationProgressSnapshot {
-  if (progress.navigationAuthority === "parent-physical-walk" || progress.source !== "simulator") return progress;
-  return { ...progress, navigationAuthority: "parent-simulator" };
-}
-
 /** Push current 2D navigation progress into the AR iframe (position + distances). */
 export function syncNavigationToAr(
   progress: NavigationProgressSnapshot,
 ): void {
-  const payload = withParentSimulatorAuthority(progress);
-  setArArrivalPresentation(payload.routeSimulationComplete === true);
+  setArArrivalPresentation(progress.routeSimulationComplete === true);
   // AR receives progress and finished guidance only through the versioned channel.
-  arChannel.publishProgress(payload);
+  arChannel.publishProgress(progress);
 }
 
 /** Clear arrival/navigation UI only when the parent explicitly clears its route. */
@@ -277,49 +191,6 @@ export function resetArRoutePresentation(route: Pick<RoutePayload, 'routeId' | '
 
 export function isArFrameVisible(): boolean {
   return isArShellVisible();
-}
-
-export function dispatchPositionToAr(
-  frame: FplacesPositionFrame | ArPositionUpdate,
-): void {
-  const normalized = normalizePositionFrame(frame);
-  const shell = document.querySelector("#ar-pip-shell") as HTMLElement | null;
-  const frameEl = document.querySelector(
-    "#ar-frame",
-  ) as HTMLIFrameElement | null;
-  if (!shell || shell.hidden || !frameEl?.contentWindow) return;
-
-  const legacy = legacyPayload(normalized);
-
-  const targetOrigin = resolvePostMessageTargetOrigin(frameEl);
-  let sameOriginDirect = false;
-
-  try {
-    const child = frameEl.contentWindow as Window & {
-      onFlutterPosition?: (value: typeof legacy) => void;
-    };
-    if (
-      targetOrigin === window.location.origin &&
-      typeof child.onFlutterPosition === "function"
-    ) {
-      child.onFlutterPosition(legacy);
-      sameOriginDirect = true;
-    }
-  } catch {
-    /* cross-origin read blocked */
-  }
-
-  if (!sameOriginDirect) {
-    frameEl.contentWindow.postMessage(
-      { type: "FPLACES_POSITION_UPDATE", data: normalized },
-      targetOrigin,
-    );
-  }
-}
-
-/** @deprecated Use dispatchPositionToAr */
-export function sendPositionToAr(position: ArPositionUpdate): void {
-  dispatchPositionToAr(normalizePositionFrame(position));
 }
 
 /** Hand the route to the AR channel; AR receives it on connect or immediately if connected. */
@@ -411,7 +282,6 @@ function liveViewLaunchOptions(
 ): LiveViewLaunchOptions {
   return {
     autoCalibrate: true,
-    preferVenuePositioning: true,
     useWorldRoute: true,
     cameraReady,
     pwaOrigin: typeof window !== "undefined" ? window.location.origin : "",
@@ -850,28 +720,10 @@ export function installArMessageBridge(host: ArMessageBridgeHost): void {
     }
 
     switch (message.type) {
-      case "fplaces_start_movement": {
-        console.log(
-          "[PWA Bridge] Received start signal. Activating simulator progression.",
-        );
-        const alongPathMeters =
-          typeof message.alongPathMeters === "number"
-            ? message.alongPathMeters
-            : undefined;
-        appLog("PWA Bridge", "fplaces_start_movement received", {
-          alongPathMeters,
-        });
-        host.startRouteMovement({ alongPathMeters });
-        break;
-      }
       case "fplaces_ar_back":
       case "fplaces_ar_close":
         appLog("PWA Bridge", `${message.type} received`);
         host.closeAr();
-        break;
-      case "fplaces_ar_arrived":
-        appLog("PWA Bridge", "fplaces_ar_arrived received");
-        host.lockNavigationArrival();
         break;
       case "fplaces_ar_arrived_done":
         appLog("PWA Bridge", "fplaces_ar_arrived_done received");
@@ -896,15 +748,6 @@ export function installArMessageBridge(host: ArMessageBridgeHost): void {
       case "fplaces_ar_needs_tap":
         hideArBootOverlay();
         break;
-      case "fplaces_floor_change": {
-        const floorId =
-          typeof message.floorId === "string" ? message.floorId : null;
-        if (floorId) {
-          appLog("PWA Bridge", "fplaces_floor_change received", { floorId });
-          host.forceFloor?.(floorId);
-        }
-        break;
-      }
       default:
         break;
     }

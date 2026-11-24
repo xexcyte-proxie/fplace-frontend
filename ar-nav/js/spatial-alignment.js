@@ -93,7 +93,6 @@
     if (!alreadyInvalid) {
       window.FplacesAnchorEngine?.reset?.();
       window.FplacesWorldRoute?.invalidate?.(reason);
-      window.FplacesSlamPose?.deactivate?.();
     }
     updateLabel();
     window.FplacesLiveViewHud?.showAlignmentPrompt?.();
