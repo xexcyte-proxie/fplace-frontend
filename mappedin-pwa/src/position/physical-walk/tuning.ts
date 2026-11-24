@@ -21,6 +21,13 @@ export const PHYSICAL_WALK_TUNING = Object.freeze({
     continuationMaxGapMs: 5000,
     confirmationRadiusMeters: 3,
   }),
+  stride: Object.freeze({
+    defaultMeters: 0.7, // Typical adult walking stride until GPS calibrates it.
+    minMeters: 0.45,
+    maxMeters: 1.0,
+    calibrationMinSteps: 3, // GPS increment must span this many steps to calibrate.
+    calibrationAlpha: 0.3,
+  }),
   interpolation: Object.freeze({
     animationMinMs: 180,
     animationMaxMs: 800,
@@ -30,4 +37,5 @@ export const PHYSICAL_WALK_TUNING = Object.freeze({
 // Numeric mapped types allow tests/experiments to inject a complete tuning profile.
 export type MovementTuning = { readonly [K in keyof typeof PHYSICAL_WALK_TUNING.movement]: number };
 export type InterpolationTuning = { readonly [K in keyof typeof PHYSICAL_WALK_TUNING.interpolation]: number };
-export interface PhysicalWalkTuning { readonly movement: MovementTuning; readonly interpolation: InterpolationTuning }
+export type StrideTuning = { readonly [K in keyof typeof PHYSICAL_WALK_TUNING.stride]: number };
+export interface PhysicalWalkTuning { readonly movement: MovementTuning; readonly interpolation: InterpolationTuning; readonly stride?: StrideTuning }

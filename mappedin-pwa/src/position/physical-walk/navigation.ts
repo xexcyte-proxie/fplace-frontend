@@ -3,6 +3,8 @@ import { RouteGuidedWalk, ROUTE_GUIDED_WALK_SPEED_MPS, type PhysicalWalkMode } f
 import { PositionPipelineAudit, positionDiagnosticsEnabled } from './position-diagnostics';
 import { PhysicalWalkSession, type VenueFix, type SessionOptions } from './session';
 import { PhysicalWalkRecorder } from './recorder';
+import { PHYSICAL_WALK_TUNING } from './tuning';
+import { StepDetector, type StepGate } from './step-detector';
 import { displacement } from './transform';
 import { coordinateTransformationService as geometry } from '../../routing/coordinate-transformation-service';
 import { computeLiveRemainingMeters, estimateLiveWalkSeconds, hasArrivedAtDestination } from '../../routing/route-progress';
@@ -30,6 +32,13 @@ export class PhysicalWalkNavigation {
   mode: PhysicalWalkMode = 'raw';
   private guided: RouteGuidedWalk | null = null;
   private guidedSequence = 0;
+  /** Monotonic per committed progress change; the AR rejects older sequences. */
+  private publishSequence = 0;
+  private strideMeters: number = PHYSICAL_WALK_TUNING.stride.defaultMeters;
+  private stepsCommitted = 0;
+  private stepsCalibrated = 0;
+  private stepSequence = 0;
+  private lastMotion: string | null = null;
   private sessionId = '';
   private routeSignature = '';
   private visibilityHandler = () => {
@@ -58,11 +67,21 @@ export class PhysicalWalkNavigation {
       routeRemainingMeters: this.guided.remaining, routeSimulating: false,
       routeSimulationComplete: this.guided.arrived, latitude: point.latitude, longitude: point.longitude,
       floorId: point.floorId, source: 'physical-gps-transformed', navigationAuthority: 'parent-physical-walk',
-      simulationSessionId: this.sessionId, simulationSequence: this.guidedSequence,
+      simulationSessionId: this.sessionId, simulationSequence: this.publishSequence,
       routeId: this.route.routeId, routeVersion: this.route.routeVersion };
   }
-  constructor(private readonly host: WalkHost, private readonly clock = () => Date.now()) {
+  private stopSteps: (() => void) | null = null;
+  /** Tests inject a gate; production listens to devicemotion when the API exists. */
+  constructor(private readonly host: WalkHost, private readonly clock = () => Date.now(),
+    private readonly steps: (StepGate & { attach?(): () => void }) | null = StepDetector.supported() ? new StepDetector(clock) : null) {
     this.positionAudit = positionDiagnosticsEnabled() ? new PositionPipelineAudit(this.recorder, clock) : null;
+    if (steps instanceof StepDetector) steps.onEvent = (type, data) => this.recorder.record(type, data, this.clock());
+    this.recorder.setContext(() => ({
+      running: this.running, mode: this.mode, status: this.status, sessionState: this.session.state,
+      motion: this.steps?.status(this.clock()) ?? 'unavailable', walkedSteps: this.steps?.walkedSteps ?? null,
+      strideMeters: this.strideMeters, metrics: this.metrics ? { ...this.metrics } : null,
+      shared: this.progressSnapshot ? { alongPathMeters: this.progressSnapshot.alongPathMeters, simulationSequence: this.progressSnapshot.simulationSequence } : null,
+    }));
   }
   start(options: SessionOptions, route: RoutePayload, geo: Geolocation = navigator.geolocation, mode: PhysicalWalkMode = this.mode): void {
     this.end();
@@ -72,10 +91,14 @@ export class PhysicalWalkNavigation {
     if (this.guided && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
       this.status = 'Route-Guided Physical Walk requires a visible page — restart when foregrounded'; return;
     }
-    this.guidedSequence = 0;
+    this.guidedSequence = 0; this.publishSequence = 0; this.stepSequence = 0; this.lastMotion = null;
+    this.strideMeters = PHYSICAL_WALK_TUNING.stride.defaultMeters;
     this.routeSignature = JSON.stringify(route.pathCoordinates);
     if (this.guided) options = { ...options, anchor: this.guided.path[0] };
-    this.session = new PhysicalWalkSession(true, this.recorder, undefined, this.guided ? 3000 : undefined);
+    this.session = new PhysicalWalkSession(true, this.recorder, undefined, this.guided ? 3000 : undefined, this.steps);
+    this.stopSteps = this.steps?.attach?.() ?? null;
+    this.stepsCommitted = this.stepsCalibrated = this.steps?.walkedSteps ?? 0;
+    if (this.steps && this.guided) this.steps.onStep = () => this.update();
     this.recorder.record('demo.mode', { mode, buildFingerprint: import.meta.env.VITE_BUILD_FINGERPRINT ?? __WALK_BUILD_FINGERPRINT__, speedMps: this.guided ? ROUTE_GUIDED_WALK_SPEED_MPS : 0 }, this.clock());
     this.positionAudit?.begin(options, route);
     this.session.start(options, this.clock()); this.route = route;
@@ -104,6 +127,8 @@ export class PhysicalWalkNavigation {
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.visibilityHandler);
     const owned = this.running; this.running = false;
     if (this.timer) clearInterval(this.timer); this.timer = null;
+    this.stopSteps?.(); this.stopSteps = null;
+    if (this.steps) this.steps.onStep = null;
     this.session.end(this.clock());
     if (owned) { this.recorder.record('provider.release', { provider: 'physical-walk' }, this.clock()); this.host.release(); this.status = 'Ended — start again to reset'; }
   }
@@ -119,11 +144,17 @@ export class PhysicalWalkNavigation {
     }
     const now = this.clock(); this.session.checkFreshness(now);
     const snapshot = this.session.snapshot(now);
+    if (snapshot.motion !== this.lastMotion) {
+      this.recorder.record('motion.status', { motion: snapshot.motion, previousMotion: this.lastMotion, walkedSteps: this.steps?.walkedSteps ?? null }, now);
+      this.lastMotion = snapshot.motion;
+    }
     if (!snapshot.acceptedPosition && now - this.captureAt >= 30000) {
       this.end(); this.status = 'Origin capture timed out — hold still outdoors and Retry'; return;
     }
     this.status = snapshot.acceptedPosition ? (snapshot.positionFresh ? 'Physical walk active' : 'GPS degraded — position retained') : `Capturing physical origin… ${snapshot.originSamples}/3 samples (stable for 2 seconds)`;
     if (!snapshot.acceptedPosition && snapshot.sensorHealth === 'degraded') this.status = 'GPS unavailable during origin capture — Retry or Cancel';
+    if (snapshot.acceptedPosition && snapshot.positionFresh && snapshot.motion === 'waiting') this.status = 'Waiting for motion sensor — tap the screen to allow motion access';
+    else if (snapshot.acceptedPosition && snapshot.positionFresh && snapshot.motion === 'still') this.status = 'Physical walk active — start walking to move';
     if (snapshot.positionFresh && now < this.recoveryNoticeUntil) this.status = 'GPS recovered — position reconciled; outage distance excluded';
     if (!snapshot.positionFresh) { this.previous = null; this.continuity = false; this.metrics.speedMps = 0; }
     const observation = snapshot.observation;
@@ -179,8 +210,11 @@ export class PhysicalWalkNavigation {
     const event = snapshot.walkingIncrement;
     let committed = 0;
     const newlyAccepted = event != null && event.sequence !== this.guidedSequence;
-    if (event && snapshot.positionFresh && snapshot.movementEvidence === 'accepted' && now - event.timestamp <= 3000) committed = engine.commit(event);
+    const stepDriven = snapshot.motion !== 'unavailable' && this.steps?.walkedSteps != null;
+    if (stepDriven) committed = this.commitSteps(engine, snapshot, newlyAccepted ? event : null, now);
+    else if (event && snapshot.positionFresh && snapshot.movementEvidence === 'accepted' && now - event.timestamp <= 3000) committed = engine.commit(event);
     if (newlyAccepted) this.guidedSequence = event!.sequence;
+    if (committed > 0) this.publishSequence++;
     const point = engine.at();
     metrics.physicalMeters = engine.totalWalked; metrics.alongMeters = engine.progress;
     metrics.remainingMeters = engine.remaining; metrics.percent = engine.progress / engine.length * 100;
@@ -209,6 +243,33 @@ export class PhysicalWalkNavigation {
     else this.status = `Route-Guided Physical Walk · simulated route-guided walk · ${this.status}`;
     this.host.progress({ ...metrics }, point);
     this.positionAudit?.sample(metrics);
+  }
+  /**
+   * Realtime mode: every counted step moves the dot one stride immediately. GPS never
+   * moves the dot here; accepted GPS distance only calibrates the stride length.
+   */
+  private commitSteps(engine: RouteGuidedWalk, snapshot: ReturnType<PhysicalWalkSession['snapshot']>,
+    gps: { meters: number } | null, now: number): number {
+    const count = this.steps!.walkedSteps!;
+    const t = PHYSICAL_WALK_TUNING.stride;
+    // Standing still rebases the session's GPS reference, so calibration restarts with it.
+    if (snapshot.motion !== 'stepping' && !gps) this.stepsCalibrated = count;
+    if (gps) {
+      const steps = count - this.stepsCalibrated;
+      if (steps >= t.calibrationMinSteps && gps.meters > 0) {
+        const sample = Math.max(t.minMeters, Math.min(t.maxMeters, gps.meters / steps));
+        this.strideMeters += (sample - this.strideMeters) * t.calibrationAlpha;
+        this.recorder.record('stride.calibrated', { gpsMeters: gps.meters, steps, sample, strideMeters: this.strideMeters }, now);
+      }
+      this.stepsCalibrated = count;
+    }
+    const steps = count - this.stepsCommitted;
+    this.stepsCommitted = count;
+    // Steps before the origin is captured are not part of this walk.
+    if (steps <= 0 || !snapshot.acceptedPosition) return 0;
+    const committed = engine.commit({ sequence: ++this.stepSequence, meters: steps * this.strideMeters, timestamp: now });
+    this.recorder.record('step.commit', { steps, strideMeters: this.strideMeters, committedMeters: committed, alongMeters: engine.progress }, now);
+    return committed;
   }
   private project(position: VenueFix): RouteCoordinate | null {
     const route = this.route!; const metrics = this.metrics!;

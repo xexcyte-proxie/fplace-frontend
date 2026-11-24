@@ -4,6 +4,7 @@ import { positionDiagnosticsEnabled } from './position-diagnostics';
 import { MovementEvidenceWindow } from './movement-evidence';
 import { displacement, offset, validatePoint, type GeoPoint } from './transform';
 import { PhysicalWalkRecorder } from './recorder';
+import type { MotionStatus, StepGate } from './step-detector';
 
 export function physicalWalkEnabled(): boolean {
   return import.meta.env.VITE_PHYSICAL_WALK_DEMO === '1';
@@ -30,6 +31,8 @@ export interface PositionEvidenceSnapshot extends WalkingDistanceSource {
   sensorHealth: 'waiting' | 'healthy' | 'degraded' | 'stopped';
   recoveryObservations: number;
   originSamples: number;
+  /** Accelerometer step gate; 'unavailable' means GPS-only (no motion API). */
+  motion: MotionStatus;
 }
 export type WalkState = 'idle' | 'capturing-origin' | 'active' | 'degraded' | 'ended';
 export interface SessionOptions { sessionId: string; mapId: string; floorId: string; anchor: GeoPoint }
@@ -58,7 +61,8 @@ export class PhysicalWalkSession {
   private movementEvidence: PositionEvidenceSnapshot['movementEvidence'] = 'none';
   private stopWatch: (() => void) | null = null;
   constructor(private readonly enabled: boolean = physicalWalkEnabled(),
-    readonly recorder = new PhysicalWalkRecorder(), private readonly tuning: PhysicalWalkTuning = PHYSICAL_WALK_TUNING, private readonly maxAge = MAX_AGE) {
+    readonly recorder = new PhysicalWalkRecorder(), private readonly tuning: PhysicalWalkTuning = PHYSICAL_WALK_TUNING, private readonly maxAge = MAX_AGE,
+    private readonly steps: StepGate | null = null) {
     this.motionWindow = new MovementEvidenceWindow(tuning.movement);
   }
   get state(): WalkState { return this.currentState; }
@@ -80,6 +84,7 @@ export class PhysicalWalkSession {
         this.state === 'active' && observationFresh ? 'healthy' : 'waiting',
       recoveryObservations: this.recoverySamples,
       originSamples: this.candidates.length,
+      motion: this.steps?.status(now) ?? 'unavailable',
     };
   }
   private interrupt(now: number): void {
@@ -232,6 +237,20 @@ export class PhysicalWalkSession {
       return this.publish({ east: 0, north: 0 }, this.origin, now);
     }
     this.recorder.record('transform.sample', { ...delta, fixTimestamp: fix.timestamp, accuracy: fix.accuracy }, now);
+    const motion = this.steps?.status(now) ?? 'unavailable';
+    if (motion === 'waiting' || motion === 'still') {
+      // No steps: GPS change is drift. Rebase so it is never credited later, and
+      // end any continuation so walking must be re-established from fresh evidence.
+      this.distanceReference = { ...delta };
+      this.baseline = { ...delta };
+      this.recoveryMovementAnchor = null;
+      this.lastMovementTimestamp = null;
+      this.motionWindow.reset({ ...delta, timestamp: fix.timestamp, accuracy: fix.accuracy });
+      this.recorder.record('fix.held', { reason: motion === 'waiting' ? 'motion-sensor-waiting' : 'no-steps-detected',
+        classification: 'stationary', motion, accuracy: fix.accuracy, fixTimestamp: fix.timestamp, ...delta }, now);
+      this.movementEvidence = 'held';
+      return null;
+    }
     const reference = this.recoveryMovementAnchor ?? this.baseline;
     const move = { east: delta.east - reference.east, north: delta.north - reference.north };
     const distance = Math.hypot(move.east, move.north);
@@ -245,12 +264,16 @@ export class PhysicalWalkSession {
     const continuationThreshold = Math.max(trend.evidenceThreshold * c.continuationNetFactor, trend.residualMeters * c.evidenceResidualFactor);
     const continuing = this.lastMovementTimestamp != null && fix.timestamp - this.lastMovementTimestamp <= c.continuationMaxGapMs &&
       this.recoveryMovementAnchor == null && trend.consistent && trend.netMeters >= continuationThreshold;
-    const sustained = (trend.sustained || continuing) && distance >= incrementalThreshold;
+    // Starting a walk must clear the accuracy deadband; once walking is accepted and
+    // steps continue, smaller increments keep the dot responsive.
+    // Uses the current fix's accuracy, so a poor origin fix cannot delay walking indefinitely.
+    const startThreshold = Math.max(c.deadbandMinMeters, fix.accuracy * c.deadbandAccuracyFactor, incrementalThreshold);
+    const sustained = continuing ? distance >= incrementalThreshold : trend.sustained && distance >= startThreshold;
     const recentTooSlow = trend.sampleCount >= c.evidenceMinSamples && trend.windowSeconds >= c.evidenceMinSpanSeconds && trend.fittedSpeedMps < c.evidenceMinSpeedMps;
-    const heldReason = recentTooSlow ? 'insufficient-recent-speed' : (trend.sustained || continuing) && distance < incrementalThreshold ?
+    const heldReason = recentTooSlow ? 'insufficient-recent-speed' : continuing && distance < incrementalThreshold ?
       'below-incremental-deadband' : distance < threshold ? 'below-accuracy-deadband' : 'awaiting-coherent-confirmation';
     const distanceFromAccepted = Math.hypot(delta.east - this.baseline.east, delta.north - this.baseline.north);
-    const details = { continuationConfirmed: continuing, continuationThreshold, sampleCount: trend.sampleCount, consistentEvidence: trend.consistent,
+    const details = { motion, continuationConfirmed: continuing, continuationThreshold, sampleCount: trend.sampleCount, consistentEvidence: trend.consistent,
       movementIntervalMs: this.lastMovementTimestamp == null ? null : fix.timestamp - this.lastMovementTimestamp,
       firstMovementDelayMs: this.originCapturedAt == null || this.lastMovementTimestamp != null ? null : now - this.originCapturedAt, trajectoryConfirmed: trend.sustained, accuracy: fix.accuracy, fixTimestamp: fix.timestamp, ...delta,
       candidateEast: move.east, candidateNorth: move.north, distanceFromAccepted,

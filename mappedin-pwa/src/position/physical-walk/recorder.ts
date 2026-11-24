@@ -12,7 +12,12 @@ const FIELDS = new Set(['navigationAuthority', 'simulationSequence', 'mode', 'bu
   'movementIntervalMs', 'firstMovementDelayMs', 'continuationConfirmed', 'continuationThreshold', 'sampleCount', 'consistentEvidence', 'trajectoryConfirmed', 'candidateEast', 'candidateNorth', 'distanceFromAccepted', 'threshold', 'incrementalThreshold', 'bearing',
   'netMeters', 'residualMeters', 'efficiency', 'evidenceThreshold', 'windowSeconds', 'fittedSpeedMps', 'displayLatitude', 'displayLongitude', 'durationMs', 'renderLatitude', 'renderLongitude',
   'percent', 'alongMeters', 'remainingMeters', 'offRouteMeters', 'physicalMeters', 'speedMps',
-  'remainingSeconds', 'elapsedSeconds', 'eta', 'arrived', 'provider', 'venueLatitude', 'venueLongitude', 'decision', 'count']);
+  'remainingSeconds', 'elapsedSeconds', 'eta', 'arrived', 'provider', 'venueLatitude', 'venueLongitude', 'decision', 'count',
+  // Step gate / realtime stride.
+  'motion', 'previousMotion', 'steps', 'walkedSteps', 'strideMeters', 'gpsMeters', 'sample', 'chain', 'intervalMs', 'peakMps2', 'credited',
+  'samplesPerSecond', 'maxDynamicMps2', 'windowSteps', 'riseMps2',
+  // System events captured by the log overlay.
+  'message', 'level', 'status', 'online', 'visibility', 'errorSource', 'line', 'column']);
 for (const key of [...Object.keys(PHYSICAL_WALK_TUNING.movement), ...Object.keys(PHYSICAL_WALK_TUNING.interpolation)]) FIELDS.add(key);
 for (const role of ['raw', 'accepted', 'interpolated', 'sdk', 'model', 'candidate', 'projected', 'anchor', 'routeStart', 'green', 'lastDrawn', 'animationStart', 'callback']) {
   FIELDS.add(`${role}Latitude`); FIELDS.add(`${role}Longitude`);
@@ -33,6 +38,15 @@ export class PhysicalWalkRecorder {
   private suppressed = 0;
   private counts: Record<string, number> = {};
   private recent = new Map<string, { at: number; heading?: number; state?: unknown; reason?: unknown }>();
+  private context: (() => Record<string, unknown>) | null = null;
+  /** Live state (status, metrics, motion) embedded at the top of every report. */
+  setContext(provider: (() => Record<string, unknown>) | null): void { this.context = provider; }
+  get size(): number { return this.events.length; }
+  currentContext(): Record<string, unknown> | null {
+    try { return this.context?.() ?? null; } catch { return null; }
+  }
+  latest(count: number): DiagnosticEvent[] { return this.events.slice(-count); }
+  clear(): void { this.events = []; this.counts = {}; this.dropped = 0; this.suppressed = 0; this.recent.clear(); }
   constructor(private readonly capacity = 5000) {
     if (!Number.isInteger(capacity) || capacity < 1) throw new Error('Invalid recorder capacity');
   }
@@ -67,9 +81,24 @@ export class PhysicalWalkRecorder {
     }
   }
   report(): string {
-    return JSON.stringify({ schemaVersion: 1, mode: 'physical-faithful',
+    const context = this.currentContext();
+    const env = typeof navigator === 'undefined' ? null : {
+      userAgent: navigator.userAgent, online: navigator.onLine,
+      viewport: typeof window === 'undefined' ? null : `${window.innerWidth}x${window.innerHeight}@${window.devicePixelRatio}`,
+      visibility: typeof document === 'undefined' ? null : document.visibilityState,
+      motionApi: typeof DeviceMotionEvent !== 'undefined', secureContext: typeof isSecureContext === 'boolean' ? isSecureContext : null,
+    };
+    const first = this.events[0]?.at;
+    return JSON.stringify({ schemaVersion: 2, mode: 'physical-faithful', generatedAt: new Date().toISOString(),
+      firstEventAt: first == null ? null : new Date(first).toISOString(), environment: env, current: context,
       privacy: { physicalCoordinates: 'omitted', relativeMovement: 'included' },
       droppedEvents: this.dropped, suppressedRepetitiveEvents: this.suppressed, eventCounts: this.counts, events: this.events }, null, 2);
+  }
+  /** Compact human-readable line for the on-screen tail. */
+  static line(event: DiagnosticEvent, origin = event.at): string {
+    const t = ((event.at - origin) / 1000).toFixed(1).padStart(6);
+    const data = Object.entries(event.data).slice(0, 6).map(([k, v]) => `${k}=${typeof v === 'number' ? +v.toFixed(2) : v}`).join(' ');
+    return `${t}s ${event.type} ${data}`;
   }
   async copy(): Promise<void> { await navigator.clipboard.writeText(this.report()); }
   download(): void {

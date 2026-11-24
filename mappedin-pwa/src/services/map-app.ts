@@ -4,6 +4,10 @@ import { setArArrivalPresentation } from "../position/ar-pip-shell";
 import { mountPositionOverlay } from "../position/physical-walk/position-overlay";
 import { physicalWalkEnabled } from "../position/physical-walk/session";
 import { PhysicalWalkNavigation } from "../position/physical-walk/navigation";
+import {
+  mountWalkLogOverlay,
+  walkLogOverlayEnabled,
+} from "../position/physical-walk/log-overlay";
 import { mountPhysicalWalkControls } from "../position/physical-walk/controls";
 import { recordLocationDiagnostic } from "../location/domain/location-diagnostics";
 import { show3dMap } from "@mappedin/mappedin-js";
@@ -346,6 +350,7 @@ export class MapApp {
   private lastPhysicalArSyncAt = 0;
   private removePositionOverlay: (() => void) | null = null;
   private removePhysicalWalkControls: (() => void) | null = null;
+  private removeWalkLogOverlay: (() => void) | null = null;
   private routePlanner: RoutePlanner | null = null;
   private blueDotService: BlueDotService | null = null;
   private positionProvider: PositionProvider | null = null;
@@ -7518,6 +7523,8 @@ export class MapApp {
     controller?.positionAudit?.dispose();
     this.removePhysicalWalkControls?.();
     this.removePhysicalWalkControls = null;
+    this.removeWalkLogOverlay?.();
+    this.removeWalkLogOverlay = null;
   }
 
   private installPhysicalWalk(): void {
@@ -7657,6 +7664,8 @@ export class MapApp {
         },
       );
     }
+    if (walkLogOverlayEnabled())
+      this.removeWalkLogOverlay = mountWalkLogOverlay(controller);
     this.removePhysicalWalkControls = mountPhysicalWalkControls(
       controller,
       () => this.startPhysicalWalkDemo(),
