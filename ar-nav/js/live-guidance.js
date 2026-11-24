@@ -57,7 +57,7 @@
       : Math.abs(delta) >= alignThreshold
         ? `Point your phone ${delta > 0 ? 'right' : 'left'} toward the path` : null;
     const primary = unavailable
-      ? { label: input.offRoute ? 'Return to the route' : uncertain ? 'Position uncertain' : 'Face the route', symbol: 'explore' }
+      ? { label: input.offRoute ? 'Return to the route' : uncertain ? 'Location accuracy low.' : 'Face the route', symbol: 'explore' }
       : Math.abs(delta) >= AROUND_DEG ? { label: 'Turn around', symbol: 'u_turn_right' }
       : Math.abs(delta) >= alignThreshold ? (delta > 0
         ? { label: 'Turn right', symbol: 'turn_right' } : { label: 'Turn left', symbol: 'turn_left' })

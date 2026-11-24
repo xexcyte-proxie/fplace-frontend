@@ -118,6 +118,8 @@ it('Align Route recalibrates at committed simulation progress and resumes the si
   expect(h.c.executeDemoCalibrationFlow({ manual: true })).toBe(false);
   expect(h.snapshot()).toEqual(committed); expect(h.nav.getDisplayAlongPathMeters()).toBe(12);
   heading = 90; h.c.FplacesSpatialAlignment.observe('NORMAL');
+  for (let i = 0; i < 3; i++) { h.c.FplacesSpatialAlignment.observe('NORMAL'); h.update(); }
+  h.c.FplacesSpatialAlignment.observe('NORMAL');
   expect(h.c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
   expect(h.c.FplacesAnchorEngine.instance.origin.latitude).toBeCloseTo(h.engine.at().latitude, 10);
   expect(h.c.FplacesAnchorEngine.instance.origin.longitude).toBeCloseTo(h.engine.at().longitude, 10);
@@ -141,7 +143,7 @@ it('suppresses walking cues when parent sensor readiness is lost and recovers wi
   const h = setup();
   const along = h.nav.getDisplayAlongPathMeters();
   h.deliver({ ...h.snapshot(), positionReliable: false } as any);
-  expect(h.nav.getLiveGuidance(0).primary.label).toBe('Position uncertain');
+  expect(h.nav.getLiveGuidance(0).primary.label).toBe('Location accuracy low.');
   expect(h.nav.getDisplayAlongPathMeters()).toBe(along);
   h.deliver({ ...h.snapshot(), positionReliable: true } as any);
   expect(h.nav.getLiveGuidance(0).primary.label).toBe('Head straight');

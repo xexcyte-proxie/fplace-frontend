@@ -21,7 +21,7 @@ describe('route and phone guidance', () => {
     expect(api.resolveLiveGuidance({ ...base, arrived: true, destinationName: 'Gate A' }).primary.label).toBe('Arrived at Gate A');
   });
   it('prioritizes unreliable position and off-route recovery', () => {
-    expect(api.resolveLiveGuidance({ ...base, positionReliable: false }).primary.label).toBe('Position uncertain');
+    expect(api.resolveLiveGuidance({ ...base, positionReliable: false }).primary.label).toBe('Location accuracy low.');
     expect(api.resolveLiveGuidance({ ...base, offRoute: true }).primary.label).toBe('Return to the route');
   });
   it('requires stable evidence and uses hysteresis for alignment', () => {

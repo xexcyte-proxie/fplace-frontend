@@ -40,12 +40,15 @@
       const previous = visibility.get(id);
       if (!previous || state !== previous.state) {
         record('visibility', { id, visible: child.visible, insideFrustum,
-          reason: !child.visible ? 'camera-depth-fade' : insideFrustum === false ? 'outside-frustum' : 'in-view',
+          reason: !child.visible ? child.userData.directionValid === false ? 'invalid-direction' : 'camera-depth-fade' : insideFrustum === false ? 'outside-frustum' : 'in-view',
           intervalMs: previous ? now - previous.at : null });
         visibility.set(id, { state, at: now });
       }
       return { id, slot: child.userData.segmentKey, alongM: child.userData.alongM,
         position: { x: child.position.x, y: child.position.y, z: child.position.z },
+        yaw: child.rotation.y, segmentIndex: child.userData.segmentIndex,
+        routeDirection: child.userData.routeDirection, directionDot: child.userData.directionDot,
+        directionValid: child.userData.directionValid, nearestCameraDepthM: child.userData.nearestCameraDepthM ?? null,
         visible: child.visible, insideFrustum, opacity: child.children[0]?.material?.opacity ?? null };
     });
     const nav = window.__fplacesNavigator;
@@ -69,7 +72,7 @@
       const id = child.userData.trailInstanceId;
       const previous = depthVisibility.get(id);
       if (!previous || previous.visible !== child.visible) {
-        record('depth-visibility', { id, visible: child.visible, reason: 'camera-depth-fade',
+        record('depth-visibility', { id, visible: child.visible, reason: child.userData.directionValid === false ? 'invalid-direction' : 'camera-depth-fade',
           intervalMs: previous ? now - previous.at : null });
         depthVisibility.set(id, { visible: child.visible, at: now });
       }

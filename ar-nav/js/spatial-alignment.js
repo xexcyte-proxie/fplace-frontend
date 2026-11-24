@@ -4,7 +4,11 @@
   const FACING_TOLERANCE_DEG = 30;
   const FACING_STABLE_MS = 300;
   const MISSING_ARROW_MS = 800;
+  const TRACKING_SAMPLE_GAP_MS = 1000;
   let status = 'UNKNOWN';
+  let trackingReason = null;
+  let trackingStableSince = null;
+  let normalSampleCount = 0;
   let needsManual = false;
   let findingDirection = false;
   let lastSampleAt = null;
@@ -42,7 +46,16 @@
     return Math.abs(((heading - bearing + 540) % 360) - 180) <= FACING_TOLERANCE_DEG;
   }
   function trackingReady(now) {
-    return status === 'NORMAL' && lastSampleAt != null && now - lastSampleAt <= 3000;
+    return status === 'NORMAL' && trackingReason !== 'INITIALIZING' && lastSampleAt != null && now - lastSampleAt <= 3000;
+  }
+  function trackingSettleMs() {
+    const configured = window.FPLACES_AR_CONFIG?.trackingSettleMs;
+    return Number.isFinite(configured) && configured >= 0 ? configured : 750;
+  }
+  function trackingSettled(now = performance.now()) {
+    return trackingReady(now) && now - lastSampleAt <= TRACKING_SAMPLE_GAP_MS &&
+      trackingStableSince != null && normalSampleCount >= 2 &&
+      lastSampleAt - trackingStableSince >= trackingSettleMs();
   }
   function sessionReady() {
     const nav = window.__fplacesNavigator;
@@ -61,11 +74,14 @@
       facing && now - facingSince >= FACING_STABLE_MS);
     const button = window.document?.getElementById('fplaces-calibrate-btn');
     if (!button) return;
-    button.hidden = !show;
+    const busy = button.getAttribute?.('aria-busy') === 'true';
+    const waitingForTracking = busy && button.getAttribute?.('data-align-phase') === 'tracking';
+    button.hidden = !(show || (busy && sessionReady()));
     // A reused iframe/button may retain legacy inline hiding after park/recovery.
     if (button.style) { button.style.display = ''; button.style.visibility = 'visible'; button.style.opacity = '1'; }
-    button.textContent = 'Align route';
-    button.title = guidanceVisible
+    button.textContent = busy ? waitingForTracking ? 'Hold phone steady…' : 'Aligning…' : 'Align route';
+    button.title = waitingForTracking ? 'Waiting for stable AR tracking. Hold your phone steady.'
+      : busy ? 'Aligning the route. Please wait.' : guidanceVisible
       ? 'Face the path and tap to align the route. Fresh heading and tracking are required.'
       : 'Facing the route. Tap to realign arrows at your current route progress.';
   }
@@ -73,6 +89,7 @@
     if (window.FplacesTrailDiagnostics?.enabled) window.FplacesTrailDiagnostics.record('alignment-invalidated', { reason, trackingStatus: status });
     const alreadyInvalid = needsManual && !window.FplacesAnchorEngine?.isCalibrated;
     needsManual = true; arrowsMissing = false; missingSince = null; driftSince = null;
+    trackingStableSince = null; normalSampleCount = 0;
     if (!alreadyInvalid) {
       window.FplacesAnchorEngine?.reset?.();
       window.FplacesWorldRoute?.invalidate?.(reason);
@@ -81,23 +98,44 @@
     updateLabel();
     window.FplacesLiveViewHud?.showAlignmentPrompt?.();
   }
-  function observe(next) {
+  function observe(next, reason) {
     if (!['NORMAL', 'LIMITED', 'LOST', 'UNAVAILABLE', 'UNKNOWN'].includes(next)) return;
-    lastSampleAt = performance.now();
-    if (next !== 'NORMAL' && next !== status &&
-        (status === 'NORMAL' || window.FplacesAnchorEngine?.isCalibrated)) invalidate('Tracking interrupted.');
+    const now = performance.now();
+    const previousStatus = status;
+    const previousReason = trackingReason;
+    const gap = lastSampleAt == null ? Infinity : now - lastSampleAt;
+    const missedSamples = lastSampleAt != null && gap > TRACKING_SAMPLE_GAP_MS;
+    trackingReason = typeof reason === 'string' ? reason.toUpperCase() : null;
     status = next;
-    checkHeadingDrift(performance.now());
+    lastSampleAt = now;
+    const initializing = trackingReason === 'INITIALIZING';
+    if (next === 'NORMAL' && !initializing) {
+      // A renderer stall can skip LIMITED/LOST notifications. Do not carry a
+      // live anchor straight into a newly recovered camera frame.
+      if (missedSamples && window.FplacesAnchorEngine?.isCalibrated) invalidate('Tracking updates interrupted.');
+      if (trackingStableSince == null || gap > TRACKING_SAMPLE_GAP_MS || previousStatus !== 'NORMAL' || previousReason === 'INITIALIZING') {
+        trackingStableSince = now; normalSampleCount = 0;
+      }
+      normalSampleCount++;
+    } else {
+      trackingStableSince = null; normalSampleCount = 0;
+      if ((next !== previousStatus || trackingReason !== previousReason) &&
+          (previousStatus === 'NORMAL' || window.FplacesAnchorEngine?.isCalibrated)) {
+        invalidate(initializing ? 'AR tracking is initializing.' : 'Tracking interrupted.');
+      }
+    }
+    checkHeadingDrift(now);
     // Heading can change while tracking status remains NORMAL.
     updateLabel();
   }
   window.FplacesSpatialAlignment = {
     observe, invalidate, facingRoute,
+    isTrackingSettled: trackingSettled,
     syncButton: updateLabel,
     setFindingDirection(visible) { findingDirection = !!visible; updateLabel(); },
     canCalibrate(manual) {
       this.checkFreshness();
-      return sessionReady() && trackingReady(performance.now()) && (!needsManual || manual === true) &&
+      return sessionReady() && trackingSettled() && (!needsManual || manual === true) &&
         (manual !== true || facingRoute());
     },
     calibrated() { driftSince = null; needsManual = false; arrowsMissing = false; missingSince = null; updateLabel(); },
@@ -151,7 +189,8 @@
     get needsManual() { return needsManual; },
     get needsControl() { return needsManual || arrowsMissing; },
     diagnosticSnapshot() {
-      return { status, needsManual, arrowsMissing, facingRoute: facingRoute(), sampleAgeMs: lastSampleAt == null ? null : performance.now() - lastSampleAt };
+      return { status, trackingReason, trackingSettled: trackingSettled(), normalSampleCount,
+        needsManual, arrowsMissing, facingRoute: facingRoute(), sampleAgeMs: lastSampleAt == null ? null : performance.now() - lastSampleAt };
     },
   };
 })();

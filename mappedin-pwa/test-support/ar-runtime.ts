@@ -12,11 +12,19 @@ class Vector {
 }
 class Group {
   children: any[] = []; userData: any = {}; name = ''; visible = true;
+  parent: Group | null = null;
   position = new Vector(); scale = new Vector(1, 1, 1); rotation = { x: 0, y: 0, z: 0 };
-  add(...objects: any[]) { this.children.push(...objects); }
-  remove(object: any) { this.children = this.children.filter((c) => c !== object); }
+  add(...objects: any[]) { objects.forEach(object => { object.parent = this; this.children.push(object); }); }
+  remove(object: any) { this.children = this.children.filter((c) => c !== object); object.parent = null; }
   traverse(fn: (obj: any) => void) { fn(this); this.children.forEach((c) => c.traverse(fn)); }
   getObjectByName(name: string): any { return this.name === name ? this : this.children.map((c) => c.getObjectByName(name)).find(Boolean); }
+  localToWorld(point: Vector): Vector {
+    const x = point.x * this.scale.x, z = point.z * this.scale.z;
+    point.set(Math.cos(this.rotation.y) * x + Math.sin(this.rotation.y) * z + this.position.x,
+      point.y * this.scale.y + this.position.y,
+      -Math.sin(this.rotation.y) * x + Math.cos(this.rotation.y) * z + this.position.z);
+    return this.parent ? this.parent.localToWorld(point) : point;
+  }
 }
 class Shape {
   points: Array<{ x: number; y: number }> = [];
@@ -26,8 +34,16 @@ class Shape {
 }
 class Geometry {
   parameters: any; rotation = 0; attributes: any = {}; disposed = false;
+  boundingBox: { min: Vector; max: Vector } | null = null;
   constructor(shape?: Shape, options?: any) { this.parameters = { shapes: shape, options }; }
   rotateX(r: number) { this.rotation = r; }
+  computeBoundingBox() {
+    const points = this.parameters.shapes.points as Array<{ x: number; y: number }>;
+    this.boundingBox = {
+      min: new Vector(Math.min(...points.map(p => p.x)), 0, -Math.max(...points.map(p => p.y))),
+      max: new Vector(Math.max(...points.map(p => p.x)), this.parameters.options.depth, -Math.min(...points.map(p => p.y))),
+    };
+  }
   getAttribute() { return { count: 3, getY: (i: number) => i === 0 ? 1 : 0 }; }
   setAttribute(key: string, value: any) { this.attributes[key] = value; }
   clearGroups() {}
@@ -63,5 +79,5 @@ export function runtime(overrides: Record<string, number> = {}) {
     vm.runInContext(readFileSync(new URL(`../../ar-nav/${file}`, import.meta.url), 'utf8'), context);
   }
   Object.assign(context.FPLACES_AR_CONFIG, overrides);
-  return { c: context, tick: () => { time += 500; context.FplacesIncrementalPath.updateVisuals(time); } };
+  return { c: context, tick: (ms = 500) => { time += ms; context.FplacesIncrementalPath.updateVisuals(time); } };
 }

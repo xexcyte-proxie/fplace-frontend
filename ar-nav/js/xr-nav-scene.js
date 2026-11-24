@@ -4,6 +4,54 @@
 (function () {
   if (window.__fplacesArDesktopBlocked) return;
   const SLOG = () => window.FplacesSlamDiagnostics;
+  let manualAlignmentPending = false;
+
+  function setAlignmentBusy(button, busy, phase = 'aligning') {
+    button.disabled = busy;
+    button.setAttribute('aria-busy', String(busy));
+    button.setAttribute('data-align-phase', busy ? phase : 'idle');
+    button.textContent = busy ? phase === 'tracking' ? 'Hold phone steady…' : 'Aligning…' : 'Align route';
+  }
+
+  async function alignFromButton(button) {
+    if (manualAlignmentPending) return false;
+    manualAlignmentPending = true;
+    setAlignmentBusy(button, true);
+    const nav = window.__fplacesNavigator;
+    const route = nav?.route;
+    const scene = window.__fplacesXrScene;
+    const camera = window.__fplacesXrCamera;
+    const stillCurrent = () => nav === window.__fplacesNavigator && route && nav.route === route && !nav.arrived &&
+      scene === window.__fplacesXrScene && camera === window.__fplacesXrCamera &&
+      window.FplacesCameraStart?.isStarted?.() && !window.__fplacesLiveViewParked;
+    try {
+      // Give the loading state a painted frame before rebuilding route meshes.
+      await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
+      const waitingSince = performance.now();
+      while (!window.FplacesSpatialAlignment?.isTrackingSettled?.()) {
+        if (!stillCurrent()) return false;
+        if (performance.now() - waitingSince >= 5000) {
+          window.FplacesLiveViewHud?.setStatus?.('AR tracking is still settling. Hold your phone steady, then try Align route again.', true);
+          return false;
+        }
+        setAlignmentBusy(button, true, 'tracking');
+        await new Promise(resolve => window.requestAnimationFrame(resolve));
+      }
+      if (!stillCurrent()) return false;
+      setAlignmentBusy(button, true);
+      return await window.executeDemoCalibrationFlow?.({ manual: true });
+    } catch (error) {
+      window.FplacesSpatialAlignment?.invalidate?.('Route alignment failed.');
+      window.FplacesArDebug?.warn?.('XR', 'Route alignment failed', { error: String(error) });
+      window.FplacesLiveViewHud?.setStatus?.('Unable to align the route. Hold your phone steady and try again.', true);
+      return false;
+    } finally {
+      manualAlignmentPending = false;
+      setAlignmentBusy(button, false);
+      window.FplacesSpatialAlignment?.syncButton?.();
+    }
+  }
+
   function injectCalibrationUi() {
     if (
       new URLSearchParams(window.location.search).get('preload') === '1' &&
@@ -17,10 +65,12 @@
     btn.id = 'fplaces-calibrate-btn';
     btn.type = 'button';
     btn.className = 'calibrate-ar-btn';
-    btn.textContent = 'Align route';
-    btn.hidden = true;
+    if (!manualAlignmentPending) {
+      setAlignmentBusy(btn, false);
+      btn.hidden = true;
+    }
     if (!btn.__fplacesAlignBound) {
-      btn.addEventListener('click', () => { window.executeDemoCalibrationFlow?.({ manual: true }); });
+      btn.addEventListener('click', () => alignFromButton(btn));
       btn.__fplacesAlignBound = true;
     }
     if (!existing) document.body.appendChild(btn);
@@ -402,6 +452,8 @@
     // Reuse a height only while its world frame and floor are still valid.
     // Tracking/floor invalidation clears this reference in Phase 2.
     const ground = anchor?.isCalibrated && anchor.ground?.floorId === floorId ? anchor.ground : null;
+    const configuredHeight = window.FPLACES_AR_CONFIG?.estimatedCameraHeightM;
+    const cameraHeightM = Number.isFinite(configuredHeight) && configuredHeight > 0 ? configuredHeight : 1.5;
     const routeBearing = nav?.getTargetBearingDegrees?.();
     const alignment = resolveWorldAlignment(cam, routeBearing);
     if (!alignment || !Number.isFinite(alignment.yawOffsetDeg)) {
@@ -420,8 +472,8 @@
             yawOffsetDeg: alignment.yawOffsetDeg,
             slamX: cam?.position?.x,
             slamZ: cam?.position?.z,
-            groundY: ground?.y,
-            groundKind: ground?.kind,
+            groundY: ground?.y ?? cam.position.y - cameraHeightM,
+            groundKind: ground?.kind ?? 'estimated-camera-height',
             floorId,
           }
         : undefined,
@@ -712,7 +764,8 @@
         },
 
         listeners: [
-          { event: 'reality.trackingstatus', process: event => window.FplacesSpatialAlignment?.observe(event?.status ?? event?.detail?.status) },
+          { event: 'reality.trackingstatus', process: event => window.FplacesSpatialAlignment?.observe(
+            event?.status ?? event?.detail?.status, event?.reason ?? event?.detail?.reason) },
           { event: 'reality.cameraconfigured', process: ({ detail }) => {
             if (detail?.recenter) window.FplacesSpatialAlignment?.invalidate('World frame changed.');
           } },
@@ -721,7 +774,7 @@
         onPaused() { window.FplacesSpatialAlignment?.invalidate('Camera paused.'); },
         onResume() { window.FplacesSpatialAlignment?.invalidate('Camera resumed.'); },
         onUpdate({ processCpuResult } = {}) {
-          window.FplacesSpatialAlignment?.observe(processCpuResult?.reality?.trackingStatus);
+          window.FplacesSpatialAlignment?.observe(processCpuResult?.reality?.trackingStatus, processCpuResult?.reality?.trackingReason);
           if (!xrInitialized) {
             setupXrScene();
           }

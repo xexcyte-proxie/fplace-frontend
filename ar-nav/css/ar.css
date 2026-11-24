@@ -333,6 +333,11 @@ body.lv-awaiting-camera #hud::before {
   font-size: 22px;
 }
 
+#ar-guidance-info > span {
+  font-size: 20px;
+  line-height: 1;
+}
+
 .lv-chrome-btn:active {
   transform: scale(0.96);
 }
@@ -550,6 +555,10 @@ body.lv-active #hud::before {
   color: #fee2e2;
 }
 
+.lv-instruction-card--alignment .lv-sym-lg {
+  color: #fff;
+}
+
 .lv-instruction-icon {
   flex-shrink: 0;
   width: 36px;
@@ -701,8 +710,16 @@ body.lv-active #hud::before {
 
 .lv-sheet-chevron {
   flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
   font-size: 24px;
   color: var(--lv-text-secondary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   transition: transform 0.28s ease;
 }
 
@@ -964,6 +981,32 @@ body.lv-arrived #hud, body.lv-arrived #trip-footer, body.lv-arrived #scan-overla
   box-shadow: 0 6px 22px rgba(69, 212, 240, 0.45);
   cursor: pointer;
   pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.calibrate-ar-btn[aria-busy="true"] {
+  cursor: wait;
+}
+
+.calibrate-ar-btn[aria-busy="true"]::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: align-route-spin 0.7s linear infinite;
+}
+
+@keyframes align-route-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calibrate-ar-btn[aria-busy="true"]::before { animation: none; }
 }
 
 .calibrate-ar-btn:active {
@@ -1015,7 +1058,8 @@ body.lv-minimized #hud::before {
   font-weight: 600;
   cursor: pointer;
 }
-#ar-guidance button:focus-visible, .lv-chrome-btn:focus-visible {
+#ar-guidance button:focus-visible, .lv-chrome-btn:focus-visible,
+.lv-sheet-toggle:focus-visible, .lv-sheet-chevron:focus-visible {
   outline: 3px solid #80caff;
   outline-offset: 3px;
 }

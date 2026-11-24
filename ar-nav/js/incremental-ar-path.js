@@ -17,6 +17,8 @@
   const membershipGate = window.FplacesIncrementalPathSpawn.createMembershipGate();
   let cameraRef = null;
   let cameraPoint = null;
+  let directionOrigin = null;
+  let directionTip = null;
   let trailGroup = null;
   let destinationGroup = null;
   let spawnedKeys = new Set();
@@ -42,6 +44,9 @@
     for (let i = 0; i < points.length - 1; i++) {
       const a = points[i];
       const b = points[i + 1];
+      if (![a?.x, a?.z, b?.x, b?.z].every(Number.isFinite)) {
+        return { segments: [], totalLen: 0 };
+      }
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const segLen = Math.hypot(dx, dz);
@@ -74,12 +79,14 @@
       rotationY: seg.yaw,
       alongM,
       kind: "straight",
+      segmentIndex: seg.index,
+      routeDirection: { x: seg.dx / seg.segLen, z: seg.dz / seg.segLen },
     };
   }
 
   function placementsAtMarks(points, marks, floorY) {
     const { segments, totalLen } = buildSegmentTable(points);
-    if (!segments.length || !marks?.length) return [];
+    if (!segments.length || !marks?.length || !Number.isFinite(floorY)) return [];
     const sampleM = Math.max(0, cfg().trailTangentSampleM ?? 0.75);
     const maxTurn = (cfg().trailTangentMaxTurnDeg ?? 35) * Math.PI / 180;
     const pointAt = (along) => {
@@ -88,7 +95,7 @@
     };
     const out = [];
     for (const mark of marks) {
-      if (mark < 0 || mark > totalLen) continue;
+      if (!Number.isFinite(mark) || mark < 0 || mark > totalLen) continue;
       // At a junction use the outgoing segment, never point back into the approach.
       const seg = segments.find((s) => mark < s.endAlong) || segments[segments.length - 1];
       const place = pointOnSegmentAt(seg, mark, floorY);
@@ -145,6 +152,8 @@
       return trailGroup;
     }
     trailGroup = new THREE.Group();
+    directionOrigin = new THREE.Vector3();
+    directionTip = new THREE.Vector3();
     trailGroup.name = TRAIL_GROUP_NAME;
     scene.add(trailGroup);
     return trailGroup;
@@ -157,6 +166,7 @@
     const fade = cfg().trailArrowOpacity ?? 0.95;
     const scale = density?.nearScale ?? 1;
     const mesh = factory(THREE, place, fade, scale);
+    applyPlacement(mesh, place);
     mesh.userData.spawnAt = performance.now();
     mesh.userData.targetOpacity = fade;
     mesh.userData.segmentKey = segmentKey(place);
@@ -167,6 +177,13 @@
       id: mesh.userData.trailInstanceId, slot: mesh.userData.segmentKey, alongM: place.alongM,
     });
     return mesh;
+  }
+
+  function applyPlacement(mesh, place) {
+    mesh.position.set(place.x, place.y, place.z);
+    mesh.rotation.y = place.rotationY ?? 0;
+    mesh.userData.segmentIndex = place.segmentIndex;
+    mesh.userData.routeDirection = place.routeDirection;
   }
 
   function disposeTrailChild(child, reason = "slot-window-change") {
@@ -218,7 +235,7 @@
       // Keep existing membership while still refreshing unchanged transforms.
       desired.forEach(place => {
         const retained = group.children.find(child => child.userData.segmentKey === segmentKey(place));
-        if (retained) { retained.position.set(place.x, place.y, place.z); retained.rotation.y = place.rotationY ?? 0; }
+        if (retained) applyPlacement(retained, place);
       });
       return;
     }
@@ -241,8 +258,7 @@
       const key = segmentKey(place);
       if (have.has(key)) {
         const retained = group.children.find(child => child.userData?.segmentKey === key);
-        retained.position.set(place.x, place.y, place.z);
-        retained.rotation.y = place.rotationY ?? 0;
+        applyPlacement(retained, place);
         return;
       }
       spawnedKeys.add(key);
@@ -324,18 +340,74 @@
     destinationGroup.visible = false;
   }
 
+  function readArrowDirection(mesh) {
+    // Read the body's final world transform, including any parent rotation.
+    const body = mesh.children[0];
+    body.localToWorld(directionOrigin.set(0, 0, 0));
+    body.localToWorld(directionTip.set(0, 0, -1));
+    const x = directionTip.x - directionOrigin.x;
+    const z = directionTip.z - directionOrigin.z;
+    const length = Math.hypot(x, z);
+    return { x: x / length, z: z / length };
+  }
+
+  function validateArrowDirection(mesh) {
+    const expected = mesh.userData.routeDirection;
+    let forward = readArrowDirection(mesh);
+    let dot = forward.x * expected?.x + forward.z * expected?.z;
+    if (!(dot > 1e-6) && expected && [expected.x, expected.z].every(Number.isFinite)) {
+      const previousYaw = mesh.rotation.y;
+      // Repair from independent route evidence, not the heading converter that
+      // may have produced the reversal. True U-turns keep their own segment.
+      const delta = Math.atan2(forward.z * expected.x - forward.x * expected.z, dot);
+      mesh.rotation.y = Number.isFinite(delta) && Number.isFinite(previousYaw)
+        ? previousYaw + delta
+        : Math.atan2(-expected.x, -expected.z);
+      forward = readArrowDirection(mesh);
+      dot = forward.x * expected.x + forward.z * expected.z;
+      if (window.FplacesTrailDiagnostics?.enabled && (dot > 1e-6 || mesh.userData.directionValid !== false)) {
+        window.FplacesTrailDiagnostics.record('direction-guard', {
+          id: mesh.userData.trailInstanceId, segmentIndex: mesh.userData.segmentIndex,
+          alongM: mesh.userData.alongM, previousYaw, yaw: mesh.rotation.y,
+          routeDirection: expected, directionDot: Number.isFinite(dot) ? dot : null,
+          result: dot > 1e-6 ? 'corrected' : 'hidden',
+        });
+      }
+    }
+    mesh.userData.directionDot = Number.isFinite(dot) ? dot : null;
+    mesh.userData.directionValid = dot > 1e-6;
+    return mesh.userData.directionValid;
+  }
+
+  function cameraProximity(mesh) {
+    if (!cameraRef || !cameraPoint) return 1;
+    let nearestDepth = Infinity;
+    // An anchor can be in front while a wing or tip crosses the near plane.
+    // Bound the whole transformed mesh, including its scale and thickness.
+    mesh.traverse((body) => {
+      if (!body.isMesh) return;
+      if (!body.geometry.boundingBox) body.geometry.computeBoundingBox();
+      const { min, max } = body.geometry.boundingBox;
+      for (let corner = 0; corner < 8; corner++) {
+        cameraPoint.set(corner & 1 ? max.x : min.x, corner & 2 ? max.y : min.y, corner & 4 ? max.z : min.z);
+        body.localToWorld(cameraPoint);
+        cameraRef.worldToLocal(cameraPoint);
+        const depth = -cameraPoint.z;
+        nearestDepth = Number.isFinite(depth) ? Math.min(nearestDepth, depth) : -Infinity;
+      }
+    });
+    mesh.userData.nearestCameraDepthM = Number.isFinite(nearestDepth) ? nearestDepth : null;
+    if (!Number.isFinite(nearestDepth)) return 0;
+    const minDepth = Math.max(cfg().trailMinCameraDepthM ?? 0.8, cameraRef.near ?? 0);
+    const fadeM = Math.max(0.001, cfg().trailCameraFadeM ?? 0.6);
+    return Math.max(0, Math.min(1, (nearestDepth - minDepth) / fadeM));
+  }
+
   function applyFadeIn(mesh, now) {
     const spawnAt = mesh.userData.spawnAt ?? now;
     const target = mesh.userData.targetOpacity ?? 1;
     const t = Math.min(1, (now - spawnAt) / FADE_IN_MS);
-    let proximity = 1;
-    if (cameraRef && cameraPoint) {
-      cameraPoint.copy(mesh.position);
-      cameraRef.worldToLocal(cameraPoint);
-      const minDepth = cfg().trailMinCameraDepthM ?? 0.8;
-      const fadeM = Math.max(0.001, cfg().trailCameraFadeM ?? 0.6);
-      proximity = Math.max(0, Math.min(1, (-cameraPoint.z - minDepth) / fadeM));
-    }
+    const proximity = validateArrowDirection(mesh) ? cameraProximity(mesh) : 0;
     mesh.visible = proximity > 0;
     if (window.FplacesTrailDiagnostics?.enabled) window.FplacesTrailDiagnostics.depthChanged(mesh, now);
     const opacity = target * (0.25 + 0.75 * t) * proximity;
@@ -372,6 +444,8 @@
     pathKeyCache = null;
     cameraRef = null;
     cameraPoint = null;
+    directionOrigin = null;
+    directionTip = null;
     spawnedKeys = new Set();
     pulsePhase = 0;
     lastPulseAt = 0;
@@ -428,7 +502,8 @@
       cameraAlongM: camAlong, selectedAlongM: findAlong, selectedSource: navAlong != null ? 'navigation' : 'camera',
     });
 
-    const { totalLen } = buildSegmentTable(points);
+    const { segments, totalLen } = buildSegmentTable(points);
+    if (!segments.length || !Number.isFinite(floorY)) { reset(scene, 'invalid-route'); return null; }
     const density = resolveTrailDensity(findAlong, totalLen);
     const remaining = Math.max(0, totalLen - findAlong);
     const destRevealM = cfg().destinationRevealRemainingM ?? 8;

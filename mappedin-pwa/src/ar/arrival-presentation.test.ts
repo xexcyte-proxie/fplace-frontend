@@ -4,14 +4,14 @@ import { describe, expect, it, vi } from 'vitest';
 function fixture() {
   class Element {
     classes = new Set<string>(); attrs = new Map<string, string>(); dataset: Record<string, string> = {};
-    writes = 0; innerHTML = ''; text = ''; hidden = false;
-    focus = vi.fn(); events = new Map<string, () => void>();
+    writes = 0; innerHTML = ''; text = ''; hidden = false; inert = false;
+    focus = vi.fn(); events = new Map<string, (event?: any) => unknown>();
     get textContent() { return this.text; }
     set textContent(value: string) { this.text = value; this.writes++; }
     getAttribute(name: string) { return this.attrs.get(name) ?? null; }
     setAttribute(name: string, value: string) { this.attrs.set(name, value); this.writes++; }
-    addEventListener(name: string, callback: () => void) { this.events.set(name, callback); }
-    querySelector() { return null; }
+    addEventListener(name: string, callback: (event?: any) => unknown) { this.events.set(name, callback); }
+    querySelector(_selector: string): Element | null { return null; }
     classList = {
       contains: (name: string) => this.classes.has(name),
       add: (...names: string[]) => names.forEach(n => this.classes.add(n)),
@@ -20,8 +20,12 @@ function fixture() {
     };
   }
   const ids = ['live-nav', 'trip-footer', 'status', 'offPath', 'scan-overlay', 'arrival-card', 'arrival-dest', 'arrival-ok-btn',
-    'turn-text', 'distance-bar', 'turn-icon', 'fplaces-calibrate-btn', 'lv-chrome', 'lv-back-btn', 'lv-map-btn', 'lv-end-nav-btn', 'lv-sheet-toggle'];
+    'turn-text', 'distance-bar', 'turn-icon', 'fplaces-calibrate-btn', 'lv-chrome', 'lv-back-btn', 'lv-map-btn', 'lv-end-nav-btn', 'lv-sheet-toggle',
+    'lv-sheet-chevron', 'lv-sheet-body', 'lv-bottom-sheet', 'lv-dest-row'];
   const elements = Object.fromEntries(ids.map(id => [id, new Element()]));
+  const html = readFileSync(new URL('../../../ar-nav/index.html', import.meta.url), 'utf8');
+  elements['trip-footer'].classList.add(...html.match(/id="trip-footer" class="([^"]+)"/)![1].split(' '));
+  elements['trip-footer'].querySelector = selector => elements[selector.slice(1)] ?? null;
   elements['arrival-card'].classList.add('hidden'); elements['arrival-card'].setAttribute('aria-hidden', 'true');
   const body = new Element(); let message: (event: unknown) => void;
   let started = true;
@@ -79,6 +83,53 @@ describe('confirmed arrival presentation', () => {
     expect(h.elements['arrival-dest'].textContent).toBe('<img src=x>'); expect(h.elements['arrival-dest'].innerHTML).toBe('');
     h.elements['arrival-ok-btn'].events.get('click')!();
     expect(h.c.parent.postMessage).toHaveBeenCalledWith({ type: 'fplaces_ar_arrived_done' }, h.c.location.origin);
+  });
+});
+
+describe('AR bottom sheet controls', () => {
+  const tap = (h: ReturnType<typeof fixture>, id: string) => {
+    const event = { preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    h.elements[id].events.get('click')!(event);
+    return event;
+  };
+  const expectCollapsed = (h: ReturnType<typeof fixture>, collapsed: boolean) => {
+    expect(h.elements['trip-footer'].classList.contains('lv-bottom--collapsed')).toBe(collapsed);
+    for (const id of ['lv-sheet-toggle', 'lv-sheet-chevron']) {
+      expect(h.elements[id].getAttribute('aria-expanded')).toBe(String(!collapsed));
+      expect(h.elements[id].getAttribute('aria-label')).toBe(collapsed ? 'Expand trip details' : 'Collapse trip details');
+    }
+    expect(h.elements['lv-sheet-body'].inert).toBe(collapsed);
+    expect(h.elements['lv-sheet-body'].getAttribute('aria-hidden')).toBe(String(collapsed));
+  };
+
+  it('starts collapsed and expands and collapses from the chevron without bubbling into a second toggle', () => {
+    const h = fixture(); h.update(false); expectCollapsed(h, true);
+    const event = tap(h, 'lv-sheet-chevron'); expectCollapsed(h, false);
+    expect(event.preventDefault).toHaveBeenCalledOnce(); expect(event.stopPropagation).toHaveBeenCalledOnce();
+    tap(h, 'lv-sheet-chevron'); expectCollapsed(h, true);
+    const html = readFileSync(new URL('../../../ar-nav/index.html', import.meta.url), 'utf8');
+    expect(html).toMatch(/<button\b[^>]*id="lv-sheet-chevron"[^>]*aria-controls="lv-sheet-body"/);
+  });
+
+  it('keeps the grabber and chevron in sync across repeated taps and HUD updates', () => {
+    const h = fixture();
+    for (let i = 0; i < 12; i++) {
+      tap(h, i % 2 ? 'lv-sheet-chevron' : 'lv-sheet-toggle');
+      for (let j = 0; j < 10; j++) h.update(false);
+      expectCollapsed(h, i % 2 === 1);
+    }
+  });
+
+  it('retains swipe gestures and lets the destination row reopen the sheet', () => {
+    const h = fixture(), sheet = h.elements['lv-bottom-sheet'];
+    sheet.events.get('touchstart')!({ touches: [{ clientY: 100 }] });
+    sheet.events.get('touchend')!({ changedTouches: [{ clientY: 180 }] });
+    expectCollapsed(h, true);
+    tap(h, 'lv-dest-row'); expectCollapsed(h, false);
+    tap(h, 'lv-sheet-chevron'); expectCollapsed(h, true);
+    sheet.events.get('touchstart')!({ touches: [{ clientY: 180 }] });
+    sheet.events.get('touchend')!({ changedTouches: [{ clientY: 100 }] });
+    expectCollapsed(h, false);
   });
 });
 

@@ -111,7 +111,7 @@ describe('deterministic visibility sequences', () => {
     expect(events('remove').every((e: any) => e.reason === 'arrival-window')).toBe(true);
   });
   it('clears on tracking loss and requires explicit valid recovery', () => {
-    const { c, load, scene, extend, events } = setup();
+    const { c, load, scene, extend, events, advance } = setup();
     load('anchorEngine'); load('spatial-alignment');
     c.__fplacesNavigator.route = { pathCoordinates: [{}, {}] }; c.__fplacesNavigator.getTargetBearingDegrees = () => 0;
     c.__fplacesXrScene = scene; c.__fplacesXrCamera = {}; c.FplacesCameraStart = { isStarted: () => true };
@@ -121,6 +121,8 @@ describe('deterministic visibility sequences', () => {
     extend(); c.FplacesSpatialAlignment.observe('NORMAL'); c.FplacesSpatialAlignment.observe('LIMITED');
     expect(scene.children).toHaveLength(0);
     c.FplacesSpatialAlignment.observe('NORMAL'); expect(c.FplacesSpatialAlignment.canCalibrate(false)).toBe(false);
+    expect(c.FplacesSpatialAlignment.canCalibrate(true)).toBe(false);
+    for (let i = 0; i < 3; i++) { advance(250); c.FplacesSpatialAlignment.observe('NORMAL'); }
     expect(c.FplacesSpatialAlignment.canCalibrate(true)).toBe(true);
     c.FplacesAnchorEngine.calibrate({ latitude: 0, longitude: 0 }); c.FplacesSpatialAlignment.calibrated();
     expect(extend().children.length).toBeGreaterThan(0);

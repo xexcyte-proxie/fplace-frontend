@@ -57,8 +57,9 @@
       this.slamOriginZ = Number.isFinite(alignment?.slamZ) ? Number(alignment.slamZ) : 0;
       this.ground = Object.freeze({
         y: alignment?.groundY ?? 0,
-        kind: alignment?.groundKind === 'estimated-origin-height' || alignment?.groundY == null
-          ? 'estimated-origin-height' : 'user-height-estimate',
+        kind: alignment?.groundY == null ? 'estimated-origin-height'
+          : ['estimated-origin-height', 'estimated-camera-height'].includes(alignment?.groundKind)
+            ? alignment.groundKind : 'user-height-estimate',
         normal: Object.freeze({ x: 0, y: 1, z: 0 }),
         floorId: alignment?.floorId ?? null,
         physicallyVerified: false,

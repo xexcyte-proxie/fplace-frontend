@@ -42,13 +42,18 @@
 
   function setSheetCollapsed(collapsed) {
     const footer = tripFooter();
-    const toggle = sheetToggle();
     if (!footer) return;
 
     footer.classList.toggle('lv-bottom--collapsed', collapsed);
-    if (toggle) {
+    for (const toggle of [sheetToggle(), document.getElementById('lv-sheet-chevron')]) {
+      if (!toggle) continue;
       toggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
       toggle.setAttribute('aria-label', collapsed ? 'Expand trip details' : 'Collapse trip details');
+    }
+    const body = document.getElementById('lv-sheet-body');
+    if (body) {
+      body.inert = collapsed;
+      body.setAttribute('aria-hidden', collapsed ? 'true' : 'false');
     }
   }
 
@@ -64,11 +69,14 @@
     if (!footer || !toggle || toggle.dataset.bound) return;
     toggle.dataset.bound = '1';
 
-    toggle.addEventListener('click', (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      toggleSheet();
-    });
+    for (const control of [toggle, document.getElementById('lv-sheet-chevron')]) {
+      control?.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleSheet();
+      });
+    }
+    setSheetCollapsed(isSheetCollapsed());
 
     destRow?.addEventListener('click', () => {
       if (isSheetCollapsed()) toggleSheet();

@@ -6,7 +6,7 @@
 
   window.FPLACES_AR_CONFIG = {
     /** Bumped when AR camera/SLAM boot changes - check console on load. */
-    buildId: "20261031-arrival-parity-v1",
+    buildId: "20261119-tracking-settle-v1",
     eighthWallAppKey: "",
     xrMode: "auto",
     arrowDistanceM: 2.5,
@@ -37,10 +37,14 @@
     trailTangentSampleM: 0.75,
     /** Do not blend across corners sharper than this angle. */
     trailTangentMaxTurnDeg: 35,
-    /** Keep fixed positions; fade/hide near the camera, never billboard. */
+    /** Keep fixed positions; fade/hide the whole mesh near the camera, never billboard. */
     trailMinCameraDepthM: 0.8,
     trailCameraFadeM: 0.6,
     trailMembershipStableMs: 180, // Stable slot set before noncritical creation/removal.
+    /** Initial SLAM floor estimate, measured down from the camera at alignment. */
+    estimatedCameraHeightM: 1.5,
+    /** Fresh NORMAL tracking must persist before committing a new world anchor. */
+    trackingSettleMs: 750,
     groundOffsetM: 0.04, // Above the estimated horizontal walking surface.
     /** Sliding trail; retain meshes until their grid marks leave the window. */
     useIncrementalPath: true,
