@@ -24,7 +24,8 @@ const FIELDS = new Set(['navigationAuthority', 'simulationSequence', 'mode', 'bu
   'arrowMaxMoveMm', 'arrowMaxYawDeg', 'arMode', 'engineVersion',
   // 2D -> AR channel trace (ar.channel).
   'side', 'kind', 'seq', 'error', 'origin', 'expectedOrigin', 'protocol', 'hasRoute', 'hasProgress', 'attempt', 'connected',
-  'received', 'lastSeq', 'droppedStale', 'droppedInvalid', 'droppedOtherSession', 'held']);
+  'received', 'lastSeq', 'droppedStale', 'droppedInvalid', 'droppedOtherSession', 'held',
+  'label', 'nextLabel', 'stepIndex', 'distanceToNextMeters', 'positionReliable']);
 for (const key of [...Object.keys(PHYSICAL_WALK_TUNING.movement), ...Object.keys(PHYSICAL_WALK_TUNING.interpolation)]) FIELDS.add(key);
 for (const role of ['raw', 'accepted', 'interpolated', 'sdk', 'model', 'candidate', 'projected', 'anchor', 'routeStart', 'green', 'lastDrawn', 'animationStart', 'callback']) {
   FIELDS.add(`${role}Latitude`); FIELDS.add(`${role}Longitude`);

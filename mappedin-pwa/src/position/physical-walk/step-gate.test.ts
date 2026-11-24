@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PhysicalWalkNavigation } from './navigation';
 import { StepDetector, type MotionStatus } from './step-detector';
 import { offset } from './transform';
@@ -8,7 +8,7 @@ const anchor = { latitude: 0, longitude: 0, floorId: 'g' };
 const pt = (east: number, north: number) => ({ ...offset(anchor, { east, north }), floorId: 'g' });
 const physical = { latitude: 6.5, longitude: 3.4 };
 const sessions: PhysicalWalkNavigation[] = [];
-afterEach(() => { sessions.forEach(s => s.end()); sessions.length = 0; });
+afterEach(() => { sessions.forEach(s => s.end()); sessions.length = 0; vi.unstubAllGlobals(); });
 
 /** Seconds 1..40 after origin capture; `walking(s)` says whether steps are detected at that second. */
 function run(trace: (s: number) => { e: number; n: number }, walking: (s: number) => boolean, gate = true) {
@@ -158,5 +158,38 @@ describe('debug log coverage', () => {
     for (let i = 0; i < 400; i++) detector.sample(0, 0, 9.81 + 3 * Math.sin(2 * Math.PI * 1.8 * (i / 50)), i * 20);
     const types = new Set(JSON.parse(nav.recorder.report()).events.map((e: { type: string }) => e.type));
     expect(types).toContain('motion.sensor-ready'); expect(types).toContain('step.detected'); expect(types).toContain('motion.window');
+  });
+});
+
+describe('walk survives the page hiding and starts before GPS is ready', () => {
+  function guidedWithDocument() {
+    let now = 1000; let visibility = 'visible'; let onVisibility: (() => void) | null = null;
+    vi.stubGlobal('document', { get visibilityState() { return visibility; },
+      addEventListener: (t: string, f: () => void) => { if (t === 'visibilitychange') onVisibility = f; }, removeEventListener: () => {} });
+    const gate = { motion: 'still' as MotionStatus, walkedSteps: 0, onStep: null as (() => void) | null, status() { return this.motion; } };
+    const nav = new PhysicalWalkNavigation({ acquire() {}, release() {}, render() {}, progress() {} }, () => now, gate); sessions.push(nav);
+    nav.start({ sessionId: 'v', mapId: 'm', floorId: 'g', anchor }, { pathCoordinates: [anchor, pt(60, 0)], durationSeconds: 50 } as RoutePayload,
+      { watchPosition: () => 1, clearWatch() {} } as unknown as Geolocation, 'route-guided');
+    const step = (t: number) => { now = t; gate.motion = 'stepping'; gate.walkedSteps++; gate.onStep?.(); };
+    const setVisibility = (v: string, t: number) => { now = t; visibility = v; onVisibility?.(); };
+    return { nav, step, setVisibility };
+  }
+  it('counts steps before GPS has captured a start point', () => {
+    const h = guidedWithDocument();
+    h.step(1100); h.step(1600);
+    expect(h.nav.metrics!.alongMeters).toBeCloseTo(1.4, 5);
+    expect(h.nav.progressSnapshot!.positionReliable).toBe(true);
+  });
+  it('a brief page hide pauses the walk (no steps counted) and resumes with progress kept', () => {
+    const h = guidedWithDocument();
+    h.step(1100); h.step(1600);
+    h.setVisibility('hidden', 2000);
+    expect(h.nav.running).toBe(true);
+    h.step(2200); h.step(2400);
+    expect(h.nav.metrics!.alongMeters).toBeCloseTo(1.4, 5);
+    h.setVisibility('visible', 2700);
+    h.step(3000);
+    expect(h.nav.running).toBe(true);
+    expect(h.nav.metrics!.alongMeters).toBeCloseTo(2.1, 5);
   });
 });

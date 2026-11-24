@@ -41,9 +41,21 @@ export class PhysicalWalkNavigation {
   private lastMotion: string | null = null;
   private sessionId = '';
   private routeSignature = '';
+  /** True while the page is hidden: steps are not counted, progress is kept. */
+  private paused = false;
   private visibilityHandler = () => {
-    if (this.mode === 'route-guided' && document.visibilityState === 'hidden') {
-      this.end(); this.status = 'Route-Guided Physical Walk paused in background — restart to capture a new origin';
+    if (this.mode !== 'route-guided' || !this.running) return;
+    const hidden = document.visibilityState === 'hidden';
+    if (hidden && !this.paused) {
+      this.paused = true;
+      this.recorder.record('walk.paused', { reason: 'page-hidden', alongMeters: this.guided?.progress ?? null }, this.clock());
+      this.update();
+    } else if (!hidden && this.paused) {
+      this.paused = false;
+      // Anything counted while hidden is not trusted walking distance.
+      this.stepsCommitted = this.stepsCalibrated = this.steps?.walkedSteps ?? this.stepsCommitted;
+      this.recorder.record('walk.resumed', { reason: 'page-visible', alongMeters: this.guided?.progress ?? null }, this.clock());
+      this.update();
     }
   };
   private startedAt = 0;
@@ -62,7 +74,11 @@ export class PhysicalWalkNavigation {
   get progressSnapshot(): NavigationProgressSnapshot | null {
     if (!this.running || !this.guided || !this.route) return null;
     const point = this.guided.at();
-    return { positionReliable: this.session.snapshot(this.clock()).positionFresh,
+    const motion = this.steps?.status(this.clock()) ?? 'unavailable';
+    // Step-driven walks depend on the motion sensor, not GPS freshness.
+    const positionReliable = motion !== 'unavailable' ? motion !== 'waiting' && !this.paused
+      : this.session.snapshot(this.clock()).positionFresh;
+    return { positionReliable,
       alongPathMeters: this.guided.progress, routeTraveledMeters: this.guided.progress,
       routeRemainingMeters: this.guided.remaining, routeSimulating: false,
       routeSimulationComplete: this.guided.arrived, latitude: point.latitude, longitude: point.longitude,
@@ -91,7 +107,7 @@ export class PhysicalWalkNavigation {
     if (this.guided && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
       this.status = 'Route-Guided Physical Walk requires a visible page — restart when foregrounded'; return;
     }
-    this.guidedSequence = 0; this.publishSequence = 0; this.stepSequence = 0; this.lastMotion = null;
+    this.guidedSequence = 0; this.publishSequence = 0; this.stepSequence = 0; this.lastMotion = null; this.paused = false;
     this.strideMeters = PHYSICAL_WALK_TUNING.stride.defaultMeters;
     this.routeSignature = JSON.stringify(route.pathCoordinates);
     if (this.guided) options = { ...options, anchor: this.guided.path[0] };
@@ -222,7 +238,7 @@ export class PhysicalWalkNavigation {
     metrics.remainingSeconds = engine.remaining / ROUTE_GUIDED_WALK_SPEED_MPS;
     metrics.speedMps = !engine.arrived && snapshot.positionFresh ? ROUTE_GUIDED_WALK_SPEED_MPS : 0;
     metrics.eta = snapshot.positionFresh ? now + metrics.remainingSeconds * 1000 : null;
-    if (!this.startedAt && snapshot.acceptedPosition) this.startedAt = now;
+    if (!this.startedAt && (snapshot.acceptedPosition || committed > 0)) this.startedAt = now;
     metrics.elapsedSeconds = this.startedAt ? (now - this.startedAt) / 1000 : 0;
     if (newlyAccepted) this.recorder.record('route-guided.distance', {
       candidateMeters: event?.meters, committedMeters: committed, physicalMeters: engine.totalWalked,
@@ -230,8 +246,11 @@ export class PhysicalWalkNavigation {
       accuracy: snapshot.observation?.accuracy, observationFresh: snapshot.observationFresh,
       fixTimestamp: event?.timestamp, fixAgeMs: event ? now - event.timestamp : null,
       movementEvidence: snapshot.movementEvidence }, now);
-    if (committed > 0 && snapshot.acceptedPosition) {
-      this.host.render({ ...snapshot.acceptedPosition, ...point });
+    if (committed > 0) {
+      // Steps move the dot even before GPS has captured a start point.
+      const base: VenueFix = snapshot.acceptedPosition ?? { ...point, east: 0, north: 0, accuracy: 30, timestamp: now,
+        source: 'physical-gps-transformed', physicalSource: 'gps', sessionId: this.sessionId, floorId: point.floorId ?? '' };
+      this.host.render({ ...base, ...point });
       this.recorder.record('route-guided.commit', { candidateMeters: event?.meters, committedMeters: committed,
         physicalMeters: engine.totalWalked, alongMeters: engine.progress, routeLength: engine.length,
         remainingMeters: engine.remaining, segmentIndex: point.segmentIndex, venueLatitude: point.latitude,
@@ -240,6 +259,7 @@ export class PhysicalWalkNavigation {
         reason: engine.arrived ? 'credible-walking-distance-reached-route-end' : 'accepted-walking-distance' }, now);
     }
     if (engine.arrived) { this.session.end(now); if (this.timer) clearInterval(this.timer); this.timer = null; this.status = 'Route-Guided Physical Walk arrived — held at route end'; }
+    else if (this.paused) this.status = 'Route-Guided Physical Walk paused while the app is hidden — progress kept';
     else this.status = `Route-Guided Physical Walk · simulated route-guided walk · ${this.status}`;
     this.host.progress({ ...metrics }, point);
     this.positionAudit?.sample(metrics);
@@ -265,8 +285,8 @@ export class PhysicalWalkNavigation {
     }
     const steps = count - this.stepsCommitted;
     this.stepsCommitted = count;
-    // Steps before the origin is captured are not part of this walk.
-    if (steps <= 0 || !snapshot.acceptedPosition) return 0;
+    // Steps count from the start of the walk; GPS only calibrates the stride.
+    if (steps <= 0 || this.paused) return 0;
     const committed = engine.commit({ sequence: ++this.stepSequence, meters: steps * this.strideMeters, timestamp: now });
     this.recorder.record('step.commit', { steps, strideMeters: this.strideMeters, committedMeters: committed, alongMeters: engine.progress }, now);
     return committed;

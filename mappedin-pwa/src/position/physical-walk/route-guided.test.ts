@@ -90,11 +90,12 @@ describe('route-guided physical integration', () => {
   it('stops when active route geometry changes', () => {
     const h = harness(); h.selected.pathCoordinates[1].latitude += 0.0001; h.nav.update(); expect(h.nav.running).toBe(false);
   });
-  it('ends on background and requires a new origin', () => {
+  it('pauses on background (keeping the session and GPS watch) instead of ending', () => {
     const listeners = new Map<string, () => void>();
     const doc = { visibilityState: 'visible', addEventListener: vi.fn((name, cb) => listeners.set(name, cb)), removeEventListener: vi.fn() };
     vi.stubGlobal('document', doc); const h = harness(); doc.visibilityState = 'hidden'; listeners.get('visibilitychange')!();
-    expect(h.nav.running).toBe(false); expect(h.geo.clearWatch).toHaveBeenCalledWith(1);
+    expect(h.nav.running).toBe(true); expect(h.geo.clearWatch).not.toHaveBeenCalled();
+    expect(h.nav.status).toContain('paused');
   });
 });
 

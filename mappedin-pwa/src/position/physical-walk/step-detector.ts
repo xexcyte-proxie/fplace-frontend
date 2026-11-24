@@ -21,8 +21,12 @@ export const STEP_TUNING = Object.freeze({
   minStepIntervalMs: 250,
   /** A single bump is not walking. */
   stepsToStart: 2,
-  /** Step peak: smoothed magnitude this far above the gravity baseline (m/s²). */
-  riseMps2: 1.2,
+  /**
+   * Step peak: smoothed magnitude this far above the gravity baseline (m/s²).
+   * Estimate from one phone test: walking with the phone held up for AR peaked at
+   * ~0.5–1.0 m/s² (below the old 1.2); standing still stayed under ~0.4.
+   */
+  riseMps2: 0.7,
   /** Re-arm once the signal falls back to the baseline. */
   fallMps2: 0,
   /** Gravity/baseline tracker (slow) and signal smoother (fast), per sample. */
