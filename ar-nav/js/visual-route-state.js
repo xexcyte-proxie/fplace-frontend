@@ -2,8 +2,7 @@
 (function () {
   const finite = (n) => typeof n === 'number' && Number.isFinite(n);
   function along(nav) {
-    return [nav?._authoritativeAlongPathM, nav?._displayAlongPathM,
-      nav?.snappedOnPath?.distanceAlongPathMeters].find(finite) ?? 0;
+    return finite(nav?.alongMeters) ? nav.alongMeters : 0;
   }
   function prepare(route) {
     // Entire accepted payload includes version, every interior point and leg metadata.

@@ -6,8 +6,20 @@
   const cfg = window.FPLACES_AR_CONFIG || {};
   const DBG = () => window.FplacesArDebug;
   const SLOG = () => window.FplacesSlamDiagnostics;
-  const navigatorInstance = new window.FplacesRouteNavigator();
+  // AR only displays what the 2D layer sends over the versioned channel.
+  const navigatorInstance = new window.FplacesNavigationStore();
   window.__fplacesNavigator = navigatorInstance;
+  const channel = window.FplacesArChannel;
+  channel?.on('route', (route) => window.FplacesRouteBridge?.applyRoute?.(route, 'channel'));
+  channel?.on('guidance', (guidance) => navigatorInstance.applyGuidance(guidance));
+  channel?.on('progress', (progress) => navigatorInstance.applyProgress(progress));
+  channel?.on('reset', () => {
+    window.fplacesActiveRoute = null;
+    window.__fplacesActiveRouteFp = null;
+    navigatorInstance.setRoute(null);
+    window.FplacesWorldRoute?.invalidate?.('navigation-reset');
+    window.FplacesSpatialAlignment?.syncButton?.();
+  });
 
   let started = false;
   let activeMode = null;

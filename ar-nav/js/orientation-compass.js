@@ -189,10 +189,6 @@
     rafId = requestAnimationFrame(tick);
     if (!lastNavigator) return;
 
-    if (lastNavigator.lastPosition) {
-      lastNavigator.ensureSnap?.();
-    }
-
     const state = lastNavigator.getState?.() || {};
     if (state.arrived) {
       if (rootEl) rootEl.style.display = "none";

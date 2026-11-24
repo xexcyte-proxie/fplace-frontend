@@ -75,31 +75,10 @@ export class NavigationStateSynchronizer {
   }
 }
 
-/**
- * Orchestrates route delivery with acknowledgement and retry.
- */
+/** Hands routes to the versioned AR channel (no acknowledgements or retries needed). */
 export class RouteSynchronizationManager {
-  private pendingAck: {
-    routeId: string;
-    routeVersion: number;
-    resolve: (result: RouteDeliveryResult) => void;
-    timer: ReturnType<typeof setTimeout>;
-  } | null = null;
-
   deliverRoute(payload: Record<string, unknown>): Promise<RouteDeliveryResult> {
     return deliverRouteWithRetry(payload);
-  }
-
-  handleAck(routeId: string, routeVersion: number, accepted: boolean): void {
-    if (
-      this.pendingAck &&
-      this.pendingAck.routeId === routeId &&
-      this.pendingAck.routeVersion === routeVersion
-    ) {
-      clearTimeout(this.pendingAck.timer);
-      this.pendingAck.resolve({ accepted, routeId, routeVersion, source: 'ack' });
-      this.pendingAck = null;
-    }
   }
 }
 

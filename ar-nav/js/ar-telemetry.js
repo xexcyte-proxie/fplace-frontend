@@ -140,7 +140,7 @@
         arrowMaxMoveMm: Math.round(maxMoveMm * 10) / 10,
         arrowMaxYawDeg: Math.round(maxYawDeg * 10) / 10,
         arMode: window.__fplacesArMode ?? null,
-        alongMeters: nav?._authoritativeAlongPathM ?? null,
+        alongMeters: nav?.alongMeters ?? null,
         engineVersion: window.FplacesEngineLoader?.engine?.version ?? null,
         droppedLogs,
       },

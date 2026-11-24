@@ -259,10 +259,8 @@
 
   function resolveNavigatorAlongM(points) {
     const nav = window.__fplacesNavigator;
-    let along =
-      finiteAlong(nav?._authoritativeAlongPathM) ??
-      finiteAlong(nav?._displayAlongPathM) ??
-      finiteAlong(nav?.snappedOnPath?.distanceAlongPathMeters);
+    // Committed 2D progress is the only progress source.
+    let along = finiteAlong(nav?.alongMeters);
 
     if (along == null) return null;
     along -= cachedRouteInput?.startAlong ?? 0;
@@ -304,9 +302,8 @@
   function resolveStartAlongM(points, camera) {
     const nav = resolveNavigatorAlongM(points);
     const cam = resolveCameraAlongM(points, camera);
-    visualAlong = window.__fplacesNavigator?.isParentPhysicalWalkAuthority?.()
-      ? (nav ?? 0)
-      : window.FplacesVisualRouteState?.reconcile(visualAlong, nav, cam) ?? nav ?? cam ?? 0;
+    // 2D owns progress; the camera never moves the trail window (see Phase 2 pose corrections).
+    visualAlong = nav ?? 0;
     if (window.FplacesTrailDiagnostics?.enabled) window.FplacesTrailDiagnostics.progress({
       cameraAlongM: cam, navigationLocalAlongM: nav, visualAlongM: visualAlong,
       source: nav != null ? 'navigation' : 'camera',
@@ -693,8 +690,7 @@
       updateRibbonAnimation();
       const resolvedFloor =
         floorId ||
-        window.__fplacesNavigator?._trackedFloorId ||
-        window.__fplacesNavigator?.lastPosition?.floorId ||
+        window.__fplacesNavigator?.floorId ||
         null;
       const cam = camera || window.__fplacesXrCamera;
       updateLeadingArrow(scene, cam, resolvedFloor);

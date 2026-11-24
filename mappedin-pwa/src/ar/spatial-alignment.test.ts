@@ -18,15 +18,15 @@ function setup({ settled = true } = {}) {
   c.FplacesSlamPose = { deactivate: vi.fn(), calibrate: vi.fn() };
   const scene = new THREE.Group();
   const camera = { position: new THREE.Vector3(0, 1.5, 0), worldToLocal: (point: any) => point };
-  const nav: any = { route: route(), _trackedFloorId: 'A', _authoritativeAlongPathM: 0,
-    _displayAlongPathM: 0, getState: () => ({ arrived: nav.arrived }),
+  // Minimal stand-in for the AR navigation store (2D progress + floor only).
+  const nav: any = { route: route(), floorId: 'A', alongMeters: 0, getState: () => ({ arrived: nav.arrived }),
     getTargetBearingDegrees: () => 0,
-    ensureSnap: () => ({ ...geo(0, 0), distanceAlongPathMeters: nav._authoritativeAlongPathM }) };
+    getDisplaySnap: () => ({ ...geo(0, 0), distanceAlongPathMeters: nav.alongMeters }) };
   c.__fplacesNavigator = nav;
   c.__fplacesXrScene = scene; c.__fplacesXrCamera = camera;
   c.FplacesCameraStart = { isStarted: () => true };
   c.FplacesWorldRoute.attach({ THREE, scene, camera });
-  const calibrate = (groundY = 0) => c.FplacesAnchorEngine.calibrate(geo(0, 0), { groundY, floorId: nav._trackedFloorId });
+  const calibrate = (groundY = 0) => c.FplacesAnchorEngine.calibrate(geo(0, 0), { groundY, floorId: nav.floorId });
   calibrate();
   const settleTracking = () => {
     c.FplacesSpatialAlignment.observe('NORMAL');
@@ -92,7 +92,7 @@ describe('world route lifecycle', () => {
   });
   it('clears on a floor change and rebuilds only after calibration on the new floor', () => {
     const { c, nav, build, trail, calibrate } = setup(); build();
-    nav.route = { pathCoordinates: [geo(0, 0, 'B'), geo(0, -40, 'B')] }; nav._trackedFloorId = 'B';
+    nav.route = { pathCoordinates: [geo(0, 0, 'B'), geo(0, -40, 'B')] }; nav.floorId = 'B';
     build(); expect(trail()).toBeUndefined(); expect(c.FplacesAnchorEngine.isCalibrated).toBe(false);
     calibrate(-2); c.FplacesWorldRoute.ensureRibbon(); expect(trail()).toBeTruthy();
   });
@@ -109,10 +109,10 @@ describe('world route lifecycle', () => {
   it('uses section-local progress and does not show a goal at a floor connector', () => {
     const { c, nav, build, trail, scene } = setup();
     nav.route = { pathCoordinates: [geo(0, 0), geo(0, -20), geo(0, -20, 'B'), geo(0, -60, 'B')] };
-    nav._authoritativeAlongPathM = 15; build();
+    nav.alongMeters = 15; build();
     expect(scene.getObjectByName(c.FplacesIncrementalPath.DESTINATION_GROUP_NAME)).toBeUndefined();
-    nav._trackedFloorId = 'B'; c.FplacesWorldRoute.ensureRibbon();
-    c.FplacesAnchorEngine.calibrate(geo(0, 0), { groundY: 0 }); nav._authoritativeAlongPathM = 25;
+    nav.floorId = 'B'; c.FplacesWorldRoute.ensureRibbon();
+    c.FplacesAnchorEngine.calibrate(geo(0, 0), { groundY: 0 }); nav.alongMeters = 25;
     c.FplacesWorldRoute.ensureRibbon();
     expect(trail().children[0].userData.alongM).toBe(6);
   });
@@ -156,9 +156,9 @@ describe('ground reference and tracking gate', () => {
     c.FPLACES_AR_CONFIG.groundOffsetM = .02; expect(anchor.instance.getGroundY()).toBeCloseTo(-1.18);
   });
   it.each(['Tracking interrupted.', 'Camera paused.', 'Camera resumed.', 'World frame changed.'])('hides stale geometry on %s and requires manual recovery', reason => {
-    const { c, nav, build, trail, settleTracking } = setup(); build(); nav._authoritativeAlongPathM = 12;
+    const { c, nav, build, trail, settleTracking } = setup(); build(); nav.alongMeters = 12;
     c.FplacesSpatialAlignment.observe('NORMAL'); c.FplacesSpatialAlignment.invalidate(reason);
-    expect(trail()).toBeUndefined(); expect(nav._authoritativeAlongPathM).toBe(12);
+    expect(trail()).toBeUndefined(); expect(nav.alongMeters).toBe(12);
     c.FplacesSpatialAlignment.observe('NORMAL'); expect(c.FplacesSpatialAlignment.canCalibrate(false)).toBe(false);
     expect(c.FplacesSpatialAlignment.canCalibrate(true)).toBe(false); settleTracking();
     expect(c.FplacesSpatialAlignment.canCalibrate(true)).toBe(true);
@@ -175,12 +175,12 @@ describe('ground reference and tracking gate', () => {
     c.FplacesSpatialAlignment.checkFreshness(); expect(trail()).toBeUndefined();
   });
   it('one-tap alignment preserves a valid ground estimate and parent progress', () => {
-    const { c, nav, camera } = setup(); nav._authoritativeAlongPathM = 12;
+    const { c, nav, camera } = setup(); nav.alongMeters = 12;
     c.FplacesAnchorEngine.calibrate(geo(0, 0), { groundY: .3, floorId: 'A' });
     c.FplacesSpatialAlignment.observe('NORMAL');
     expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
     expect(c.FplacesAnchorEngine.instance.ground.y).toBeCloseTo(.3);
-    expect(nav._authoritativeAlongPathM).toBe(12);
+    expect(nav.alongMeters).toBe(12);
     camera.position.y = 2; expect(c.FplacesAnchorEngine.instance.ground.y).toBeCloseTo(.3);
   });
 });
@@ -262,12 +262,11 @@ describe('calibration and route acceptance regression', () => {
     camera.position.y = 1.5;
     expect(c.executeDemoCalibrationFlow(manual)).toBe(true);
   });
-  it('rebuilds via the actual navigator setRoute acceptance path', () => {
+  it('rebuilds via the actual navigation store setRoute acceptance path', () => {
     const { c, trail } = setup();
-    vm.runInContext(readFileSync(new URL('../../../ar-nav/js/route-navigator.js', import.meta.url), 'utf8'), c);
-    c.FplacesArDebug.routeSummary = () => ({});
-    const nav = new c.FplacesRouteNavigator(); c.__fplacesNavigator = nav;
-    nav.notify = vi.fn(); nav.stopGps = vi.fn();
+    vm.runInContext(readFileSync(new URL('../../../ar-nav/js/navigation-store.js', import.meta.url), 'utf8'), c);
+    const nav = new c.FplacesNavigationStore(); c.__fplacesNavigator = nav;
+    nav.notify = vi.fn();
     nav.setRoute(route()); const first = trail(); expect(first).toBeTruthy();
     const next = route(2); next.pathCoordinates[1] = geo(5, -10);
     nav.setRoute(next); expect(trail()).not.toBe(first);
@@ -277,13 +276,13 @@ describe('calibration and route acceptance regression', () => {
 
 describe('one-tap alignment recovery', () => {
   it('rejects LIMITED tracking, then restores the trail with no height input after recovery', () => {
-    const { c, build, trail, nav, settleTracking } = setup(); build(); nav._authoritativeAlongPathM = 12;
+    const { c, build, trail, nav, settleTracking } = setup(); build(); nav.alongMeters = 12;
     c.FplacesSpatialAlignment.observe('LIMITED');
     expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(false);
     expect(trail()).toBeUndefined();
     settleTracking();
     expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
-    expect(trail()).toBeTruthy(); expect(nav._authoritativeAlongPathM).toBe(12);
+    expect(trail()).toBeTruthy(); expect(nav.alongMeters).toBe(12);
     expect(c.FplacesAnchorEngine.instance.ground.kind).toBe('estimated-camera-height');
     expect(c.FplacesAnchorEngine.instance.ground.physicallyVerified).toBe(false);
   });
@@ -434,7 +433,7 @@ describe('Align Route acceptance: direction, visibility and stable recovery', ()
 describe('source-branch automatic calibration safeguards', () => {
   function bootstrap() {
     const h = setup(), { c, nav } = h;
-    c.FplacesRouteNavigator = function () { return nav; };
+    c.FplacesNavigationStore = function () { return nav; };
     c.FPLACES_AR_CONFIG.xrMode = 'fallback'; c.FPLACES_AR_CONFIG.autoCalibrate = true;
     c.FplacesRouteBridge = { onRoute: vi.fn() };
     c.setTimeout = vi.fn(); c.setInterval = vi.fn(); c.addEventListener = vi.fn();
@@ -474,14 +473,14 @@ describe('AR malfunction detection', () => {
   }
   it('requires sustained AR/compass disagreement, then offers manual recovery without moving progress', () => {
     const { c, tick, button, nav } = driftSetup();
-    const progress = nav._authoritativeAlongPathM;
+    const progress = nav.alongMeters;
     c.FplacesSpatialAlignment.observe('NORMAL');
     tick(); c.FplacesSpatialAlignment.observe('NORMAL'); expect(button.hidden).toBe(true);
     for (let i = 0; i < 3; i++) { tick(); c.FplacesSpatialAlignment.observe('NORMAL'); }
     expect(c.FplacesSpatialAlignment.needsManual).toBe(true);
     expect(button.hidden).toBe(false);
     expect(c.FplacesAnchorEngine.isCalibrated).toBe(false);
-    expect(nav._authoritativeAlongPathM).toBe(progress);
+    expect(nav.alongMeters).toBe(progress);
     c.FplacesSpatialAlignment.calibrated(); expect(button.hidden).toBe(true);
   });
   it('does not flag a brief mismatch or an inaccurate compass', () => {
@@ -602,7 +601,7 @@ describe('Align route loading feedback', () => {
 
   it('holds the loading state until fresh tracking settles and then aligns once at unchanged route progress', async () => {
     const { c, nav, tick, button, click, paint, trail } = buttonSetup({ settled: false });
-    nav._authoritativeAlongPathM = 12;
+    nav.alongMeters = 12;
     const align = vi.spyOn(c, 'executeDemoCalibrationFlow');
     const pending = click(); paint(); paint(); await Promise.resolve();
     expect(button.textContent).toBe('Hold phone steady…'); expect(button.disabled).toBe(true);
@@ -613,7 +612,7 @@ describe('Align route loading feedback', () => {
       tick(250); c.FplacesSpatialAlignment.observe('NORMAL'); paint(); await Promise.resolve();
     }
     expect(await pending).toBe(true); expect(align).toHaveBeenCalledOnce();
-    expect(nav._authoritativeAlongPathM).toBe(12); expect(trail()).toBeTruthy();
+    expect(nav.alongMeters).toBe(12); expect(trail()).toBeTruthy();
     expect(button.textContent).toBe('Align route'); expect(button.disabled).toBe(false);
   });
 
@@ -683,24 +682,24 @@ describe('tracking settles before anchoring', () => {
 
   it('keeps existing arrows hidden during recovery and preserves committed progress and floor height', () => {
     const { c, nav, tick, build, trail, settleTracking } = setup(); const gate = c.FplacesSpatialAlignment;
-    nav._authoritativeAlongPathM = 12; build(); const original = trail();
+    nav.alongMeters = 12; build(); const original = trail();
     gate.observe('NORMAL', 'INITIALIZING'); expect(trail()).toBeUndefined();
     gate.observe('NORMAL'); tick(500); gate.observe('NORMAL');
     expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(false); expect(trail()).toBeUndefined();
     settleTracking(); expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
-    expect(trail()).not.toBe(original); expect(nav._authoritativeAlongPathM).toBe(12);
+    expect(trail()).not.toBe(original); expect(nav.alongMeters).toBe(12);
     expect(c.__fplacesXrCamera.position.y - c.FplacesAnchorEngine.instance.ground.y).toBeCloseTo(1.5);
   });
 
   it('discards the old alignment after a tracking gap even if the next status still says NORMAL', () => {
     const { c, nav, tick, build, trail, settleTracking } = setup(); const gate = c.FplacesSpatialAlignment;
-    nav._authoritativeAlongPathM = 12; build(); expect(trail()).toBeTruthy();
+    nav.alongMeters = 12; build(); expect(trail()).toBeTruthy();
     tick(1001); gate.observe('NORMAL');
     expect(trail()).toBeUndefined(); expect(c.FplacesAnchorEngine.isCalibrated).toBe(false);
     expect(gate.needsManual).toBe(true); expect(gate.canCalibrate(true)).toBe(false);
     settleTracking();
     expect(gate.canCalibrate(false)).toBe(false);
     expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
-    expect(trail()).toBeTruthy(); expect(nav._authoritativeAlongPathM).toBe(12);
+    expect(trail()).toBeTruthy(); expect(nav.alongMeters).toBe(12);
   });
 });

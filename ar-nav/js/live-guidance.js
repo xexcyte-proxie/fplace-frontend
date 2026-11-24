@@ -1,123 +1,102 @@
 /**
- * Domain: Live View primary instruction from heading alignment + progress.
- * Pure; no DOM. Main instructions correct facing relative to the current path.
+ * Live View instruction card. Pure display of 2D guidance; no DOM.
+ *
+ * The main card shows the upcoming step exactly as the 2D layer produced it (its
+ * label, icon and distance). The only thing AR adds is a phone-pointing hint
+ * ("Point your phone left toward the path"), because only AR knows where the
+ * camera faces. AR never words, advances or completes a step itself.
  */
 (function (root) {
   const ALIGN_THRESHOLD_DEG = 18;
   const AROUND_DEG = 135;
-  const ARRIVE_THRESHOLD_M = 3;
 
-  /**
-   * @param {{
-   *   arrived?: boolean,
-   *   destinationName?: string | null,
-   *   alignmentDeltaDeg?: number | null,
-   *   distanceToTargetMeters?: number | null,
-   *   remainingMeters?: number | null,
-   *   alignThresholdDeg?: number,
-   *   arriveThresholdM?: number,
-   * }} input
-   */
-  function straightDistanceLabel(meters) {
-    if (meters == null) return 'Follow the route';
-    // Reaching a guidance target does not itself confirm destination arrival.
-    if (meters < 1) return 'Follow the path';
-    return `Continue for ${Math.round(meters)} m`;
+  function rounded(meters) {
+    return Math.max(0, Math.round(meters));
   }
 
-  function resolveLiveGuidance(input) {
-    const destinationName = input.destinationName || 'destination';
-    const distRaw = input.distanceToTargetMeters;
-    const dist = distRaw != null && Number.isFinite(distRaw) ? Math.max(0, distRaw) : null;
-    const delta =
-      input.alignmentDeltaDeg != null && Number.isFinite(input.alignmentDeltaDeg)
-        ? input.alignmentDeltaDeg
-        : null;
-    const alignThreshold =
-      input.alignThresholdDeg != null ? input.alignThresholdDeg : ALIGN_THRESHOLD_DEG;
+  function upcoming(guidance, destination) {
+    if (guidance.next) return { primary: { label: guidance.next.label, symbol: guidance.next.symbol }, toDestination: false };
+    if (guidance.symbol === 'flag') return { primary: { label: guidance.label, symbol: 'flag' }, toDestination: true };
+    return { primary: { label: `Continue to ${destination}`, symbol: 'straight' }, toDestination: true };
+  }
 
-    if (input.arrived) {
-      return {
-        primary: {
-          label: `Arrived at ${destinationName}`,
-          symbol: 'flag',
-        },
-        then: null,
-        distanceLabel: 'You have reached your destination',
-        distanceMeters: 0,
-        alignmentDelta: null,
-        distToTurn: distRaw ?? 0,
-      };
+  function distanceLabel(meters, toDestination, destination) {
+    if (meters == null || !Number.isFinite(meters)) return 'Follow the route';
+    if (toDestination) return meters < 1 ? `Arriving at ${destination}` : `${rounded(meters)} m to ${destination}`;
+    return meters < 1 ? 'Now' : `In ${rounded(meters)} m`;
+  }
+
+  function facingPrompt(facing) {
+    return facing === 'around' ? 'Turn your phone around toward the path'
+      : facing ? `Point your phone ${facing} toward the path` : null;
+  }
+
+  /**
+   * @param {{ guidance?: object | null, destinationName?: string | null,
+   *   alignmentDeltaDeg?: number | null }} input
+   * @param {'left' | 'right' | 'around' | null} [facing] stable pointing state (from the tracker)
+   */
+  function resolveLiveGuidance(input, facing) {
+    const guidance = input.guidance;
+    const destination = input.destinationName || guidance?.destinationName || 'destination';
+    const delta = Number.isFinite(input.alignmentDeltaDeg) ? input.alignmentDeltaDeg : null;
+
+    if (!guidance) {
+      return { primary: { label: 'Waiting for directions', symbol: 'explore' }, distanceLabel: 'Directions come from the map',
+        distanceMeters: null, alignmentDelta: delta, alignmentPrompt: null, uncertain: true, requiresAlignment: false };
     }
-
-    const uncertain = input.positionReliable === false || input.offRoute;
-    const unavailable = uncertain || delta == null;
-    const alignment = delta == null ? null : Math.abs(delta) >= AROUND_DEG
-      ? 'Turn your phone around toward the path'
-      : Math.abs(delta) >= alignThreshold
-        ? `Point your phone ${delta > 0 ? 'right' : 'left'} toward the path` : null;
-    const primary = unavailable
-      ? { label: input.offRoute ? 'Return to the route' : uncertain ? 'Location accuracy low.' : 'Face the route', symbol: 'explore' }
-      : Math.abs(delta) >= AROUND_DEG ? { label: 'Turn around', symbol: 'u_turn_right' }
-      : Math.abs(delta) >= alignThreshold ? (delta > 0
-        ? { label: 'Turn right', symbol: 'turn_right' } : { label: 'Turn left', symbol: 'turn_left' })
-      : { label: 'Head straight', symbol: 'straight' };
-    const turn = !unavailable && primary.symbol !== 'straight';
+    if (guidance.arrived) {
+      return { primary: { label: guidance.label || `Arrived at ${destination}`, symbol: 'flag' },
+        distanceLabel: 'You have reached your destination', distanceMeters: 0, alignmentDelta: null,
+        alignmentPrompt: null, uncertain: false, requiresAlignment: false };
+    }
+    const uncertain = guidance.positionReliable === false || guidance.offRoute === true;
+    if (uncertain) {
+      return { primary: { label: guidance.offRoute ? 'Return to the route' : 'Location accuracy low.', symbol: 'explore' },
+        distanceLabel: 'Check your location on the map', distanceMeters: guidance.distanceToNextMeters ?? null,
+        alignmentDelta: delta, alignmentPrompt: null, uncertain: true, requiresAlignment: false };
+    }
+    const next = upcoming(guidance, destination);
     return {
-      primary,
-      then: null,
-      distanceLabel: unavailable
-        ? (uncertain ? 'Check your location on the map' : 'Point your phone toward the path, then tap Align route')
-        : turn ? 'Face the path'
-        : straightDistanceLabel(dist),
-      distanceMeters: dist,
+      primary: next.primary,
+      distanceLabel: distanceLabel(guidance.distanceToNextMeters, next.toDestination, destination),
+      distanceMeters: guidance.distanceToNextMeters ?? null,
       alignmentDelta: delta,
-      alignmentPrompt: unavailable ? null : alignment,
-      uncertain: unavailable,
-      requiresAlignment: !uncertain && delta == null,
-      distToTurn: distRaw,
+      alignmentPrompt: delta == null ? null : facingPrompt(facing === undefined ? classify(delta, null) : facing),
+      uncertain: false,
+      requiresAlignment: delta == null,
     };
   }
 
-  // Separate entry/exit thresholds and dwell keep the main instruction stable.
+  function classify(delta, current) {
+    const magnitude = Math.abs(delta);
+    const threshold = current ? 12 : 22;
+    if (magnitude < threshold) return null;
+    if (magnitude >= (current === 'around' ? 125 : 140)) return 'around';
+    return delta > 0 ? 'right' : 'left';
+  }
+
+  // Separate entry/exit thresholds and a 350 ms dwell keep the pointing hint stable.
   function createGuidanceTracker() {
     let current = null, pending = null, pendingAt = 0;
     return {
       update(input, now) {
         const delta = input.alignmentDeltaDeg;
-        if (!Number.isFinite(delta) || input.positionReliable === false || input.offRoute || input.arrived) {
+        if (!Number.isFinite(delta) || !input.guidance || input.guidance.arrived) {
           current = pending = null;
-          return resolveLiveGuidance(input);
+          return resolveLiveGuidance(input, null);
         }
-        const magnitude = Math.abs(delta);
-        const threshold = current ? 12 : 22;
-        const candidate = magnitude < threshold ? null : magnitude >= (current === 'around' ? 125 : 140)
-          ? 'around' : delta > 0 ? 'right' : 'left';
+        const candidate = classify(delta, current);
         if (candidate !== current) {
           if (candidate !== pending) { pending = candidate; pendingAt = now; }
           if (now - pendingAt >= 350) { current = candidate; pending = candidate; }
         } else { pending = current; pendingAt = now; }
-        const result = resolveLiveGuidance(input);
-        result.primary = current === 'around' ? { label: 'Turn around', symbol: 'u_turn_right' }
-          : current === 'right' ? { label: 'Turn right', symbol: 'turn_right' }
-          : current === 'left' ? { label: 'Turn left', symbol: 'turn_left' }
-          : { label: 'Head straight', symbol: 'straight' };
-        result.distanceLabel = current ? 'Face the path'
-          : straightDistanceLabel(result.distanceMeters);
-        result.alignmentPrompt = current === 'around' ? 'Turn your phone around toward the path'
-          : current ? `Point your phone ${current} toward the path` : null;
-        return result;
+        return resolveLiveGuidance(input, current);
       },
     };
   }
 
-  const api = {
-    ALIGN_THRESHOLD_DEG,
-    AROUND_DEG,
-    ARRIVE_THRESHOLD_M,
-    resolveLiveGuidance,
-    createGuidanceTracker,
-  };
+  const api = { ALIGN_THRESHOLD_DEG, AROUND_DEG, resolveLiveGuidance, createGuidanceTracker };
 
   root.FplacesLiveGuidance = api;
   if (typeof module !== 'undefined' && module.exports) {

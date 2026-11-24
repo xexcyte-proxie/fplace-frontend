@@ -42,7 +42,7 @@
     ensureRibbon(floorId, nav = window.__fplacesNavigator) {
       if (!sceneRef || !nav) return false;
       if (nav.route !== routeRef || !snapshot) accept(nav);
-      const floor = floorId ?? nav._trackedFloorId ?? nav.lastPosition?.floorId ?? nav.route?.pathCoordinates?.[0]?.floorId;
+      const floor = floorId ?? nav.floorId ?? nav.route?.pathCoordinates?.[0]?.floorId;
       if (lastFloorId != null && floor != null && lastFloorId !== floor) {
         window.FplacesSpatialAlignment?.invalidate?.('Floor changed. Realign on this floor.');
       }

@@ -68,66 +68,22 @@
   function resolveSnap(navigator, path) {
     const geo = window.FplacesRouteGeometry;
     if (!geo || !path.length) return null;
-
     const display = navigator?.getDisplaySnap?.();
-    if (display?.latitude != null && display?.longitude != null) {
-      return display;
-    }
-
-    if (navigator?.positionSource === 'simulator' && navigator._displayAlongPathM != null) {
-      return geo.snapAtDistanceAlongPath(path, navigator._displayAlongPathM);
-    }
-
-    if (navigator?.lastPosition) {
-      return geo.snapToRoute?.(
-        path,
-        navigator.lastPosition.latitude,
-        navigator.lastPosition.longitude,
-        { floorId: navigator.lastPosition.floorId, preferVenue: true },
-      );
-    }
-
+    if (display?.latitude != null && display?.longitude != null) return display;
     return geo.snapAtDistanceAlongPath(path, 0);
   }
 
   function resolveAlongMeters(navigator, snap) {
-    if (
-      navigator?.isParentSimulatorAuthority?.() &&
-      navigator.positionSource === 'simulator' &&
-      typeof navigator.tickParentSimDisplayAlong === 'function'
-    ) {
-      return navigator.tickParentSimDisplayAlong(performance.now());
-    }
-    if (navigator?.positionSource === 'simulator' && navigator._displayAlongPathM != null) {
-      return navigator._displayAlongPathM;
-    }
-    return snap?.distanceAlongPathMeters ?? 0;
+    return navigator?.alongMeters ?? snap?.distanceAlongPathMeters ?? 0;
   }
 
-  /** Prefer SLAM yaw in XR, then simulator travel bearing, then compass. */
+  /** Prefer SLAM yaw in XR, then the compass, then the route direction. */
   function resolveHeading(navigator) {
     if (!navigator) return 0;
-
     if (window.FplacesSlamHeading?.isActive?.()) {
       const slam = window.FplacesSlamHeading.getHeadingDegrees?.();
       if (slam != null && !Number.isNaN(slam)) return slam;
     }
-
-    const venueDriven =
-      navigator.positionSource === 'simulator' ||
-      navigator.lastPosition?.source === 'simulator' ||
-      navigator.isVenuePositionActive?.();
-
-    if (venueDriven) {
-      const travel =
-        navigator.lastPosition?.heading ?? navigator.externalHeadingDegrees;
-      if (travel != null && !Number.isNaN(travel)) {
-        return ((travel % 360) + 360) % 360;
-      }
-      const routeBearing = navigator.getTargetBearingDegrees?.();
-      if (routeBearing != null) return routeBearing;
-    }
-
     return (
       window.FplacesOrientationCompass?.getDeviceHeading?.() ??
       navigator.getTargetBearingDegrees?.() ??

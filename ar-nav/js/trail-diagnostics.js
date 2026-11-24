@@ -55,8 +55,8 @@
     record('sample', {
       camera: camera ? { position: canProject ? { x: position.x, y: position.y, z: position.z } : { ...camera.position },
         yaw: canProject ? rotation.y : null, pitch: canProject ? rotation.x : null, roll: canProject ? rotation.z : null } : null,
-      progress, parentAlongM: nav?._authoritativeAlongPathM ?? window.__fplacesNavigationProgress?.alongPathMeters ?? null,
-      displayAlongM: nav?._displayAlongPathM ?? null,
+      progress, parentAlongM: nav?.alongMeters ?? null,
+      displayAlongM: nav?.alongMeters ?? null,
       fusedAlongM: window.FplacesSlamPose?.getDiagnosticAlongPathMeters?.() ?? null,
       route: window.FplacesWorldRoute?.getDiagnosticIdentity?.() ?? null,
       calibration: { valid: !!window.FplacesAnchorEngine?.isCalibrated, revision: window.FplacesAnchorEngine?.instance?.revision ?? null },

@@ -21,7 +21,6 @@ import {
   closeArFullscreen,
   buildArUrl,
   buildArRoutePayloadForHandoff,
-  dispatchPositionToAr,
   isArFrameVisible,
   isArSameOrigin,
   notifyArIframePermissions,
@@ -358,7 +357,6 @@ export class MapApp {
     PositionProviderRegistry.resolveActiveSource();
   private readonly floorOrchestrator = new FloorOrchestrator();
   private readonly locationService = new LocationService();
-  private lastArStreamAt = 0;
   /** Throttle for provider → AR iframe stream (separate from blue-dot animated path). */
   private lastArProviderStreamAt = 0;
   private initTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -8486,35 +8484,6 @@ export class MapApp {
     }
   }
 
-  private streamPositionToAr(
-    position: {
-      coordinate: { latitude: number; longitude: number; floorId?: string };
-      accuracy?: number;
-      heading?: number;
-      floorId?: string;
-    },
-    animated = false,
-  ): void {
-    if (this.physicalWalk?.running) return;
-    if (!isArSessionActive(this.store.get().arPresentation)) return;
-
-    if (this.positionProvider?.isRunning) return;
-
-    const now = performance.now();
-    if (animated && now - this.lastArStreamAt < 90) return;
-    this.lastArStreamAt = now;
-
-    dispatchPositionToAr({
-      latitude: position.coordinate.latitude,
-      longitude: position.coordinate.longitude,
-      accuracy: position.accuracy ?? 15,
-      heading: position.heading ?? 0,
-      source: this.activePositionSource,
-      floorId: position.floorId ?? position.coordinate.floorId,
-      timestamp: Date.now(),
-    });
-  }
-
   private handleBlueDotSensorPosition(position: {
     coordinate: { latitude: number; longitude: number; floorId?: string };
     accuracy?: number;
@@ -8541,7 +8510,6 @@ export class MapApp {
       floorId: position.floorId ?? position.coordinate.floorId,
       timestamp: Date.now(),
     });
-    this.streamPositionToAr(position, false);
   }
 
   private handleBlueDotAnimatedPosition(position: {
@@ -8580,7 +8548,6 @@ export class MapApp {
         floorId: position.floorId ?? position.coordinate.floorId,
         timestamp: Date.now(),
       });
-      this.streamPositionToAr(position, true);
     }
   }
 
@@ -8636,7 +8603,6 @@ export class MapApp {
     // Stopping a competing GPS provider must not release the active demo renderer/compass.
     if (!this.physicalWalk?.running)
       this.blueDotService?.setSimulatorParallelMode(false);
-    this.lastArStreamAt = 0;
     this.lastArProviderStreamAt = 0;
     this.lastProviderFix = null;
     this.lastProjectedAlongMeters = null;
@@ -8864,8 +8830,6 @@ export class MapApp {
         this.lastArProviderStreamAt = now;
         if (this.liveRouteTracking || this.store.get().routeSimulating) {
           syncNavigationToAr(this.getNavigationProgressSnapshot());
-        } else {
-          dispatchPositionToAr(display);
         }
       }
     }

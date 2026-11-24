@@ -148,8 +148,14 @@
     _receive: receive,
   });
 
-  if (window.parent !== window) {
+  function start() {
+    if (window.parent === window || helloTimer != null || port) return;
     sayHello();
     helloTimer = window.setInterval(() => { if (!port) sayHello(); else stopHello(); }, HELLO_RETRY_MS);
   }
+
+  // Say hello only after every deferred script (and its handlers) has run, so the
+  // snapshot sent on `ready` always has someone to receive it.
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else start();
 })();

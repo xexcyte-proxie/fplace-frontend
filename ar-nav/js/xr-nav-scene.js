@@ -447,7 +447,7 @@
       window.FplacesLiveViewHud?.setStatus?.('Camera position unavailable. Hold the phone steady and retry alignment.', true);
       return false;
     }
-    const floorId = nav?._trackedFloorId ?? snap.floorId;
+    const floorId = nav?.floorId ?? snap.floorId;
     const anchor = window.FplacesAnchorEngine?.instance;
     // Reuse a height only while its world frame and floor are still valid.
     // Tracking/floor invalidation clears this reference in Phase 2.
@@ -675,7 +675,6 @@
           const poseOk = window.FplacesSlamPose?.activate?.(xrCamera);
           const initialSnap =
             navigator.getDisplaySnap?.() ||
-            navigator.snappedOnPath ||
             navigator.route?.pathCoordinates?.[0];
           let poseCalibOk = false;
           if (initialSnap) {
@@ -722,10 +721,6 @@
         SLOG()?.runHealthCheck?.('xr-onStart');
 
         navigator.onUpdate = onNavUpdate;
-
-        if (cfg.useGpsProgress !== false && !cfg.preferVenuePositioning) {
-          navigator.startGps();
-        }
         navigator.notify();
 
         window.FplacesRouteBridge.sendToFlutter({ event: 'trackingGood' });
@@ -795,8 +790,7 @@
             window.FplacesAnchorEngine?.isCalibrated
           ) {
             const floorId =
-              navigator._trackedFloorId ||
-              navigator.lastPosition?.floorId ||
+              navigator.floorId ||
               null;
             window.FplacesPathGeometry?.updateLeadingArrow?.(
               xrScene,
@@ -828,8 +822,7 @@
             window.FplacesVisualTrackingMonitor?.tick?.();
           }
           const needHud = now - lastHudAt >= 200;
-          const needSimTick = navigator.positionSource === 'simulator';
-          if (needHud || needSimTick) {
+          if (needHud) {
             const state = navigator.getState?.();
             if (state) updateHudThrottled(state);
           }

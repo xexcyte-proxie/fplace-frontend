@@ -163,11 +163,6 @@
       };
 
       navigator.onUpdate = (s) => hud.update(s);
-
-      const cfg = window.FPLACES_AR_CONFIG || {};
-      if (cfg.useGpsProgress !== false && !cfg.preferVenuePositioning) {
-        navigator.startGps();
-      }
       navigator.notify();
       return hud;
     },

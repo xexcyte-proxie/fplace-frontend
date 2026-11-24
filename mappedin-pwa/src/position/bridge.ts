@@ -6,13 +6,9 @@ import {
   type WarmedArChildSnapshot,
 } from "../ar/domain/warm-iframe";
 import { appConfig } from "../config";
-import {
-  ROUTE_ACK_TIMEOUT_MS,
-  ROUTE_DELIVERY_MAX_RETRIES,
-} from "../routing/constants";
 import { routeLifecycleManager } from "../routing/route-lifecycle-manager";
 import type { FloorInfo, RouteCoordinate, RoutePayload } from "../types";
-import { buildArRoutePayload, encodeRouteForAr } from "../utils/route-helpers";
+import { buildArRoutePayload } from "../utils/route-helpers";
 import { setArArrivalPresentation, applyPipShellLayout, hideArBootOverlay, isArShellVisible, showArBootOverlay, armArBootOverlayFallback } from "./ar-pip-shell";
 import type { FplacesPositionFrame, NavigationProgressSnapshot } from "./types";
 import { appLog, appWarn } from "../utils/logger";
@@ -24,8 +20,7 @@ export type RouteDeliveryResult = {
   accepted: boolean;
   routeId: string;
   routeVersion: number;
-  source: 'direct' | 'postMessage' | 'sessionStorage' | 'ack';
-  attempts?: number;
+  source: 'channel';
 };
 
 export type NavigationSyncPayload = {
@@ -104,21 +99,6 @@ export type ArIframeCameraPermission =
   | "prompt"
   | "unsupported";
 
-let pendingRouteAck: {
-  routeId: string;
-  routeVersion: number;
-  resolve: (result: RouteDeliveryResult) => void;
-  timer: ReturnType<typeof setTimeout>;
-} | null = null;
-
-function stashRouteHandoff(routePayload: Record<string, unknown>): void {
-  try {
-    sessionStorage.setItem(ROUTE_HANDOFF_KEY, JSON.stringify(routePayload));
-  } catch {
-    /* quota / private mode */
-  }
-}
-
 export function clearRouteHandoff(): void {
   setArArrivalPresentation(false);
   try {
@@ -178,7 +158,8 @@ export function buildArUrl(
   const arBuildParam = `build=${encodeURIComponent(appConfig.arBuildId)}&`;
   const cameraReadyParam = options?.cameraReady ? "cameraReady=1&" : "";
   const query = `${xrModeParam}${arDebugParam}${arBuildParam}${cameraReadyParam}useGpsProgress=0&positioning=mappedin&worldRoute=1&autoCalibrate=1&pwaOrigin=${pwaOrigin}`;
-  const hash = encodeRouteForAr(payload);
+  void payload;
+  const hash = "";
   return base.includes("?")
     ? `${base}&${query}${hash}`
     : `${base}?${query}${hash}`;
@@ -283,44 +264,15 @@ export function syncNavigationToAr(
 ): void {
   const payload = withParentSimulatorAuthority(progress);
   setArArrivalPresentation(payload.routeSimulationComplete === true);
+  // AR receives progress and finished guidance only through the versioned channel.
   arChannel.publishProgress(payload);
-  const shell = document.querySelector("#ar-pip-shell") as HTMLElement | null;
-  const frameEl = document.querySelector(
-    "#ar-frame",
-  ) as HTMLIFrameElement | null;
-  if (!shell || shell.hidden || !frameEl?.contentWindow) return;
-
-  const targetOrigin = resolvePostMessageTargetOrigin(frameEl);
-
-  // Physical walking is one atomic progress message. A separate position packet
-  // would enter the child's GPS/projection pipeline before its authority is set.
-  if (payload.navigationAuthority !== "parent-physical-walk" && payload.latitude != null && payload.longitude != null) {
-    dispatchPositionToAr({
-      latitude: payload.latitude,
-      longitude: payload.longitude,
-      heading: payload.heading ?? 0,
-      accuracy: 4,
-      source: payload.source ?? "simulator",
-      floorId: payload.floorId,
-      timestamp: Date.now(),
-      alongPathMeters: payload.alongPathMeters,
-    });
-  }
-
-  frameEl.contentWindow.postMessage(
-    { type: "fplaces_navigation_sync", progress: payload },
-    targetOrigin,
-  );
 }
 
 /** Clear arrival/navigation UI only when the parent explicitly clears its route. */
 export function resetArRoutePresentation(route: Pick<RoutePayload, 'routeId' | 'routeVersion'> | null): void {
   setArArrivalPresentation(false);
+  void route;
   arChannel.publishReset();
-  if (typeof document === 'undefined') return;
-  const frame = document.querySelector('#ar-frame') as HTMLIFrameElement | null;
-  if (!frame?.contentWindow) return;
-  frame.contentWindow.postMessage({ type: 'fplaces_navigation_reset', routeId: route?.routeId, routeVersion: route?.routeVersion }, resolvePostMessageTargetOrigin(frame));
 }
 
 export function isArFrameVisible(): boolean {
@@ -370,200 +322,22 @@ export function sendPositionToAr(position: ArPositionUpdate): void {
   dispatchPositionToAr(normalizePositionFrame(position));
 }
 
-function deliverRouteDirect(
-  frame: HTMLIFrameElement,
-  routePayload: Record<string, unknown>,
-): boolean {
-  if (!frame.contentWindow) return false;
-  const targetOrigin = resolvePostMessageTargetOrigin(frame);
-  if (targetOrigin !== window.location.origin) return false;
-
-  try {
-    const child = frame.contentWindow as Window & {
-      FplacesRouteBridge?: {
-        applyRoute: (
-          payload: Record<string, unknown>,
-          source: string,
-        ) => unknown;
-        applyNavigationSync?: (
-          progress: NavigationProgressSnapshot,
-          source: string,
-        ) => void;
-      };
-      fplacesActiveRoute?: unknown;
-    };
-    if (!child.FplacesRouteBridge?.applyRoute) return false;
-
-    child.FplacesRouteBridge.applyRoute(routePayload, "parent-direct");
-    const progress = routePayload.navigationProgress as
-      | NavigationProgressSnapshot
-      | undefined;
-    if (progress && child.FplacesRouteBridge?.applyNavigationSync) {
-      child.FplacesRouteBridge.applyNavigationSync(progress, "parent-direct");
-    } else if (progress) {
-      syncNavigationToAr(progress);
-    }
-    appLog("AR", "Direct iframe route apply", {
-      hasActiveRoute: Boolean(child.fplacesActiveRoute),
-      alongPathMeters: progress?.alongPathMeters,
-      routeId: routePayload.routeId,
-      routeVersion: routePayload.routeVersion,
-    });
-    return true;
-  } catch (error) {
-    appWarn("AR", "Direct iframe route apply failed", error);
-    return false;
-  }
-}
-
-function deliverRoutePostMessage(
-  frame: HTMLIFrameElement,
-  routePayload: Record<string, unknown>,
-): void {
-  if (!frame.contentWindow) return;
-  const targetOrigin = resolvePostMessageTargetOrigin(frame);
-  frame.contentWindow.postMessage(
-    { type: "fplaces_route", route: routePayload },
-    targetOrigin,
-  );
-  const progress = routePayload.navigationProgress as
-    | NavigationProgressSnapshot
-    | undefined;
-  if (progress) {
-    syncNavigationToAr(progress);
-  }
-}
-
-function deliverRouteToFrame(
-  frame: HTMLIFrameElement,
-  routePayload: Record<string, unknown>,
-): RouteDeliveryResult {
-  if (!frame.contentWindow) {
-    return {
-      accepted: false,
-      routeId: String(routePayload.routeId ?? ''),
-      routeVersion: Number(routePayload.routeVersion ?? 0),
-      source: 'postMessage',
-    };
-  }
-
-  const pathCoordinates = routePayload.pathCoordinates;
-  const pathPointCount = Array.isArray(pathCoordinates)
-    ? pathCoordinates.length
-    : 0;
-
-  appWarn("AR", "Delivering route to iframe", {
-    targetOrigin: resolvePostMessageTargetOrigin(frame),
-    pathPointCount,
-    destinationName: routePayload.destinationName,
-    routeId: routePayload.routeId,
-    routeVersion: routePayload.routeVersion,
-  });
-
-  routeLifecycleManager.transition('sentToAR');
-
-  // Priority 1: same-origin direct bridge
-  if (deliverRouteDirect(frame, routePayload)) {
-    return {
-      accepted: true,
-      routeId: String(routePayload.routeId ?? ''),
-      routeVersion: Number(routePayload.routeVersion ?? 0),
-      source: 'direct',
-    };
-  }
-
-  // Priority 2: postMessage
-  deliverRoutePostMessage(frame, routePayload);
-
-  // Priority 3: session storage (fallback for slow iframe load)
-  stashRouteHandoff(routePayload);
-
-  return {
-    accepted: false,
-    routeId: String(routePayload.routeId ?? ''),
-    routeVersion: Number(routePayload.routeVersion ?? 0),
-    source: 'postMessage',
-  };
-}
-
-/** Deliver route with acknowledgement and automatic retry. */
+/** Hand the route to the AR channel; AR receives it on connect or immediately if connected. */
 export function deliverRouteWithRetry(
   routePayload: Record<string, unknown>,
 ): Promise<RouteDeliveryResult> {
   arChannel.publishRoute(routePayload);
-  const frame = document.querySelector("#ar-frame") as HTMLIFrameElement | null;
-  const routeId = String(routePayload.routeId ?? '');
-  const routeVersion = Number(routePayload.routeVersion ?? 0);
-
-  if (!frame?.contentWindow || frame.hidden) {
-    stashRouteHandoff(routePayload);
-    return Promise.resolve({
-      accepted: false,
-      routeId,
-      routeVersion,
-      source: 'sessionStorage',
-    });
-  }
-
-  return new Promise((resolve) => {
-    let attempts = 0;
-
-    const tryDeliver = () => {
-      attempts++;
-      const result = deliverRouteToFrame(frame, routePayload);
-
-      if (result.source === 'direct') {
-        resolve({ ...result, attempts });
-        return;
-      }
-
-      if (pendingRouteAck) {
-        clearTimeout(pendingRouteAck.timer);
-      }
-
-      pendingRouteAck = {
-        routeId,
-        routeVersion,
-        resolve: (ackResult) => {
-          resolve({ ...ackResult, attempts });
-        },
-        timer: window.setTimeout(() => {
-          pendingRouteAck = null;
-          if (attempts < ROUTE_DELIVERY_MAX_RETRIES) {
-            appWarn("AR", `Route ack timeout - retry ${attempts}/${ROUTE_DELIVERY_MAX_RETRIES}`, {
-              routeId,
-              routeVersion,
-            });
-            tryDeliver();
-          } else {
-            appWarn("AR", "Route delivery failed after max retries - stashed in sessionStorage", {
-              routeId,
-              routeVersion,
-            });
-            stashRouteHandoff(routePayload);
-            resolve({
-              accepted: false,
-              routeId,
-              routeVersion,
-              source: 'sessionStorage',
-              attempts,
-            });
-          }
-        }, ROUTE_ACK_TIMEOUT_MS),
-      };
-    };
-
-    tryDeliver();
+  routeLifecycleManager.transition('sentToAR');
+  return Promise.resolve({
+    accepted: arChannel.stats.connected,
+    routeId: String(routePayload.routeId ?? ''),
+    routeVersion: Number(routePayload.routeVersion ?? 0),
+    source: 'channel',
   });
 }
 
 /** Incremental navigation sync - leg, floor, version changes without full reopen. */
 export function syncNavigationState(payload: NavigationSyncPayload): void {
-  const frameEl = document.querySelector("#ar-frame") as HTMLIFrameElement | null;
-  const shell = document.querySelector("#ar-pip-shell") as HTMLElement | null;
-  if (!shell || shell.hidden || !frameEl?.contentWindow) return;
-
-  const targetOrigin = resolvePostMessageTargetOrigin(frameEl);
   const arPayload = buildArRoutePayload(
     payload.route,
     payload.currentLegIndex,
@@ -572,72 +346,14 @@ export function syncNavigationState(payload: NavigationSyncPayload): void {
     undefined,
     payload.navigationProgress,
   );
-
   arPayload.syncReason = payload.reason;
-  arPayload.partialUpdate = payload.reason !== 'reroute' && payload.reason !== 'handoff';
+  // The channel keeps the latest route even while AR is closed; AR resyncs on connect.
   arChannel.publishRoute(arPayload);
-
-  // Direct bridge for same-origin
-  if (targetOrigin === window.location.origin) {
-    try {
-      const child = frameEl.contentWindow as Window & {
-        FplacesRouteBridge?: {
-          applyRoute?: (p: Record<string, unknown>, s: string) => unknown;
-          applyNavigationSync?: (p: NavigationProgressSnapshot, s: string) => void;
-        };
-      };
-      if (payload.reason === 'reroute' || payload.reason === 'handoff') {
-        child.FplacesRouteBridge?.applyRoute?.(arPayload, `parent-sync-${payload.reason}`);
-      } else {
-        frameEl.contentWindow.postMessage(
-          {
-            type: 'fplaces_navigation_state',
-            route: arPayload,
-            currentLegIndex: payload.currentLegIndex,
-            instructions: payload.instructions,
-            reason: payload.reason,
-          },
-          targetOrigin,
-        );
-      }
-    } catch {
-      /* fall through to postMessage */
-    }
-  }
-
-  if (payload.navigationProgress) {
-    syncNavigationToAr(payload.navigationProgress);
-  }
-
   appLog("AR", "Navigation state sync", {
     reason: payload.reason,
     currentLegIndex: payload.currentLegIndex,
     routeVersion: payload.route.routeVersion,
   });
-}
-
-export function handleRouteAck(
-  routeId: string,
-  routeVersion: number,
-  accepted: boolean,
-): void {
-  if (
-    pendingRouteAck &&
-    pendingRouteAck.routeId === routeId &&
-    pendingRouteAck.routeVersion === routeVersion
-  ) {
-    clearTimeout(pendingRouteAck.timer);
-    pendingRouteAck.resolve({
-      accepted,
-      routeId,
-      routeVersion,
-      source: 'ack',
-    });
-    pendingRouteAck = null;
-    if (accepted) {
-      routeLifecycleManager.transition('accepted');
-    }
-  }
 }
 
 type ArLiveViewChild = Window & {
@@ -753,12 +469,7 @@ function tryActivateWarmedArIframe(
   if (!child?.__fplacesActivateLiveView) return false;
 
   try {
-    if (routePayload) {
-      if (!deliverRouteDirect(frame, routePayload)) {
-        deliverRoutePostMessage(frame, routePayload);
-        stashRouteHandoff(routePayload);
-      }
-    }
+    if (routePayload) arChannel.publishRoute(routePayload);
     const activated = child.__fplacesActivateLiveView(launch);
     if (activated === false) return false;
     syncArPresentationToFrame();
@@ -782,17 +493,12 @@ function loadLiveViewUrl(
   const onLiveViewLoaded = () => {
     syncArPresentationToFrame();
     if (!routePayload || !frame.contentWindow) return;
-    if (tryActivateWarmedArIframe(frame, routePayload, liveViewLaunchOptions(false, true))) {
-      return;
-    }
-    void deliverRouteWithRetry(routePayload).then((result) => {
-      appLog("AR", "Route delivery result", result);
-    });
+    // The route itself reaches AR over the channel once AR says hello.
+    tryActivateWarmedArIframe(frame, routePayload, liveViewLaunchOptions(false, true));
   };
 
   frame.addEventListener("load", onLiveViewLoaded, { once: true });
   if (routePayload) {
-    stashRouteHandoff(routePayload);
     window.setTimeout(onLiveViewLoaded, 400);
     window.setTimeout(onLiveViewLoaded, 1200);
     window.setTimeout(onLiveViewLoaded, 2500);
@@ -819,7 +525,6 @@ function queuePreloadActivate(
   launch: LiveViewLaunchOptions,
 ): void {
   pendingLiveViewActivate = { url, routePayload, launch };
-  if (routePayload) stashRouteHandoff(routePayload);
   if (pendingLiveViewActivateTimer != null) {
     window.clearTimeout(pendingLiveViewActivateTimer);
   }
@@ -1198,19 +903,6 @@ export function installArMessageBridge(host: ArMessageBridgeHost): void {
           appLog("PWA Bridge", "fplaces_floor_change received", { floorId });
           host.forceFloor?.(floorId);
         }
-        break;
-      }
-      case "fplaces_route_ack": {
-        const routeId = typeof message.routeId === "string" ? message.routeId : "";
-        const routeVersion =
-          typeof message.routeVersion === "number" ? message.routeVersion : 0;
-        const accepted = message.accepted !== false;
-        appLog("PWA Bridge", "fplaces_route_ack received", {
-          routeId,
-          routeVersion,
-          accepted,
-        });
-        handleRouteAck(routeId, routeVersion, accepted);
         break;
       }
       default:
