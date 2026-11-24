@@ -16,6 +16,7 @@ import { buildArRoutePayload, encodeRouteForAr } from "../utils/route-helpers";
 import { setArArrivalPresentation, applyPipShellLayout, hideArBootOverlay, isArShellVisible, showArBootOverlay, armArBootOverlayFallback } from "./ar-pip-shell";
 import type { FplacesPositionFrame, NavigationProgressSnapshot } from "./types";
 import { appLog, appWarn } from "../utils/logger";
+import { arChannel } from "./ar-channel";
 
 const PRELOAD_ACTIVATE_WAIT_MS = 8_000;
 
@@ -282,6 +283,7 @@ export function syncNavigationToAr(
 ): void {
   const payload = withParentSimulatorAuthority(progress);
   setArArrivalPresentation(payload.routeSimulationComplete === true);
+  arChannel.publishProgress(payload);
   const shell = document.querySelector("#ar-pip-shell") as HTMLElement | null;
   const frameEl = document.querySelector(
     "#ar-frame",
@@ -314,6 +316,7 @@ export function syncNavigationToAr(
 /** Clear arrival/navigation UI only when the parent explicitly clears its route. */
 export function resetArRoutePresentation(route: Pick<RoutePayload, 'routeId' | 'routeVersion'> | null): void {
   setArArrivalPresentation(false);
+  arChannel.publishReset();
   if (typeof document === 'undefined') return;
   const frame = document.querySelector('#ar-frame') as HTMLIFrameElement | null;
   if (!frame?.contentWindow) return;
@@ -487,6 +490,7 @@ function deliverRouteToFrame(
 export function deliverRouteWithRetry(
   routePayload: Record<string, unknown>,
 ): Promise<RouteDeliveryResult> {
+  arChannel.publishRoute(routePayload);
   const frame = document.querySelector("#ar-frame") as HTMLIFrameElement | null;
   const routeId = String(routePayload.routeId ?? '');
   const routeVersion = Number(routePayload.routeVersion ?? 0);
@@ -571,6 +575,7 @@ export function syncNavigationState(payload: NavigationSyncPayload): void {
 
   arPayload.syncReason = payload.reason;
   arPayload.partialUpdate = payload.reason !== 'reroute' && payload.reason !== 'handoff';
+  arChannel.publishRoute(arPayload);
 
   // Direct bridge for same-origin
   if (targetOrigin === window.location.origin) {
@@ -869,6 +874,7 @@ export function openArFullscreen(
     ? routePayload.pathCoordinates.length
     : 0;
   const launch = liveViewLaunchOptions(Boolean(options?.cameraReady), true);
+  if (routePayload) arChannel.publishRoute(routePayload);
 
   appWarn("AR", "Opening AR iframe", {
     url,

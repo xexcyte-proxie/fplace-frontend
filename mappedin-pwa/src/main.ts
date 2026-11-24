@@ -5,6 +5,7 @@ import { MapApp } from './services/map-app';
 import { UiRoot } from './ui/ui-root';
 import { DebugOverlayHUD } from './ui/DebugOverlayHUD';
 import { installArConsoleHelpers, installArDebugRelay, installArMessageBridge, type ArMessageBridgeHost } from './position/bridge';
+import { arChannel } from './position/ar-channel';
 import { installArPipShell } from './position/ar-pip-shell';
 import { appConfig } from './config';
 import { capturePasswordResetLinkFromLocation } from './auth/domain/password-reset-link';
@@ -91,6 +92,7 @@ if (import.meta.hot) {
   import.meta.hot.dispose(() => app.disposeLocationPermissionSync());
 }
 installArMessageBridge(app);
+arChannel.install();
 installArPipShell({
   maximizeAr: () => app.maximizeAr(),
   closeAr: () => app.closeAr(),
