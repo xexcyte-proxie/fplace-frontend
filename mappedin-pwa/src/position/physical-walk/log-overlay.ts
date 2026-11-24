@@ -1,6 +1,7 @@
 import { PhysicalWalkRecorder } from './recorder';
 import type { PhysicalWalkNavigation } from './navigation';
 import { installArRelay, type ArMetrics } from './ar-relay';
+import { arChannel } from '../ar-channel';
 
 /** On by default whenever Physical Walk is enabled; set VITE_PHYSICAL_WALK_LOG_OVERLAY=0 to hide. */
 export function walkLogOverlayEnabled(): boolean {
@@ -54,6 +55,8 @@ export function mountWalkLogOverlay(controller: PhysicalWalkNavigation): () => v
   let arMetrics: ArMetrics | null = null;
   let arMetricsAt = 0;
   cleanups.push(installArRelay(recorder, (metrics) => { arMetrics = metrics; arMetricsAt = Date.now(); }));
+  arChannel.setLogger((message, detail) => recorder.record('ar.channel', { side: 'parent', message, ...detail }, now()));
+  cleanups.push(() => arChannel.setLogger(null));
   recorder.record('system.log-overlay', { visibility: document.visibilityState, online: navigator.onLine }, now());
 
   // ---- UI -------------------------------------------------------------------

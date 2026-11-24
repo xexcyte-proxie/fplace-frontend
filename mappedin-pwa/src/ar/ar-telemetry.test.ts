@@ -117,3 +117,11 @@ describe('AR relay (parent side)', () => {
     stop();
   });
 });
+
+it('records AR channel traces as ar.channel events in the LOG report', () => {
+  const recorder = new PhysicalWalkRecorder();
+  recordArMessage(recorder, { type: 'fplaces_ar_channel', message: 'route received', detail: { kind: 'route', seq: 1, routeId: 'r1', ignored: { nested: true } } }, 1000);
+  const [event] = JSON.parse(recorder.report()).events;
+  expect(event).toMatchObject({ type: 'ar.channel', data: { side: 'ar', message: 'route received', kind: 'route', seq: 1, routeId: 'r1' } });
+  expect(event.data.ignored).toBeUndefined();
+});

@@ -24,7 +24,7 @@ const progress = (alongPathMeters: number) => ({ alongPathMeters, routeTraveledM
   routeSimulating: false, routeSimulationComplete: false, routeId: 'r1', floorId: 'g', positionReliable: true });
 
 /** Parent ArChannel + AR ar-channel.js wired through real MessagePorts. */
-function harness(options: { protocols?: number[]; arOrigin?: string } = {}) {
+function harness(options: { protocols?: number[]; arOrigin?: string; readyState?: string; lateHandlers?: boolean } = {}) {
   vi.stubGlobal('window', { location: { href: `${ORIGIN}/map` } });
   const arListeners: Array<(e: unknown) => void> = [];
   const parentWindow: Record<string, unknown> = {};
@@ -49,12 +49,17 @@ function harness(options: { protocols?: number[]; arOrigin?: string } = {}) {
     parentWindow.postMessage = (data: Record<string, unknown>) =>
       parent.handleWindowMessage({ data: { ...data, protocols: options.protocols }, source: frameWindow, origin: ORIGIN } as MessageEvent);
   }
+  const docListeners: Record<string, () => void> = {};
+  const arDocument = { referrer: `${ORIGIN}/map`, readyState: options.readyState ?? 'complete',
+    addEventListener: (type: string, l: () => void) => { docListeners[type] = l; } };
+  arWindow.addEventListener = (type: string, l: (e: unknown) => void) => { if (type === 'message') arListeners.push(l); };
   vm.runInNewContext(readFileSync(path.join(arNav, 'js/ar-channel.js'), 'utf8'),
-    { window: arWindow, document: { referrer: `${ORIGIN}/map` }, URL, JSON, Date, Map, Set });
+    { window: arWindow, document: arDocument, URL, JSON, Date, Map, Set });
   const ar = arWindow.FplacesArChannel as { on(k: string, f: (p: unknown, e: { seq: number }) => void): void; connected: boolean;
     sessionId: string; refused: string | null; stats: Record<string, unknown>; _receive(e: unknown): void };
-  for (const kind of ['route', 'guidance', 'progress', 'reset']) ar.on(kind, (payload, env) => received.push({ kind, payload, seq: env.seq }));
-  return { parent, ar, received, arWindow, frameWindow, parentWindow };
+  const register = () => { for (const kind of ['route', 'guidance', 'progress', 'reset']) ar.on(kind, (payload, env) => received.push({ kind, payload, seq: env.seq })); };
+  if (!options.lateHandlers) register();
+  return { parent, ar, received, arWindow, frameWindow, parentWindow, register, domReady: () => docListeners.DOMContentLoaded?.() };
 }
 
 describe('2D → AR channel', () => {
@@ -159,5 +164,29 @@ describe('2D → AR channel', () => {
     h.parent.publishProgress({ ...progress(10), routeId: 'other' });
     await tick();
     expect(h.received).toHaveLength(0);
+  });
+});
+
+describe('AR page load order (Safari can run tasks between deferred scripts)', () => {
+  it('says hello only after DOMContentLoaded when scripts run during the interactive phase', async () => {
+    const h = harness({ readyState: 'interactive' });
+    h.parent.publishRoute(routePayload());
+    await tick();
+    expect(h.ar.connected).toBe(false);
+    h.domReady();
+    await tick();
+    expect(h.ar.connected).toBe(true);
+    expect(h.received.map(r => r.kind)).toEqual(['route']);
+  });
+
+  it('holds messages that arrive before handlers register, then delivers them in order', async () => {
+    const h = harness({ lateHandlers: true });
+    h.parent.publishRoute(routePayload());
+    h.parent.publishProgress(progress(12));
+    await tick();
+    expect(h.received).toHaveLength(0);
+    h.register();
+    expect(h.received.map(r => r.kind)).toEqual(['route', 'guidance', 'progress']);
+    expect(h.received[2].payload).toEqual({ alongMeters: 12, floorId: 'g', positionReliable: true });
   });
 });

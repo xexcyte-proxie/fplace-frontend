@@ -15,6 +15,13 @@ function scalar(value: unknown): unknown {
 export function recordArMessage(recorder: PhysicalWalkRecorder, data: unknown, now: number): ArMetrics | null {
   if (!data || typeof data !== 'object') return null;
   const message = data as Record<string, unknown>;
+  if (message.type === 'fplaces_ar_channel') {
+    const detail = (message.detail && typeof message.detail === 'object' ? message.detail : {}) as Record<string, unknown>;
+    const data: Record<string, unknown> = { side: 'ar', message: scalar(message.message) };
+    for (const [key, value] of Object.entries(detail)) { const v = scalar(value); if (v !== undefined) data[key] = v; }
+    recorder.record('ar.channel', data, now);
+    return null;
+  }
   if (message.type === 'fplaces_ar_log') {
     recorder.record('ar.log', {
       level: scalar(message.level), phase: scalar(message.phase), message: scalar(message.message),

@@ -32,6 +32,16 @@
     window.FplacesArDebug?.[level]?.('Channel', message, detail);
   }
 
+  /** Always reaches the PWA LOG overlay (independent of arDebug). */
+  function trace(message, detail) {
+    try {
+      window.FplacesArTelemetry?.post?.({ type: 'fplaces_ar_channel', message, detail: detail || {} });
+    } catch (_) { /* diagnostics only */ }
+  }
+  const tracedKinds = new Set();
+  // Newest message of each kind that arrived before any handler was registered.
+  let unhandled = {};
+
   function parentOrigin() {
     const configured = window.FPLACES_AR_CONFIG?.pwaOrigin;
     if (configured) {
@@ -48,8 +58,19 @@
   }
 
   function dispatch(kind, payload, envelope) {
-    for (const fn of handlers.get(kind) || []) {
-      try { fn(payload, envelope); } catch (error) { log('error', `${kind} handler threw`, { error: String(error) }); }
+    const list = handlers.get(kind) || new Set();
+    if (!list.size) {
+      // Keep it for the handler that registers later (scripts may still be loading).
+      if (kind === 'route' || kind === 'reset') unhandled = {};
+      unhandled[kind] = { payload, envelope };
+      trace('held until handler', { kind });
+      return;
+    }
+    for (const fn of list) {
+      try { fn(payload, envelope); } catch (error) {
+        log('error', `${kind} handler threw`, { error: String(error) });
+        trace('handler threw', { kind, error: String(error).slice(0, 200) });
+      }
     }
   }
 
@@ -59,11 +80,15 @@
   }
 
   function receive(envelope) {
-    if (!valid(envelope)) { stats.dropped.invalid++; return; }
-    if (envelope.sessionId !== sessionId) { stats.dropped.otherSession++; return; }
+    if (!valid(envelope)) { stats.dropped.invalid++; trace('dropped', { reason: 'invalid' }); return; }
+    if (envelope.sessionId !== sessionId) { stats.dropped.otherSession++; trace('dropped', { reason: 'other-session', kind: envelope.kind }); return; }
     if (envelope.seq <= lastSeq) { stats.dropped.stale++; return; }
     lastSeq = envelope.seq;
     stats.received++;
+    if (envelope.kind === 'route' || envelope.kind === 'reset' || !tracedKinds.has(envelope.kind)) {
+      tracedKinds.add(envelope.kind);
+      trace(`${envelope.kind} received`, { kind: envelope.kind, seq: envelope.seq, routeId: envelope.routeId, routeVersion: envelope.routeVersion });
+    }
 
     if (envelope.kind === 'reset') {
       current = { routeId: null, routeVersion: null };
@@ -101,22 +126,36 @@
     helloAttempts++;
     try {
       window.parent.postMessage({ type: 'fplaces_ar_hello', protocols: PROTOCOLS }, parentOrigin());
-    } catch (_) { /* parent unavailable */ }
+      if (helloAttempts === 1 || helloAttempts % 10 === 0) trace('hello sent', { attempt: helloAttempts, origin: parentOrigin() });
+    } catch (error) {
+      trace('hello failed', { attempt: helloAttempts, error: String(error).slice(0, 200) });
+    }
     if (helloAttempts >= HELLO_MAX_ATTEMPTS) stopHello();
   }
 
   function onWindowMessage(event) {
-    if (event.source !== window.parent || event.origin !== parentOrigin()) return;
     const data = event.data;
+    const isChannelMessage = data && typeof data === 'object' &&
+      (data.type === 'fplaces_ar_connect' || data.type === 'fplaces_ar_connect_refused');
+    if (event.source !== window.parent || event.origin !== parentOrigin()) {
+      if (isChannelMessage) trace('connect ignored', { reason: event.source !== window.parent ? 'not-from-parent' : 'origin-mismatch',
+        origin: event.origin, expectedOrigin: parentOrigin() });
+      return;
+    }
     if (!data || typeof data !== 'object') return;
     if (data.type === 'fplaces_ar_connect_refused') {
       refused = data.reason || 'refused';
+      trace('connect refused', { reason: refused, protocol: data.protocol });
       stopHello();
       log('error', 'Parent refused the AR channel', { reason: refused, parentProtocol: data.protocol });
       window.FplacesLiveViewHud?.setStatus?.('This AR view is out of date. Close it and reopen AR.', true);
       return;
     }
-    if (data.type !== 'fplaces_ar_connect' || data.protocol !== 1 || !event.ports?.[0]) return;
+    if (data.type !== 'fplaces_ar_connect') return;
+    if (data.protocol !== 1 || !event.ports?.[0]) {
+      trace('connect ignored', { reason: data.protocol !== 1 ? 'protocol' : 'no-port', protocol: data.protocol });
+      return;
+    }
     try { port?.close(); } catch (_) { /* already closed */ }
     port = event.ports[0];
     sessionId = data.sessionId;
@@ -129,6 +168,7 @@
     port.postMessage({ v: 1, kind: 'ready', sessionId, seq: 1, sentAt: Date.now(), routeId: null, routeVersion: null,
       payload: { protocols: PROTOCOLS } });
     log('log', 'Connected to parent', { sessionId });
+    trace('ready sent', { sessionId, attempt: helloAttempts });
   }
 
   window.addEventListener('message', onWindowMessage);
@@ -138,6 +178,11 @@
     on(kind, fn) {
       if (!handlers.has(kind)) throw new Error(`Unknown channel kind: ${kind}`);
       handlers.get(kind).add(fn);
+      const held = unhandled[kind];
+      if (held) {
+        delete unhandled[kind];
+        try { fn(held.payload, held.envelope); } catch (error) { trace('handler threw', { kind, error: String(error).slice(0, 200) }); }
+      }
       return () => handlers.get(kind).delete(fn);
     },
     get connected() { return port != null; },
@@ -154,8 +199,12 @@
     helloTimer = window.setInterval(() => { if (!port) sayHello(); else stopHello(); }, HELLO_RETRY_MS);
   }
 
-  // Say hello only after every deferred script (and its handlers) has run, so the
-  // snapshot sent on `ready` always has someone to receive it.
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
-  else start();
+  // Say hello only after every deferred script (and its handlers) has run. Deferred
+  // scripts execute while readyState is already 'interactive', so wait for
+  // DOMContentLoaded unless the document has fully loaded ('load' is a backstop).
+  if (document.readyState === 'complete') start();
+  else {
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+    window.addEventListener('load', start, { once: true });
+  }
 })();

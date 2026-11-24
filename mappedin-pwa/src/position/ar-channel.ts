@@ -69,6 +69,15 @@ export class ArChannel {
 
   constructor(private readonly deps: ArChannelDeps) {}
 
+  /** Diagnostics sink (the LOG overlay). Never affects delivery. */
+  setLogger(log: ((message: string, detail?: Record<string, unknown>) => void) | null): void {
+    this.deps.log = log ?? undefined;
+  }
+
+  private trace(message: string, detail?: Record<string, unknown>): void {
+    try { this.deps.log?.(message, detail); } catch { /* diagnostics only */ }
+  }
+
   get stats(): ArChannelStats {
     return { connected: this.ready, sessionId: this.sessionId, seq: this.seq, sentByKind: { ...this.sentByKind }, refusedHellos: this.refusedHellos };
   }
@@ -97,8 +106,12 @@ export class ArChannel {
     const data = event.data as { type?: unknown; protocols?: unknown } | null;
     if (!data || data.type !== 'fplaces_ar_hello') return;
     const frame = this.deps.findFrame();
-    if (!frame?.contentWindow || event.source !== frame.contentWindow || event.origin !== frameOrigin(frame)) {
+    const expectedOrigin = frame ? frameOrigin(frame) : null;
+    if (!frame?.contentWindow || event.source !== frame.contentWindow || event.origin !== expectedOrigin) {
       this.refusedHellos++;
+      this.trace('hello ignored', {
+        reason: !frame?.contentWindow ? 'no-ar-frame' : event.source !== frame.contentWindow ? 'not-from-ar-frame' : 'origin-mismatch',
+        origin: event.origin, expectedOrigin });
       return;
     }
     const target = event.source as Window;
@@ -106,7 +119,7 @@ export class ArChannel {
     if (!protocols.includes(AR_PROTOCOL_VERSION)) {
       this.refusedHellos++;
       target.postMessage({ type: 'fplaces_ar_connect_refused', protocol: AR_PROTOCOL_VERSION, reason: 'unsupported-protocol' }, event.origin);
-      this.deps.log?.('AR channel refused: protocol mismatch', { offered: protocols.join(',') });
+      this.trace('hello refused', { reason: 'unsupported-protocol', protocol: protocols.join(',') });
       return;
     }
     this.close();
@@ -118,7 +131,7 @@ export class ArChannel {
     this.port.onmessage = (message) => this.handlePortMessage(message.data);
     this.port.start?.();
     target.postMessage({ type: 'fplaces_ar_connect', protocol: AR_PROTOCOL_VERSION, sessionId: this.sessionId }, event.origin, [channel.port2]);
-    this.deps.log?.('AR channel connected', { sessionId: this.sessionId });
+    this.trace('connect sent', { sessionId: this.sessionId, origin: event.origin });
   }
 
   private handlePortMessage(data: unknown): void {
@@ -126,6 +139,7 @@ export class ArChannel {
     if (!message || message.v !== AR_PROTOCOL_VERSION || message.sessionId !== this.sessionId) return;
     if (message.kind === 'ready') {
       this.ready = true;
+      this.trace('ready received', { sessionId: this.sessionId, hasRoute: !!this.route, hasProgress: !!this.progress });
       this.sendSnapshot();
     }
   }
@@ -142,7 +156,8 @@ export class ArChannel {
     if (!route || !Array.isArray(route.pathCoordinates)) return;
     const changed = !this.route || this.route.routeId !== route.routeId || this.route.routeVersion !== route.routeVersion;
     const { navigationProgress: _ignored, ...rest } = route as Record<string, unknown>;
-    this.route = rest as ArRouteRecord;
+    // Plain JSON only: a MessagePort must structured-clone everything it sends.
+    this.route = JSON.parse(JSON.stringify(rest)) as ArRouteRecord;
     if (changed) this.progress = null;
     this.send('route', this.route);
     const embedded = routePayload.navigationProgress as NavigationProgressSnapshot | undefined;
@@ -198,8 +213,14 @@ export class ArChannel {
       routeVersion: (this.route?.routeVersion as number | undefined) ?? null,
       payload,
     };
-    this.port.postMessage(envelope);
+    try {
+      this.port.postMessage(envelope);
+    } catch (error) {
+      this.trace('send failed', { kind, seq: envelope.seq, error: error instanceof Error ? `${error.name}: ${error.message}` : String(error) });
+      return;
+    }
     this.sentByKind[kind] = (this.sentByKind[kind] ?? 0) + 1;
+    if (kind === 'route' || kind === 'reset') this.trace(`${kind} sent`, { kind, seq: envelope.seq, sessionId: this.sessionId });
   }
 }
 
