@@ -55,6 +55,46 @@
     }
   }
 
+  /**
+   * Below this horizontal share of the camera's view direction the phone points at the
+   * floor or ceiling and its yaw says little about the walking direction (0.5 = within
+   * 60 degrees of level). Estimate.
+   */
+  const AUTO_ALIGN_MIN_LEVEL = 0.5;
+  let autoAlignWaitTraced = false;
+  let lastAutoAlignFailureAt = -Infinity;
+
+  /**
+   * Automatic start-up alignment: the same corridor alignment as the Align route button,
+   * run once per AR entry as soon as the route is loaded and tracking has settled. It
+   * assumes the phone points the way the user will walk when AR opens (as the button
+   * does); Re-align stays available. Never runs after an alignment was lost mid-walk.
+   */
+  function tryAutoAlign(camera) {
+    const gate = window.FplacesSpatialAlignment;
+    if (manualAlignmentPending || !gate?.autoAlignEligible?.()) return false;
+    if (performance.now() - lastAutoAlignFailureAt < 1000) return false;
+    const dir = camera?.getWorldDirection?.(new window.THREE.Vector3());
+    const level = dir ? Math.hypot(dir.x, dir.z) : null;
+    if (level == null || !(level >= AUTO_ALIGN_MIN_LEVEL)) {
+      if (!autoAlignWaitTraced) {
+        autoAlignWaitTraced = true;
+        gate.trace?.('auto-align waiting', { reason: 'camera-not-level', level: level == null ? null : Math.round(level * 100) / 100 });
+      }
+      return false;
+    }
+    autoAlignWaitTraced = false;
+    let ok = false;
+    try {
+      ok = window.executeDemoCalibrationFlow?.({ auto: true }) === true;
+    } catch (error) {
+      window.FplacesArDebug?.warn?.('XR', 'Automatic alignment failed', { error: String(error) });
+    }
+    if (!ok) lastAutoAlignFailureAt = performance.now();
+    gate.trace?.(ok ? 'auto-aligned' : 'auto-align failed', { level: Math.round(level * 100) / 100 });
+    return ok;
+  }
+
   function injectCalibrationUi() {
     if (
       new URLSearchParams(window.location.search).get('preload') === '1' &&
@@ -373,7 +413,8 @@
 
   window.executeDemoCalibrationFlow = function executeDemoCalibrationFlow(options = {}) {
     const gate = window.FplacesSpatialAlignment;
-    if (!gate?.canCalibrate(options.manual)) {
+    if (!gate?.canCalibrate(options.auto ? 'auto' : options.manual)) {
+      if (options.auto) return false;
       const blocker = options.manual ? gate?.calibrationBlocker?.() ?? 'unknown' : 'not-a-user-tap';
       gate?.trace?.('align refused', { reason: blocker });
       if (options.manual) {
@@ -559,6 +600,7 @@
 
   window.FplacesXrNavScene = {
     /** Test seam: the per-frame camera-layer upkeep. */
+    _tryAutoAlign: (camera) => tryAutoAlign(camera),
     _ensureCameraFeedVisible: (renderer) => ensureCameraFeedVisible(null, null, window.THREE, renderer),
     start({ navigator, hud }) {
       const DBG = window.FplacesArDebug;
@@ -629,7 +671,8 @@
           return false;
         }
 
-        // Arrows appear only after the user aligns the route.
+        // Arrows appear once the route is aligned: automatically when tracking settles
+        // (tryAutoAlign, per frame) or when the user taps Align route.
         window.FplacesSpatialAlignment?.syncButton?.();
         window.FplacesLiveViewHud?.showAlignmentPrompt?.();
 
@@ -706,6 +749,7 @@
           if (xrCamera && cfg.useSlamHeading !== false) {
             window.FplacesSlamHeading?.update?.(xrCamera);
           }
+          if (xrCamera) tryAutoAlign(xrCamera);
           if (
             xrScene &&
             cfg.useWorldRoute !== false &&

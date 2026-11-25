@@ -384,6 +384,52 @@ describe('Align route control (corridor alignment, no compass)', () => {
     expect(trail()).toBeUndefined(); expect(c.FplacesAnchorEngine.isCalibrated).toBe(false);
   });
 
+  describe('automatic alignment on AR entry', () => {
+    function entry(dir = { x: 0, y: -0.3, z: -0.95 }) {
+      const h = headingSetup();
+      h.nav.getAlignmentBearingDegrees = () => 90;
+      h.c.FplacesSlamHeading.getRawYawDegrees = () => 30;
+      h.camera.getWorldDirection = (v: any) => v.set(dir.x, dir.y, dir.z);
+      // Previous AR visit ended with the camera detached.
+      h.c.FplacesSpatialAlignment.invalidate('Camera detached.');
+      h.c.FplacesSpatialAlignment.resetSession('live-view-opened');
+      return { ...h, auto: () => h.c.FplacesXrNavScene._tryAutoAlign(h.camera) };
+    }
+
+    it('aligns by itself once tracking settles, exactly like a tap on Align route', () => {
+      const { c, auto, settleTracking, trail, posted } = entry();
+      c.FplacesSpatialAlignment.observe('NORMAL', 'INITIALIZING'); // start-up reset before any alignment
+      expect(auto()).toBe(false); // not settled yet
+      settleTracking();
+      expect(auto()).toBe(true);
+      expect(c.FplacesAnchorEngine.instance.yawOffsetDeg).toBeCloseTo(-60);
+      expect(c.FplacesSlamHeading.calibrate).toHaveBeenCalledWith(c.__fplacesXrCamera, 90);
+      expect(trail()).toBeTruthy(); expect(c.FplacesSpatialAlignment.aligned).toBe(true);
+      expect(posted.some(m => m.message === 'auto-aligned')).toBe(true);
+    });
+
+    it('does not report the previous visit as an interruption', () => {
+      const { c } = entry();
+      expect(c.FplacesSpatialAlignment.diagnosticSnapshot?.()?.lastInvalidReason ?? null).toBeNull();
+      expect(c.FplacesSpatialAlignment.lastInvalidReason ?? null).toBeNull();
+    });
+
+    it('waits while the phone points at the floor', () => {
+      const { c, auto, settleTracking, posted } = entry({ x: 0, y: -0.95, z: -0.3 });
+      settleTracking();
+      expect(auto()).toBe(false); expect(c.FplacesAnchorEngine.isCalibrated).toBe(false);
+      expect(posted.find(m => m.message === 'auto-align waiting')?.detail.reason).toBe('camera-not-level');
+    });
+
+    it('never re-aligns by itself after an alignment is lost mid-walk', () => {
+      const { c, auto, settleTracking } = entry();
+      settleTracking(); expect(auto()).toBe(true);
+      c.FplacesSpatialAlignment.invalidate('World frame changed.'); settleTracking();
+      expect(auto()).toBe(false); expect(c.FplacesAnchorEngine.isCalibrated).toBe(false);
+      expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(true); // the button still works
+    });
+  });
+
   it('refuses while tracking is not ready, says why on screen and in the log', () => {
     const { c, posted } = headingSetup();
     c.FplacesSpatialAlignment.observe('LIMITED');

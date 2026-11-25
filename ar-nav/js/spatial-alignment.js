@@ -1,8 +1,8 @@
 /**
  * Tracking and alignment gate. Never changes navigation progress.
  *
- * Alignment is manual "corridor" alignment: the user points the phone the way they
- * will walk and taps Align route. The compass is not used anywhere in this gate:
+ * Alignment is "corridor" alignment: the phone is taken to point the way the user
+ * will walk. It runs automatically once per AR entry and on Align route. No compass:
  * indoors (and near cars/steel) it is off by tens of degrees and swings, which
  * previously blocked alignment and threw valid alignments away.
  *
@@ -31,6 +31,8 @@
   const RECOVER_MAX_JUMP_M = 3;
   let status = 'UNKNOWN';
   let suspended = false, suspendedAt = null, suspendReason = null, suspendPose = null;
+  /** Whether this AR session has been aligned at least once (auto-align runs only before that). */
+  let sessionAligned = false;
   let trackingReason = null;
   let trackingStableSince = null;
   let normalSampleCount = 0;
@@ -164,12 +166,17 @@
   function invalidate(reason) {
     if (window.FplacesTrailDiagnostics?.enabled) window.FplacesTrailDiagnostics.record('alignment-invalidated', { reason, trackingStatus: status });
     const alreadyInvalid = needsManual && !aligned();
+    const hadAlignment = aligned();
     clearSuspension();
     needsManual = true; arrowsMissing = false; missingSince = null;
     trackingStableSince = null; normalSampleCount = 0;
     if (!alreadyInvalid) {
-      lastInvalidReason = reason;
-      trace('alignment lost', { reason, trackingStatus: status, trackingReason });
+      // Only an alignment that existed can be "interrupted"; before the first alignment
+      // the user simply has not aligned yet.
+      if (hadAlignment) {
+        lastInvalidReason = reason;
+        trace('alignment lost', { reason, trackingStatus: status, trackingReason });
+      }
       window.FplacesAnchorEngine?.reset?.();
       window.FplacesWorldRoute?.invalidate?.(reason);
     }
@@ -215,18 +222,39 @@
     observe, invalidate, suspend, facingRoute, facingDeltaDegrees, calibrationBlocker,
     isTrackingSettled: trackingSettled,
     syncButton: updateLabel,
-    /** Alignment happens only when the user taps Align route. */
-    canCalibrate(manual) {
+    /**
+     * A tap on Align route can align whenever tracking allows. Automatic alignment
+     * ('auto') is allowed only once per AR entry, before the first alignment.
+     */
+    canCalibrate(mode) {
       this.checkFreshness();
-      return manual === true && calibrationBlocker() == null;
+      if (mode === 'auto') return this.autoAlignEligible();
+      return mode === true && calibrationBlocker() == null;
     },
     calibrated(detail) {
       clearSuspension();
+      sessionAligned = true;
       needsManual = false; arrowsMissing = false; missingSince = null; lastInvalidReason = null;
       trace('aligned', detail || {});
       updateLabel();
     },
     trace,
+    /**
+     * A new AR camera session: forget a previous session's "interrupted" state so the
+     * route can be aligned automatically again once tracking settles.
+     */
+    resetSession(reason) {
+      sessionAligned = false;
+      if (!aligned()) { needsManual = false; lastInvalidReason = null; }
+      trace('ar session started', { reason: reason || null });
+      updateLabel();
+    },
+    /** Auto-align only at the start of a session, never after a loss mid-walk. */
+    autoAlignEligible(now = performance.now()) {
+      // needsManual is not checked: start-up tracking resets (INITIALIZING) before any
+      // alignment must not cost the user the automatic alignment.
+      return !sessionAligned && !aligned() && !suspended && calibrationBlocker(now) == null;
+    },
     observeArrowVisibility(visible, now = performance.now()) {
       const nav = window.__fplacesNavigator;
       const remaining = nav?.distanceRemainingToDestinationMeters?.();
@@ -277,6 +305,8 @@
       updateLabel();
     },
     get suspended() { return suspended; },
+    /** The route will align by itself once tracking settles (start of an AR entry). */
+    get autoAlignPending() { return !sessionAligned && !aligned() && !suspended; },
     get status() { return status; },
     get needsManual() { return needsManual; },
     /** The route must be (re)aligned before arrows can be trusted. */

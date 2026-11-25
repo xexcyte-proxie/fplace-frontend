@@ -242,7 +242,7 @@
       const requiresAlignment = !trackingStarting && !recovering && (!!guidance.requiresAlignment || gate?.needsControl === true);
       const primary = trackingStarting ? { label: 'Starting AR camera', symbol: 'explore' }
         : recovering ? { label: 'Recovering AR tracking', symbol: 'explore' }
-        : requiresAlignment ? { label: 'Align the route', symbol: 'explore' }
+        : requiresAlignment ? { label: gate?.autoAlignPending ? 'Aligning the route' : 'Align the route', symbol: 'explore' }
         : guidance.primary || { label: 'Follow route', symbol: 'straight' };
       toggleClass(liveNav, 'lv-instruction-card--alignment', requiresAlignment);
       toggleClass(liveNav, 'lv-instruction-card--facing', !requiresAlignment && !!guidance.facing);
@@ -284,6 +284,7 @@
           : recovering ? 'Move your phone slowly. The arrows will come back.'
           : !requiresAlignment ? [guidance.distanceLabel, guidance.alignmentPrompt].filter(Boolean).join(' · ')
           : snapshot.arrowsMissing ? 'Arrows not in view. Point your phone the way you will walk and tap Re-align'
+          : gate?.autoAlignPending ? 'Hold your phone up, pointing the way you will walk'
           : gate?.lastInvalidReason ? 'AR tracking was interrupted. Point your phone the way you will walk, then tap Align route'
           : 'Point your phone the way you will walk, then tap Align route';
         if (distBar.textContent !== detail) distBar.textContent = detail;

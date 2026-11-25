@@ -144,6 +144,8 @@
     const wasParked = !!window.__fplacesLiveViewParked;
     window.__fplacesLiveViewRequested = true;
     window.__fplacesLiveViewParked = false;
+    // Each AR entry aligns itself once tracking settles (see xr-nav-scene autoAlign).
+    window.FplacesSpatialAlignment?.resetSession?.(wasParked ? 'live-view-resumed' : 'live-view-opened');
     window.FplacesArCalibrationUi?.inject?.();
     if (started) {
       if (wasParked) resumeAfterPark();
@@ -397,7 +399,7 @@
     window.FplacesPathArrows?.setWebGlActive?.(true);
     window.FplacesLiveViewHud?.setTrackingMode?.('slam', 'AR active');
     window.FplacesVisualTrackingMonitor?.start?.();
-    // Arrows appear only after the user taps Align route.
+    // Arrows appear once the route aligns (automatically on entry, or Align route).
     window.FplacesSpatialAlignment?.syncButton?.();
   }
 
