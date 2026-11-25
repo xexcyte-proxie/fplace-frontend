@@ -25,6 +25,14 @@ function harness() {
   return { nav, host, geo, send, start, selected, replace: () => { selected = { ...selected, pathCoordinates: [...selected.pathCoordinates] }; }, time: (t: number) => { now = t; } };
 }
 describe('route-guided engine', () => {
+  it('a step that leaves 1 m or less arrives and moves to the end of the route', () => {
+    const e = new RouteGuidedWalk([anchor, point(25, 0)]);
+    e.commit({ sequence: 1, meters: e.length - 1.2, timestamp: 1 }); expect(e.arrived).toBe(false);
+    expect(e.remaining).toBeCloseTo(1.2, 6);
+    expect(e.commit({ sequence: 2, meters: 0.6, timestamp: 2 })).toBeCloseTo(1.2, 6); // 0.6 m left -> arrived
+    expect(e.arrived).toBe(true); expect(e.remaining).toBe(0); expect(e.progress).toBe(e.length);
+  });
+
   it('commits 5m as 5m once and follows the L turn at 12m', () => {
     const e = new RouteGuidedWalk(path); const event = { sequence: 1, meters: 5, timestamp: 1 };
     expect(e.commit(event)).toBe(5); expect(e.progress).toBe(5); expect(e.commit(event)).toBe(0);
@@ -43,9 +51,9 @@ describe('route-guided engine', () => {
     expect(animation.sample(1500)).toEqual(drawn);
     for (let t = 1500; t <= 2100; t++) expect(geometry.snapToRoute(path, animation.sample(t)!.latitude, animation.sample(t)!.longitude)!.offRouteMeters).toBeLessThan(0.00001);
   });
-  it('arrives only at committed length despite endpoint proximity and clamps overshoot', () => {
+  it('arrives only by committed distance despite endpoint proximity and clamps overshoot', () => {
     const e = new RouteGuidedWalk([anchor, point(10, 0), anchor]); expect(e.arrived).toBe(false);
-    e.commit({ sequence: 1, meters: 19, timestamp: 1 }); expect(e.arrived).toBe(false);
+    e.commit({ sequence: 1, meters: 18.5, timestamp: 1 }); expect(e.arrived).toBe(false); // 1.5 m left
     e.commit({ sequence: 2, meters: 4, timestamp: 2 }); expect(e.arrived).toBe(true); expect(e.progress).toBe(e.length); expect(e.remaining).toBe(0);
   });
   it('validates geometry and preserves the original route', () => {

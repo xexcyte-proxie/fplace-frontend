@@ -153,9 +153,10 @@ describe('shared physical-walk authority across the AR lifecycle', () => {
       h.app.handleProviderFrame({ latitude: 6, longitude: 3, source: 'gps', accuracy: 4, timestamp: Date.now() });
       for (let i = 0; i < 6; i++) h.send(8);
       expect(h.app.getNavigationProgressSnapshot()).toEqual(before); expect(h.blueDot.applyProviderFrame).toHaveBeenCalledTimes(renders);
-      for (let m = 9; m <= 49; m++) h.send(m);
+      for (let m = 9; m <= 48; m++) h.send(m);
+      // More than the 1 m arrival radius left: still walking.
       expect(h.app.getNavigationProgressSnapshot().routeSimulationComplete).toBe(false);
-      for (let m = 50; m <= 54; m++) h.send(m);
+      for (let m = 49; m <= 54; m++) h.send(m);
       const final = h.app.getNavigationProgressSnapshot();
       expect(final.routeSimulationComplete).toBe(true); expect(final.routeRemainingMeters).toBe(0);
       expect(h.state.routeSimulationComplete).toBe(true); expect(vi.mocked(syncNavigationToAr).mock.calls.at(-1)![0]).toEqual(final);

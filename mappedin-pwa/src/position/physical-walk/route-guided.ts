@@ -6,6 +6,11 @@ import { validatePoint } from './transform';
 export type PhysicalWalkMode = 'raw' | 'route-guided';
 /** Explicit demo ETA policy; not an estimate of measured physical speed. */
 export const ROUTE_GUIDED_WALK_SPEED_MPS = 1.2;
+/**
+ * A step that leaves this little of the route counts as arriving: step-counted distance
+ * is uncertain by about a step over a short route, so the last metre is noise. Estimate.
+ */
+export const ARRIVAL_RADIUS_M = 1;
 export interface WalkingDistanceIncrement { sequence: number; meters: number; timestamp: number }
 /** Replaceable estimator boundary: increments are accepted once, never GPS positions/bearings. */
 export interface WalkingDistanceSource { walkingIncrement: WalkingDistanceIncrement | null }
@@ -31,6 +36,8 @@ export class RouteGuidedWalk {
     this.totalWalked += event.meters;
     const before = this.progress;
     this.progress = Math.min(this.length, this.progress + event.meters);
+    // Within the arrival radius: the user is at the destination; finish the route.
+    if (this.length - this.progress <= ARRIVAL_RADIUS_M) this.progress = this.length;
     return this.progress - before;
   }
   get arrived(): boolean { return this.progress >= this.length; }
