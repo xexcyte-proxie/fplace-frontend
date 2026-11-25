@@ -13,6 +13,13 @@
   const FACING_TOLERANCE_DEG = 30;
   const MISSING_ARROW_MS = 800;
   const TRACKING_SAMPLE_GAP_MS = 1000;
+  /**
+   * A renderer stall longer than this discards the alignment even if tracking still
+   * reports NORMAL. Shorter hiccups keep it: the engine keeps its world through them
+   * (a 1.1 s stall cost a working alignment in a phone test). Estimate; LIMITED/LOST
+   * still invalidate immediately.
+   */
+  const STALL_INVALIDATE_MS = 2500;
   let status = 'UNKNOWN';
   let trackingReason = null;
   let trackingStableSince = null;
@@ -121,7 +128,8 @@
     if (next === 'NORMAL' && !initializing) {
       // A renderer stall can skip LIMITED/LOST notifications. Do not carry a
       // live anchor straight into a newly recovered camera frame.
-      if (missedSamples && aligned()) invalidate(`Tracking updates interrupted (${Math.round(gap)} ms gap).`);
+      if (missedSamples && gap > STALL_INVALIDATE_MS && aligned()) invalidate(`Tracking updates interrupted (${Math.round(gap)} ms gap).`);
+      else if (missedSamples && aligned()) trace('tracking stall tolerated', { gapMs: Math.round(gap) });
       if (trackingStableSince == null || gap > TRACKING_SAMPLE_GAP_MS || previousStatus !== 'NORMAL' || previousReason === 'INITIALIZING') {
         trackingStableSince = now; normalSampleCount = 0;
       }

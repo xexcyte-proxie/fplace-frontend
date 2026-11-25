@@ -87,9 +87,11 @@ export class PhysicalWalkRecorder {
     }
     if (this.events.length > this.capacity) {
       // Heading/render chatter must not evict GPS decisions and session transitions.
-      // Per-second AR metrics are evicted before anything else.
-      let lowPriority = this.events.findIndex(event => event.type === 'ar.metrics');
+      // Eviction order: routine AR log lines, then heading/render chatter, then AR metrics.
+      // Decisions (GPS, steps, channel, alignment, warnings) are kept longest.
+      let lowPriority = this.events.findIndex(event => event.type === 'ar.log' && event.data.level === 'log');
       if (lowPriority < 0) lowPriority = this.events.findIndex(event => REPETITIVE.has(event.type));
+      if (lowPriority < 0) lowPriority = this.events.findIndex(event => event.type === 'ar.metrics');
       this.events.splice(lowPriority >= 0 ? lowPriority : 0, 1); this.dropped++;
     }
   }

@@ -226,9 +226,14 @@
     console.log(PREFIX, message, payload);
   }
 
+  // Checks run every frame; only a change of result is worth a LOG line.
+  const lastCheckResult = new Map();
   function logCheck(id, pass, message, detail) {
-    window.FplacesArTelemetry?.log?.(pass ? 'log' : 'warn', 'Check', `${pass ? '✓' : '✗'} ${id}: ${message}`,
-      detail && typeof detail === 'object' ? detail : null);
+    if (lastCheckResult.get(id) !== !!pass) {
+      lastCheckResult.set(id, !!pass);
+      window.FplacesArTelemetry?.log?.(pass ? 'log' : 'warn', 'Check', `${pass ? '✓' : '✗'} ${id}: ${message}`,
+        detail && typeof detail === 'object' ? detail : null);
+    }
     const row = {
       check: id,
       pass: !!pass,

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PhysicalWalkNavigation } from './navigation';
 import { StepDetector, type MotionStatus } from './step-detector';
 import { offset } from './transform';
+import { PhysicalWalkRecorder } from './recorder';
 import type { RoutePayload } from '../../types';
 
 const anchor = { latitude: 0, longitude: 0, floorId: 'g' };
@@ -191,5 +192,17 @@ describe('walk survives the page hiding and starts before GPS is ready', () => {
     h.step(3000);
     expect(h.nav.running).toBe(true);
     expect(h.nav.metrics!.alongMeters).toBeCloseTo(2.1, 5);
+  });
+});
+
+describe('LOG retention under a flood of routine AR lines', () => {
+  it('evicts routine ar.log lines before decisions, warnings and AR metrics', () => {
+    const recorder = new PhysicalWalkRecorder(10);
+    recorder.record('ar.alignment', { message: 'aligned' }, 1);
+    recorder.record('ar.metrics', { fps: 30 }, 2);
+    recorder.record('ar.log', { level: 'warn', message: 'check failed' }, 3);
+    for (let i = 0; i < 20; i++) recorder.record('ar.log', { level: 'log', message: `routine ${i}` }, 10 + i);
+    const types = JSON.parse(recorder.report()).events.map((e: { type: string; data: { level?: string } }) => `${e.type}:${e.data.level ?? ''}`);
+    expect(types).toContain('ar.alignment:'); expect(types).toContain('ar.metrics:'); expect(types).toContain('ar.log:warn');
   });
 });

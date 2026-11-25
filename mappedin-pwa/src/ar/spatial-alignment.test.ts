@@ -592,10 +592,20 @@ describe('tracking settles before anchoring', () => {
     expect(c.__fplacesXrCamera.position.y - c.FplacesAnchorEngine.instance.ground.y).toBeCloseTo(1.5);
   });
 
-  it('discards the old alignment after a tracking gap even if the next status still says NORMAL', () => {
+  it('keeps the alignment through a short renderer stall (1.1 s) while tracking stays NORMAL', () => {
+    const { c, nav, tick, build, trail } = setup(); const gate = c.FplacesSpatialAlignment;
+    const posted: any[] = []; c.FplacesArTelemetry = { post: (m: any) => posted.push(m) };
+    nav.alongMeters = 12; build(); const before = trail(); const revision = c.FplacesAnchorEngine.instance.revision;
+    tick(1120); gate.observe('NORMAL');
+    expect(trail()).toBe(before); expect(c.FplacesAnchorEngine.instance.revision).toBe(revision);
+    expect(gate.needsManual).toBe(false);
+    expect(posted.find(m => m.message === 'tracking stall tolerated')?.detail.gapMs).toBe(1120);
+  });
+
+  it('discards the old alignment after a long tracking gap even if the next status still says NORMAL', () => {
     const { c, nav, tick, build, trail, settleTracking } = setup(); const gate = c.FplacesSpatialAlignment;
     nav.alongMeters = 12; build(); expect(trail()).toBeTruthy();
-    tick(1001); gate.observe('NORMAL');
+    tick(2600); gate.observe('NORMAL');
     expect(trail()).toBeUndefined(); expect(c.FplacesAnchorEngine.isCalibrated).toBe(false);
     expect(gate.needsManual).toBe(true); expect(gate.canCalibrate(true)).toBe(false);
     settleTracking();
