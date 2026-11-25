@@ -24,6 +24,13 @@
    * corner a little before or after the physical one.
    */
   const TURN_ZONE_M = 4;
+  /** Final approach: within this distance of the destination, facing prompts name it. */
+  const FINAL_APPROACH_M = 1.5;
+  const FINAL_APPROACH_DETAIL = {
+    around: (name) => `${name} is behind you`,
+    left: (name) => `${name} is to your left`,
+    right: (name) => `${name} is to your right`,
+  };
   const TURN_SYMBOLS = new Set(['turn_left', 'turn_right', 'turn_slight_left', 'turn_slight_right', 'u_turn_right']);
 
   /** True near a real turn, judged only from the 2D guidance. */
@@ -100,7 +107,9 @@
     }
     const state = inTurnZone(guidance) ? null : facing === undefined ? classify(delta, null) : facing;
     if (state) {
-      return { ...base, primary: { ...FACING_CUES[state] }, distanceLabel: 'to face the route', facing: state,
+      const finalApproach = Number.isFinite(guidance.remainingMeters) && guidance.remainingMeters <= FINAL_APPROACH_M;
+      return { ...base, primary: { ...FACING_CUES[state] }, facing: state,
+        distanceLabel: finalApproach ? FINAL_APPROACH_DETAIL[state](destination) : 'to face the route',
         distanceMeters: guidance.distanceToNextMeters ?? null, uncertain: false, requiresAlignment: false };
     }
     // 2D decides what to do now (head straight vs. the manoeuvre and its distance).

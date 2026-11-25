@@ -119,3 +119,18 @@ it('shows the 2D banner (what to do now) as the card when present', () => {
   const g = { ...guidance, banner: { label: 'Head straight', symbol: 'straight', detail: 'Turn right in 16 m' } };
   expect(api.resolveLiveGuidance({ ...base, guidance: g })).toMatchObject({ primary: { label: 'Head straight', symbol: 'straight' }, distanceLabel: 'Turn right in 16 m' });
 });
+
+describe('final approach: facing prompts name the destination', () => {
+  const near = { ...guidance, remainingMeters: 0.8, distanceToNextMeters: 0.8, next: { label: 'Arrive', symbol: 'flag', instruction: '' },
+    banner: { label: 'Arrive at Gate A', symbol: 'flag', detail: 'Now' } };
+  it('says the destination is behind you when facing away in the last 1.5 m', () => {
+    expect(api.resolveLiveGuidance({ ...base, guidance: near, alignmentDeltaDeg: 170 }))
+      .toMatchObject({ primary: { label: 'Turn around' }, distanceLabel: 'Gate A is behind you' });
+    expect(api.resolveLiveGuidance({ ...base, guidance: near, alignmentDeltaDeg: -60 }))
+      .toMatchObject({ primary: { label: 'Turn to your left' }, distanceLabel: 'Gate A is to your left' });
+  });
+  it('shows "Arrive at" when facing the destination, and the generic prompt further away', () => {
+    expect(api.resolveLiveGuidance({ ...base, guidance: near, alignmentDeltaDeg: 5 }).primary.label).toBe('Arrive at Gate A');
+    expect(api.resolveLiveGuidance({ ...base, guidance: { ...near, remainingMeters: 6 }, alignmentDeltaDeg: 170 }).distanceLabel).toBe('to face the route');
+  });
+});
