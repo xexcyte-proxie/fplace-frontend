@@ -206,3 +206,16 @@ describe('LOG retention under a flood of routine AR lines', () => {
     expect(types).toContain('ar.alignment:'); expect(types).toContain('ar.metrics:'); expect(types).toContain('ar.log:warn');
   });
 });
+
+it('ends the walk session once on arrival, however many steps follow', () => {
+  let now = 1000;
+  const gate = { motion: 'still' as MotionStatus, walkedSteps: 0, onStep: null as (() => void) | null, status() { return this.motion; } };
+  const nav = new PhysicalWalkNavigation({ acquire() {}, release() {}, render() {}, progress() {} }, () => now, gate); sessions.push(nav);
+  nav.start({ sessionId: 'arr', mapId: 'm', floorId: 'g', anchor }, { pathCoordinates: [anchor, pt(3, 0)], durationSeconds: 3 } as RoutePayload,
+    { watchPosition: () => 1, clearWatch() {} } as unknown as Geolocation, 'route-guided');
+  for (let i = 1; i <= 12; i++) { now += 500; gate.motion = 'stepping'; gate.walkedSteps++; gate.onStep?.(); }
+  expect(nav.metrics!.arrived).toBe(true);
+  const ended = JSON.parse(nav.recorder.report()).events.filter((e: { type: string; data: { state?: string; sessionId?: string } }) =>
+    e.type === 'session.state' && e.data.state === 'ended' && e.data.sessionId === 'arr');
+  expect(ended).toHaveLength(1);
+});

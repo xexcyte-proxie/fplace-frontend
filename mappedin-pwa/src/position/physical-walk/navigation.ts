@@ -258,7 +258,7 @@ export class PhysicalWalkNavigation {
         movementEvidence: snapshot.movementEvidence, arrived: engine.arrived,
         reason: engine.arrived ? 'credible-walking-distance-reached-route-end' : 'accepted-walking-distance' }, now);
     }
-    if (engine.arrived) { this.session.end(now); if (this.timer) clearInterval(this.timer); this.timer = null; this.status = 'Route-Guided Physical Walk arrived — held at route end'; }
+    if (engine.arrived) { if (this.session.state !== 'ended') this.session.end(now); if (this.timer) clearInterval(this.timer); this.timer = null; this.status = 'Route-Guided Physical Walk arrived — held at route end'; }
     else if (this.paused) this.status = 'Route-Guided Physical Walk paused while the app is hidden — progress kept';
     else this.status = `Route-Guided Physical Walk · simulated route-guided walk · ${this.status}`;
     this.host.progress({ ...metrics }, point);
