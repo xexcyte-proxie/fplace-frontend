@@ -51,12 +51,11 @@
     /** Refuse a second chevron closer than this in world XZ (meters). */
     incrementalPathMinSeparationM: 1,
     incrementalPathSpacingM: 2,
-    /** 8 slots keep ~7 arrows ahead while the one being passed fades out. */
-    incrementalPathMaxVisible: 8,
+    incrementalPathMaxVisible: 6,
     /** Legacy density caps also constrain the incremental trail. */
     nearFieldStartM: 6,
     nearFieldSpacingM: 2,
-    nearFieldMaxArrows: 8,
+    nearFieldMaxArrows: 6,
     /** Legacy scale fallback when trailArrowScale is absent. */
     nearFieldArrowScale: 1,
     nearFieldLeadGapM: 2,
