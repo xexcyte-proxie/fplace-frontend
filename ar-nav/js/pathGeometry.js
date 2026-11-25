@@ -299,14 +299,31 @@
   }
 
   let visualAlong = null;
+  let visualKey = null;
+  /**
+   * Which arrows to show starts from where the camera actually is along the arrows
+   * (AR owns pose), so the trail keeps up with the user's real pace. 2D progress
+   * (steps x stride) still owns instructions and arrival; it seeds the search and is
+   * the fallback when the camera cannot be placed on the route or disagrees grossly.
+   */
   function resolveStartAlongM(points, camera) {
     const nav = resolveNavigatorAlongM(points);
-    const cam = resolveCameraAlongM(points, camera);
-    // 2D owns progress; the camera never moves the trail window (see Phase 2 pose corrections).
-    visualAlong = nav ?? 0;
+    const key = `${cachedAnchorEngine?.revision ?? ''}|${cachedFloorId ?? ''}`;
+    if (key !== visualKey || cachedRouteInput !== resolveStartAlongM.route) {
+      visualKey = key; resolveStartAlongM.route = cachedRouteInput; visualAlong = null;
+    }
+    const hint = finiteAlong(visualAlong) ?? nav ?? 0;
+    const cam = camera?.position
+      ? finiteAlong(window.FplacesVisualRouteState?.cameraAlong?.(points, camera.position.x, camera.position.z, hint))
+      : null;
+    const maxGap = window.FPLACES_AR_CONFIG?.trailPoseMaxGapM ?? 8;
+    const trusted = cam != null && (nav == null || Math.abs(cam - nav) <= maxGap);
+    const next = trusted ? cam : (nav ?? cam ?? 0);
+    // Small deadband: camera jitter must not churn trail membership.
+    visualAlong = finiteAlong(visualAlong) != null && Math.abs(next - visualAlong) < 0.2 ? visualAlong : next;
     if (window.FplacesTrailDiagnostics?.enabled) window.FplacesTrailDiagnostics.progress({
       cameraAlongM: cam, navigationLocalAlongM: nav, visualAlongM: visualAlong,
-      source: nav != null ? 'navigation' : 'camera',
+      source: trusted ? 'camera' : 'navigation',
     });
     return visualAlong;
   }

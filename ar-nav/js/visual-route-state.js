@@ -41,5 +41,31 @@
     // Symmetric deadband: suppress jitter, but allow deliberate reverse travel.
     return finite(previous) && Math.abs(next - previous) < 0.35 ? previous : next;
   }
-  window.FplacesVisualRouteState = { prepare, select, along, reconcile };
+  /**
+   * Where the camera is along the AR route polyline, searched only near `hintAlong`
+   * (from `back` metres behind to `ahead` metres ahead), so a zigzag or hairpin that
+   * passes close to itself cannot make the result jump to another leg. Returns null
+   * when no segment lies in that range or the camera is more than `maxOffset` metres
+   * to the side of the route (it is then not walking these arrows).
+   */
+  function cameraAlong(points, x, z, hintAlong, back = 3, ahead = 8, maxOffset = 3) {
+    if (!finite(x) || !finite(z) || !Array.isArray(points) || points.length < 2) return null;
+    const lo = Math.max(0, (finite(hintAlong) ? hintAlong : 0) - back);
+    const hi = (finite(hintAlong) ? hintAlong : 0) + ahead;
+    let accum = 0, best = null, bestD = Infinity;
+    for (let i = 0; i < points.length - 1; i++) {
+      const a = points[i], b = points[i + 1];
+      const abx = b.x - a.x, abz = b.z - a.z;
+      const len = Math.hypot(abx, abz);
+      const start = accum; accum += len;
+      if (len < 0.001 || accum < lo || start > hi) continue;
+      const tMin = Math.max(0, (lo - start) / len), tMax = Math.min(1, (hi - start) / len);
+      let t = ((x - a.x) * abx + (z - a.z) * abz) / (len * len);
+      t = Math.max(tMin, Math.min(tMax, t));
+      const d = Math.hypot(x - (a.x + abx * t), z - (a.z + abz * t));
+      if (d < bestD) { bestD = d; best = start + t * len; }
+    }
+    return bestD <= maxOffset ? best : null;
+  }
+  window.FplacesVisualRouteState = { prepare, select, along, reconcile, cameraAlong };
 })();

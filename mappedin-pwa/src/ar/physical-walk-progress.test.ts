@@ -61,11 +61,11 @@ describe('AR displays committed 2D progress and guidance', () => {
     expect(h.nav.getTargetBearingDegrees()).toBeCloseTo(90, 1);
   });
 
-  it('updates the existing six-arrow trail from committed metres, preserving fixed spacing and retained meshes', () => {
+  it('updates the existing eight-arrow trail from committed metres, preserving fixed spacing and retained meshes', () => {
     const h = setup(); h.update();
-    const initial = [...h.trail().children]; expect(initial).toHaveLength(6);
-    h.walk(4); h.update();
-    const next = h.trail().children; expect(next).toHaveLength(6);
+    const initial = [...h.trail().children]; expect(initial).toHaveLength(8);
+    h.walk(4); h.camera.position.z -= 4; h.update(); // walked 4 m north, physically and in 2D
+    const next = h.trail().children; expect(next).toHaveLength(8);
     expect(next).not.toContain(initial[0]); expect(next.some((m: any) => initial.includes(m))).toBe(true);
     for (let i = 1; i < next.length; i++) {
       const a = next[i - 1].position, b = next[i].position;
@@ -133,7 +133,7 @@ it('Align Route aligns to the camera at committed progress and restores the trai
   expect(h.c.FplacesAnchorEngine.instance.yawOffsetDeg).toBeCloseTo(15 - 90, 0);
   expect(h.c.FplacesSlamHeading.calibrate).toHaveBeenCalledWith(h.camera, expect.closeTo(90, 0));
   expect(h.snapshot()).toEqual(committed);
-  h.update(); expect(h.trail().children).toHaveLength(6);
+  h.update(); expect(h.trail().children).toHaveLength(8);
   h.walk(3); h.update(); expect(h.nav.getDisplayAlongPathMeters()).toBe(15); expect(h.engine.progress).toBe(15);
 });
 
@@ -177,5 +177,25 @@ describe('sharp turns follow 2D progress without false facing prompts', () => {
     expect(h.nav.getLiveGuidance(0)).toMatchObject({ primary: { label: 'Turn to your right' }, distanceLabel: 'to face the route' });
     h.nav.getLiveGuidance(90); h.tick(300);
     expect(h.nav.getLiveGuidance(90).facing).toBeNull();
+  });
+});
+
+describe('the arrows keep up with the user (camera pose drives which arrows show)', () => {
+  const firstAlong = (h: ReturnType<typeof setup>) => Math.min(...h.trail().children.map((m: any) => m.userData.alongM));
+  it('follows the camera when the step count lags behind the user', () => {
+    const h = setup(); h.update();
+    h.walk(1); h.camera.position.z -= 6; h.update(); // 2D says 1 m; the camera has walked 6 m
+    expect(firstAlong(h)).toBeGreaterThan(6);
+    expect(h.trail().children).toHaveLength(8);
+    expect(h.nav.getDisplayAlongPathMeters()).toBe(1); // instructions still follow 2D
+  });
+  it('shows arrows round the upcoming corner well before reaching it', () => {
+    const h = setup(); h.camera.position.z -= 2; h.update(); // 8 m before the right turn
+    const eastbound = h.trail().children.filter((m: any) => m.userData.alongM > 10.5);
+    expect(eastbound.length).toBeGreaterThanOrEqual(3);
+  });
+  it('falls back to 2D progress when the camera is not on the route', () => {
+    const h = setup(); h.camera.position.x += 10; h.walk(6); h.update(); // camera 10 m to the side
+    expect(firstAlong(h)).toBeGreaterThan(6);
   });
 });
