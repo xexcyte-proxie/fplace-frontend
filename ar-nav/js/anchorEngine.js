@@ -58,11 +58,12 @@
       this.ground = Object.freeze({
         y: alignment?.groundY ?? 0,
         kind: alignment?.groundY == null ? 'estimated-origin-height'
-          : ['estimated-origin-height', 'estimated-camera-height'].includes(alignment?.groundKind)
+          : ['estimated-origin-height', 'estimated-camera-height', 'detected-surface'].includes(alignment?.groundKind)
             ? alignment.groundKind : 'user-height-estimate',
         normal: Object.freeze({ x: 0, y: 1, z: 0 }),
         floorId: alignment?.floorId ?? null,
-        physicallyVerified: false,
+        // Only a floor measured by the tracking engine counts as verified.
+        physicallyVerified: alignment?.groundY != null && alignment?.groundKind === 'detected-surface',
       });
       this.revision += 1;
       this.isCalibrated = true;

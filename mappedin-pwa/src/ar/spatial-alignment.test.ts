@@ -663,3 +663,26 @@ describe('tracking settles before anchoring', () => {
     expect(gate.lastInvalidReason).toContain('did not recover');
   });
 });
+
+describe('floor height at alignment', () => {
+  function withHits(ys: Array<number | null>) {
+    const h = setup(); h.c.FplacesAnchorEngine.reset(); h.c.FplacesSpatialAlignment.invalidate('World frame changed.'); h.settleTracking();
+    let i = 0;
+    h.c.XR8 = { XrController: { hitTest: () => { const y = ys[i++ % ys.length]; return y == null ? [] : [{ position: { x: 0, y, z: -2 } }]; } } };
+    return h;
+  }
+  it('uses the engine-detected floor when hit tests agree', () => {
+    const h = withHits([0.31, 0.29, 0.3, 0.32, 0.3]); // camera at 1.5 m -> phone held 1.2 m above this floor
+    expect(h.c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
+    expect(h.c.FplacesAnchorEngine.instance.ground.y).toBeCloseTo(0.304, 2);
+    expect(h.c.FplacesAnchorEngine.instance.ground).toMatchObject({ kind: 'detected-surface', physicallyVerified: true });
+  });
+  it('falls back to the 1.5 m estimate when the floor cannot be seen or hits disagree', () => {
+    for (const ys of [[null], [0.3, null, null, null, null], [0.1, 0.6, null, null, null], [1.4, 1.45, 1.42]]) {
+      const h = withHits(ys);
+      expect(h.c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
+      expect(h.c.FplacesAnchorEngine.instance.ground).toMatchObject({ kind: 'estimated-camera-height', physicallyVerified: false });
+      expect(h.c.FplacesAnchorEngine.instance.ground.y).toBeCloseTo(0, 5);
+    }
+  });
+});

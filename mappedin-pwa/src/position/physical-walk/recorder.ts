@@ -28,7 +28,7 @@ const FIELDS = new Set(['navigationAuthority', 'simulationSequence', 'mode', 'bu
   'label', 'nextLabel', 'stepIndex', 'distanceToNextMeters', 'positionReliable',
   // AR alignment (ar.alignment / ar.metrics).
   'blocker', 'routeBearingDeg', 'rawYawDeg', 'anchorRevision', 'facingDeltaDeg', 'facingRoute', 'arrowsMissing',
-  'headingDeg', 'targetBearingDeg']);
+  'headingDeg', 'targetBearingDeg', 'floorMethod', 'cameraHeightM', 'recoveredAfterMs', 'jumpM', 'gapMs']);
 for (const key of [...Object.keys(PHYSICAL_WALK_TUNING.movement), ...Object.keys(PHYSICAL_WALK_TUNING.interpolation)]) FIELDS.add(key);
 for (const role of ['raw', 'accepted', 'interpolated', 'sdk', 'model', 'candidate', 'projected', 'anchor', 'routeStart', 'green', 'lastDrawn', 'animationStart', 'callback']) {
   FIELDS.add(`${role}Latitude`); FIELDS.add(`${role}Longitude`);

@@ -111,6 +111,36 @@
    * `yawOffsetDeg` is the SLAM yaw of true north: geographic bearing b renders at
    * SLAM yaw b + yawOffsetDeg. Returns null when the camera yaw is unusable.
    */
+  /**
+   * The real floor height under the user, from the tracking engine's hit test at
+   * several points in the lower half of the view. Hits must lie 0.4-2.2 m below the
+   * camera and at least two must agree within 15 cm. Returns null when the engine
+   * cannot see the floor (the caller then estimates from typical phone height).
+   * Arrows placed on a guessed floor that is off by tens of centimetres appear to
+   * shrink and slide as the user walks (parallax).
+   */
+  const FLOOR_SAMPLE_POINTS = [[0.5, 0.7], [0.5, 0.8], [0.4, 0.85], [0.6, 0.85], [0.5, 0.92]];
+  function detectFloorY(cam) {
+    const hitTest = window.XR8?.XrController?.hitTest;
+    if (typeof hitTest !== 'function' || !cam?.position) return null;
+    const ys = [];
+    for (const [x, y] of FLOOR_SAMPLE_POINTS) {
+      let hits = [];
+      try { hits = hitTest.call(window.XR8.XrController, x, y, ['DETECTED_SURFACE', 'ESTIMATED_SURFACE', 'FEATURE_POINT']) || []; } catch (_) { hits = []; }
+      for (const hit of hits) {
+        const hy = hit?.position?.y;
+        const drop = cam.position.y - hy;
+        if (Number.isFinite(hy) && drop >= 0.4 && drop <= 2.2) { ys.push(hy); break; }
+      }
+    }
+    if (ys.length < 2) return null;
+    ys.sort((a, b) => a - b);
+    const median = ys[Math.floor(ys.length / 2)];
+    const agreeing = ys.filter((y) => Math.abs(y - median) <= 0.15);
+    if (agreeing.length < 2) return null;
+    return { y: agreeing.reduce((sum, y) => sum + y, 0) / agreeing.length, samples: agreeing.length };
+  }
+
   function resolveWorldAlignment(cam, routeBearingDeg) {
     const rawYaw = window.FplacesSlamHeading?.getRawYawDegrees?.(cam);
     if (rawYaw == null || Number.isNaN(rawYaw)) return null;
@@ -390,6 +420,8 @@
     const ground = anchor?.isCalibrated && anchor.ground?.floorId === floorId ? anchor.ground : null;
     const configuredHeight = window.FPLACES_AR_CONFIG?.estimatedCameraHeightM;
     const cameraHeightM = Number.isFinite(configuredHeight) && configuredHeight > 0 ? configuredHeight : 1.5;
+    // Measure the floor where possible; a valid floor of the current world is reused.
+    const detected = ground ? null : detectFloorY(cam);
     // The direction the user is about to walk: the route segment at their 2D position.
     const routeBearing = nav?.getAlignmentBearingDegrees?.() ?? nav?.getTargetBearingDegrees?.();
     const alignment = resolveWorldAlignment(cam, routeBearing);
@@ -410,8 +442,8 @@
             yawOffsetDeg: alignment.yawOffsetDeg,
             slamX: cam?.position?.x,
             slamZ: cam?.position?.z,
-            groundY: ground?.y ?? cam.position.y - cameraHeightM,
-            groundKind: ground?.kind ?? 'estimated-camera-height',
+            groundY: ground?.y ?? detected?.y ?? cam.position.y - cameraHeightM,
+            groundKind: ground?.kind ?? (detected ? 'detected-surface' : 'estimated-camera-height'),
             floorId,
           }
         : undefined,
@@ -436,6 +468,8 @@
       rawYawDeg: Math.round(alignment.rawYawDeg),
       alongMeters: snap.distanceAlongPathMeters ?? null,
       floorId,
+      floorMethod: ground ? 'reused' : detected ? 'detected-surface' : 'estimated-1.5m',
+      cameraHeightM: Math.round((cam.position.y - (ground?.y ?? detected?.y ?? cam.position.y - cameraHeightM)) * 100) / 100,
       anchorRevision: window.FplacesAnchorEngine?.instance?.revision ?? null,
     });
     window.FplacesWorldRoute?.setRoute?.(nav);
