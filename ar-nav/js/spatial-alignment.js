@@ -20,7 +20,17 @@
    * still invalidate immediately.
    */
   const STALL_INVALIDATE_MS = 2500;
+  /**
+   * Brief trouble (app hidden, LIMITED tracking, a stall) suspends the alignment:
+   * arrows are hidden but the anchor is kept. If tracking settles back to NORMAL
+   * within this window, with no reset signal and no large camera jump, the arrows
+   * come back without re-aligning. Estimates; LOST/INITIALIZING/recenter still
+   * require re-alignment immediately.
+   */
+  const RECOVER_WINDOW_MS = 15000;
+  const RECOVER_MAX_JUMP_M = 3;
   let status = 'UNKNOWN';
+  let suspended = false, suspendedAt = null, suspendReason = null, suspendPose = null;
   let trackingReason = null;
   let trackingStableSince = null;
   let normalSampleCount = 0;
@@ -42,9 +52,59 @@
     return !!window.FplacesAnchorEngine?.isCalibrated;
   }
 
+  function cameraPosition() {
+    const p = window.__fplacesXrCamera?.position;
+    return p && [p.x, p.y, p.z].every(Number.isFinite) ? { x: p.x, y: p.y, z: p.z } : null;
+  }
+
+  /** Hide the arrows but keep the alignment while tracking recovers. */
+  function suspend(reason, now = performance.now()) {
+    if (!aligned() || needsManual) return false;
+    if (suspended) return true;
+    suspended = true; suspendedAt = now; suspendReason = reason; suspendPose = cameraPosition();
+    arrowsMissing = false; missingSince = null;
+    trace('arrows hidden while tracking recovers', { reason });
+    window.FplacesWorldRoute?.setSuspended?.(true);
+    updateLabel();
+    window.FplacesLiveViewHud?.showAlignmentPrompt?.();
+    return true;
+  }
+
+  function clearSuspension() {
+    if (!suspended) return;
+    suspended = false; suspendedAt = null; suspendReason = null; suspendPose = null;
+    window.FplacesWorldRoute?.setSuspended?.(false);
+  }
+
+  /** Restore when tracking has settled again; give up after the window or a big jump. */
+  function tryRestore(now = performance.now()) {
+    if (!suspended) return;
+    const elapsed = now - suspendedAt;
+    if (elapsed > RECOVER_WINDOW_MS) {
+      invalidate(`Tracking did not recover within ${Math.round(RECOVER_WINDOW_MS / 1000)} s (${suspendReason})`);
+      return;
+    }
+    if (!trackingSettled(now)) return;
+    const pose = cameraPosition();
+    const jump = pose && suspendPose ? Math.hypot(pose.x - suspendPose.x, pose.y - suspendPose.y, pose.z - suspendPose.z) : null;
+    if (jump != null && jump > RECOVER_MAX_JUMP_M) {
+      invalidate(`AR world moved ${jump.toFixed(1)} m while tracking recovered (${suspendReason})`);
+      return;
+    }
+    if (window.FplacesWorldRoute?.isAttachedToCurrentScene && !window.FplacesWorldRoute.isAttachedToCurrentScene()) {
+      invalidate(`AR scene was recreated (${suspendReason})`);
+      return;
+    }
+    const reason = suspendReason;
+    clearSuspension();
+    trace('alignment kept', { reason, recoveredAfterMs: Math.round(elapsed), jumpM: jump == null ? null : Math.round(jump * 100) / 100 });
+    updateLabel();
+    window.FplacesLiveViewHud?.showAlignmentPrompt?.();
+  }
+
   /** Signed degrees between the camera heading and the route ahead; null until aligned. */
   function facingDeltaDegrees() {
-    if (!aligned()) return null;
+    if (!aligned() || suspended) return null;
     const slam = window.FplacesSlamHeading;
     if (!slam?.isActive?.() || !slam?.isCalibrated?.()) return null;
     const heading = slam.getHeadingDegrees?.();
@@ -91,7 +151,8 @@
     // Shown only when (re)alignment is needed: not aligned yet, alignment lost, or the
     // arrows have been missing while facing the route. Never while navigation works.
     const isAligned = aligned() && !needsManual;
-    const needed = sessionReady() && (!isAligned || arrowsMissing);
+    // While suspended the arrows are expected back on their own: no button yet.
+    const needed = sessionReady() && !suspended && (!isAligned || arrowsMissing);
     button.hidden = !(needed || (busy && sessionReady()));
     // A reused iframe/button may retain legacy inline hiding after park/recovery.
     if (button.style) { button.style.display = ''; button.style.visibility = 'visible'; button.style.opacity = '1'; }
@@ -103,6 +164,7 @@
   function invalidate(reason) {
     if (window.FplacesTrailDiagnostics?.enabled) window.FplacesTrailDiagnostics.record('alignment-invalidated', { reason, trackingStatus: status });
     const alreadyInvalid = needsManual && !aligned();
+    clearSuspension();
     needsManual = true; arrowsMissing = false; missingSince = null;
     trackingStableSince = null; normalSampleCount = 0;
     if (!alreadyInvalid) {
@@ -128,23 +190,29 @@
     if (next === 'NORMAL' && !initializing) {
       // A renderer stall can skip LIMITED/LOST notifications. Do not carry a
       // live anchor straight into a newly recovered camera frame.
-      if (missedSamples && gap > STALL_INVALIDATE_MS && aligned()) invalidate(`Tracking updates interrupted (${Math.round(gap)} ms gap).`);
-      else if (missedSamples && aligned()) trace('tracking stall tolerated', { gapMs: Math.round(gap) });
+      if (missedSamples && gap > STALL_INVALIDATE_MS && aligned() && !suspended) suspend(`Tracking updates interrupted (${Math.round(gap)} ms gap).`, now);
+      else if (missedSamples && aligned() && !suspended) trace('tracking stall tolerated', { gapMs: Math.round(gap) });
       if (trackingStableSince == null || gap > TRACKING_SAMPLE_GAP_MS || previousStatus !== 'NORMAL' || previousReason === 'INITIALIZING') {
         trackingStableSince = now; normalSampleCount = 0;
       }
       normalSampleCount++;
+      tryRestore(now);
     } else {
       trackingStableSince = null; normalSampleCount = 0;
       if ((next !== previousStatus || trackingReason !== previousReason) &&
           (previousStatus === 'NORMAL' || aligned())) {
-        invalidate(initializing ? 'AR tracking is initializing.' : `Tracking ${next.toLowerCase()}.`);
+        // LIMITED usually recovers in place: keep the alignment and hide the arrows.
+        // LOST, INITIALIZING (a reset) and unknown states require re-alignment.
+        if (next === 'LIMITED' && !initializing && aligned() && !needsManual) suspend('Tracking limited.', now);
+        else invalidate(initializing ? 'AR tracking is initializing.' : `Tracking ${next.toLowerCase()}.`);
+      } else if (suspended) {
+        tryRestore(now); // expiry check while still degraded
       }
     }
     updateLabel();
   }
   window.FplacesSpatialAlignment = {
-    observe, invalidate, facingRoute, facingDeltaDegrees, calibrationBlocker,
+    observe, invalidate, suspend, facingRoute, facingDeltaDegrees, calibrationBlocker,
     isTrackingSettled: trackingSettled,
     syncButton: updateLabel,
     /** Alignment happens only when the user taps Align route. */
@@ -153,6 +221,7 @@
       return manual === true && calibrationBlocker() == null;
     },
     calibrated(detail) {
+      clearSuspension();
       needsManual = false; arrowsMissing = false; missingSince = null; lastInvalidReason = null;
       trace('aligned', detail || {});
       updateLabel();
@@ -162,7 +231,7 @@
       const nav = window.__fplacesNavigator;
       const remaining = nav?.distanceRemainingToDestinationMeters?.();
       // Looking away and intentional arrival clearing are not alignment failures.
-      if (!sessionReady() || !trackingReady(now) || !aligned() ||
+      if (!sessionReady() || !trackingReady(now) || !aligned() || suspended ||
           !facingRoute() || (Number.isFinite(remaining) && remaining <= (window.FPLACES_AR_CONFIG?.arrivalClearRemainingM ?? 1.8))) {
         missingSince = null; arrowsMissing = false;
       } else if (visible) {
@@ -200,21 +269,25 @@
       this.observeArrowVisibility(visible, now);
     },
     checkFreshness() {
-      if (aligned() && lastSampleAt != null && performance.now() - lastSampleAt > 3000) {
-        status = 'UNKNOWN'; invalidate('Tracking unavailable.');
+      const now = performance.now();
+      if (suspended) tryRestore(now); // only gives up after the recovery window
+      else if (aligned() && !needsManual && lastSampleAt != null && now - lastSampleAt > 3000) {
+        status = 'UNKNOWN'; suspend('Tracking unavailable.', now);
       }
       updateLabel();
     },
+    get suspended() { return suspended; },
     get status() { return status; },
     get needsManual() { return needsManual; },
     /** The route must be (re)aligned before arrows can be trusted. */
-    get needsControl() { return sessionReady() && (needsManual || arrowsMissing || !aligned()); },
-    get aligned() { return aligned() && !needsManual; },
+    get needsControl() { return sessionReady() && !suspended && (needsManual || arrowsMissing || !aligned()); },
+    /** Aligned and usable right now (false while suspended). */
+    get aligned() { return aligned() && !needsManual && !suspended; },
     get lastInvalidReason() { return lastInvalidReason; },
     diagnosticSnapshot() {
       const delta = facingDeltaDegrees();
       return { status, trackingReason, trackingSettled: trackingSettled(), normalSampleCount,
-        needsManual, arrowsMissing, aligned: aligned(), facingRoute: facingRoute(),
+        needsManual, arrowsMissing, aligned: aligned(), suspended, suspendReason, facingRoute: facingRoute(),
         facingDeltaDeg: delta == null ? null : Math.round(delta), blocker: calibrationBlocker(),
         sampleAgeMs: lastSampleAt == null ? null : performance.now() - lastSampleAt };
     },

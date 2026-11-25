@@ -118,7 +118,7 @@ describe('deterministic visibility sequences', () => {
     c.FplacesOrientationCompass = { getRawCompassHeading: () => 0 };
     c.FplacesAnchorEngine.calibrate({ latitude: 0, longitude: 0 });
     c.FplacesWorldRoute = { invalidate: (reason: string) => c.FplacesIncrementalPath.dispose(scene, reason) };
-    extend(); c.FplacesSpatialAlignment.observe('NORMAL'); c.FplacesSpatialAlignment.observe('LIMITED');
+    extend(); c.FplacesSpatialAlignment.observe('NORMAL'); c.FplacesSpatialAlignment.observe('LOST');
     expect(scene.children).toHaveLength(0);
     c.FplacesSpatialAlignment.observe('NORMAL'); expect(c.FplacesSpatialAlignment.canCalibrate(false)).toBe(false);
     expect(c.FplacesSpatialAlignment.canCalibrate(true)).toBe(false);
@@ -126,7 +126,7 @@ describe('deterministic visibility sequences', () => {
     expect(c.FplacesSpatialAlignment.canCalibrate(true)).toBe(true);
     c.FplacesAnchorEngine.calibrate({ latitude: 0, longitude: 0 }); c.FplacesSpatialAlignment.calibrated();
     expect(extend().children.length).toBeGreaterThan(0);
-    expect(events('remove').every((e: any) => e.reason === 'Tracking limited.')).toBe(true);
+    expect(events('remove').every((e: any) => e.reason === 'Tracking lost.')).toBe(true);
   });
 });
 

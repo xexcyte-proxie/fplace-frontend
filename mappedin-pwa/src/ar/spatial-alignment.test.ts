@@ -163,16 +163,21 @@ describe('ground reference and tracking gate', () => {
     expect(c.FplacesSpatialAlignment.canCalibrate(true)).toBe(false); settleTracking();
     expect(c.FplacesSpatialAlignment.canCalibrate(true)).toBe(true);
   });
-  it('rejects manual calibration during LIMITED tracking and restores only after NORMAL', () => {
+  it('LIMITED tracking hides the arrows, refuses alignment, and brings them back once NORMAL settles', () => {
     const { c, build, trail, settleTracking } = setup(); build();
+    const original = trail(); const revision = c.FplacesAnchorEngine.instance.revision;
     c.FplacesSpatialAlignment.observe('LIMITED'); expect(c.FplacesSpatialAlignment.canCalibrate(true)).toBe(false);
-    expect(trail()).toBeUndefined(); settleTracking();
-    expect(c.FplacesSpatialAlignment.canCalibrate(true)).toBe(true);
+    expect(trail()).toBe(original); expect(trail().visible).toBe(false); expect(c.FplacesSpatialAlignment.suspended).toBe(true);
+    settleTracking();
+    expect(trail()).toBe(original); expect(trail().visible).toBe(true);
+    expect(c.FplacesSpatialAlignment.suspended).toBe(false); expect(c.FplacesAnchorEngine.instance.revision).toBe(revision);
   });
-  it('expires tracking samples rather than leaving stale arrows', () => {
+  it('hides arrows when tracking samples stop, and drops the alignment if they never return', () => {
     const { c, tick, build, trail } = setup(); build(); c.FplacesSpatialAlignment.observe('NORMAL');
     for (let i = 0; i < 7; i++) tick();
-    c.FplacesSpatialAlignment.checkFreshness(); expect(trail()).toBeUndefined();
+    c.FplacesSpatialAlignment.checkFreshness(); expect(trail().visible).toBe(false);
+    tick(16000); c.FplacesSpatialAlignment.checkFreshness();
+    expect(trail()).toBeUndefined(); expect(c.FplacesSpatialAlignment.needsManual).toBe(true);
   });
   it('one-tap alignment preserves a valid ground estimate and parent progress', () => {
     const { c, nav, camera } = setup(); nav.alongMeters = 12;
@@ -223,7 +228,7 @@ describe('XR8 pipeline wiring', () => {
     const { c, modules, module, build, trail } = pipeline(); build();
     expect(modules.map((m: any) => m.name)).toEqual(['GlTextureRenderer', 'Threejs', 'rendererPatch', 'XrController', 'FullWindowCanvas', 'fplaces-runtime-error', 'fplaces-navigation']);
     module.onUpdate({ processCpuResult: { reality: { trackingStatus: 'LIMITED' } } });
-    expect(trail()).toBeUndefined(); expect(c.FplacesSpatialAlignment.status).toBe('LIMITED');
+    expect(trail().visible).toBe(false); expect(c.FplacesSpatialAlignment.status).toBe('LIMITED');
   });
 
   it('forwards the engine initialization reason from status events and per-frame tracking data', () => {
@@ -235,9 +240,30 @@ describe('XR8 pipeline wiring', () => {
     module.onUpdate({ processCpuResult: { reality: { trackingStatus: 'NORMAL', trackingReason: 'UNSPECIFIED' } } });
     expect(observe).toHaveBeenLastCalledWith('NORMAL', 'UNSPECIFIED');
   });
-  it.each(['onPaused', 'onResume'])('invalidates via the actual %s callback', callback => {
-    const { c, module, build, trail } = pipeline(); build(); module[callback]();
-    expect(trail()).toBeUndefined(); expect(c.FplacesSpatialAlignment.needsManual).toBe(true);
+  it('per-frame camera-layer upkeep writes nothing to the page once layers are set (frame-rate guard)', () => {
+    const { c } = pipeline();
+    let writes = 0;
+    const countingStyle = () => new Proxy({} as Record<string, string>, { set(target, key, value) { writes++; target[key as string] = value; return true; } });
+    const elements: Record<string, any> = { camera: { style: countingStyle() }, camerafeed: { style: countingStyle() } };
+    const classes = new Set<string>(['lv-compass-camera']);
+    c.document = { ...c.document, getElementById: (id: string) => elements[id] ?? null,
+      body: { classList: { contains: (n: string) => classes.has(n), add: (n: string) => { writes++; classes.add(n); }, remove: (n: string) => { writes++; classes.delete(n); } } } };
+    const renderer = { domElement: { style: countingStyle() } };
+    c.FplacesXrNavScene._ensureCameraFeedVisible(renderer);
+    expect(writes).toBeGreaterThan(0); // the first frame sets the layers
+    writes = 0;
+    for (let i = 0; i < 30; i++) c.FplacesXrNavScene._ensureCameraFeedVisible(renderer);
+    expect(writes).toBe(0);
+  });
+
+  it('a camera pause keeps the alignment suspended; resume restores it once tracking settles', () => {
+    const { c, module, build, trail, settleTracking } = pipeline(); build(); const original = trail();
+    module.onPaused();
+    expect(trail().visible).toBe(false); expect(c.FplacesSpatialAlignment.needsManual).toBe(false);
+    expect(c.FplacesSpatialAlignment.suspended).toBe(true);
+    module.onResume(); expect(c.FplacesSpatialAlignment.suspended).toBe(true);
+    settleTracking();
+    expect(trail()).toBe(original); expect(trail().visible).toBe(true); expect(c.FplacesSpatialAlignment.aligned).toBe(true);
   });
   it('distinguishes initial camera configuration from an explicit recenter', () => {
     const { c, module, build, trail } = pipeline(); build();
@@ -275,15 +301,16 @@ describe('calibration and route acceptance regression', () => {
 });
 
 describe('one-tap alignment recovery', () => {
-  it('rejects LIMITED tracking, then restores the trail with no height input after recovery', () => {
+  it('rejects alignment during LIMITED tracking, then can re-align with no height input after recovery', () => {
     const { c, build, trail, nav, settleTracking } = setup(); build(); nav.alongMeters = 12;
     c.FplacesSpatialAlignment.observe('LIMITED');
     expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(false);
-    expect(trail()).toBeUndefined();
+    expect(trail().visible).toBe(false);
     settleTracking();
     expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
-    expect(trail()).toBeTruthy(); expect(nav.alongMeters).toBe(12);
-    expect(c.FplacesAnchorEngine.instance.ground.kind).toBe('estimated-camera-height');
+    expect(trail()).toBeTruthy(); expect(trail().visible).toBe(true); expect(nav.alongMeters).toBe(12);
+    // The world survived LIMITED, so its floor height is reused rather than re-estimated.
+    expect(c.FplacesAnchorEngine.instance.ground.y).toBeCloseTo(0);
     expect(c.FplacesAnchorEngine.instance.ground.physicallyVerified).toBe(false);
   });
   it('does not reuse an old-floor height reference', () => {
@@ -602,15 +629,37 @@ describe('tracking settles before anchoring', () => {
     expect(posted.find(m => m.message === 'tracking stall tolerated')?.detail.gapMs).toBe(1120);
   });
 
-  it('discards the old alignment after a long tracking gap even if the next status still says NORMAL', () => {
+  it('a long tracking gap hides the arrows, then keeps the alignment if the camera did not jump', () => {
     const { c, nav, tick, build, trail, settleTracking } = setup(); const gate = c.FplacesSpatialAlignment;
-    nav.alongMeters = 12; build(); expect(trail()).toBeTruthy();
+    nav.alongMeters = 12; build(); const original = trail(); const revision = c.FplacesAnchorEngine.instance.revision;
     tick(2600); gate.observe('NORMAL');
-    expect(trail()).toBeUndefined(); expect(c.FplacesAnchorEngine.isCalibrated).toBe(false);
-    expect(gate.needsManual).toBe(true); expect(gate.canCalibrate(true)).toBe(false);
+    expect(trail().visible).toBe(false); expect(gate.suspended).toBe(true);
     settleTracking();
-    expect(gate.canCalibrate(false)).toBe(false);
-    expect(c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
-    expect(trail()).toBeTruthy(); expect(nav.alongMeters).toBe(12);
+    expect(trail()).toBe(original); expect(trail().visible).toBe(true);
+    expect(c.FplacesAnchorEngine.instance.revision).toBe(revision); expect(nav.alongMeters).toBe(12);
+  });
+
+  it('drops the alignment if the AR world jumped while tracking recovered (likely a reset)', () => {
+    const { c, tick, build, trail, camera, settleTracking } = setup(); const gate = c.FplacesSpatialAlignment;
+    build(); tick(2600); gate.observe('NORMAL'); expect(gate.suspended).toBe(true);
+    camera.position.x += 5; settleTracking();
+    expect(trail()).toBeUndefined(); expect(gate.needsManual).toBe(true);
+    expect(gate.lastInvalidReason).toContain('AR world moved');
+  });
+
+  it('LOST and engine re-initialization still require re-alignment immediately', () => {
+    for (const [status, reason] of [['LOST', undefined], ['NORMAL', 'INITIALIZING']] as const) {
+      const { c, build, trail } = setup(); build();
+      c.FplacesSpatialAlignment.observe(status, reason);
+      expect(trail()).toBeUndefined(); expect(c.FplacesSpatialAlignment.needsManual).toBe(true);
+    }
+  });
+
+  it('gives up and asks to re-align if tracking stays degraded past the recovery window', () => {
+    const { c, tick, build, trail } = setup(); const gate = c.FplacesSpatialAlignment;
+    build(); gate.observe('LIMITED'); expect(gate.suspended).toBe(true);
+    for (let i = 0; i < 8; i++) { tick(2000); gate.observe('LIMITED'); }
+    expect(trail()).toBeUndefined(); expect(gate.needsManual).toBe(true);
+    expect(gate.lastInvalidReason).toContain('did not recover');
   });
 });

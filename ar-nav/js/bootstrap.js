@@ -216,12 +216,14 @@
     window.FplacesEngineLoader?.inject?.('bootstrap');
   }
 
-  function recoverSlamSession(reason) {
+  function recoverSlamSession(reason, options = {}) {
     if (window.__fplacesLiveViewParked) return;
     if (!window.__fplacesLiveViewRequested && !window.FplacesCameraStart?.isStarted?.()) {
       return;
     }
-    window.FplacesSpatialAlignment?.invalidate?.('Camera recovering.');
+    // Returning from a brief hide keeps the (suspended) alignment; it is restored once
+    // tracking settles. Crash/fallback recovery still starts from a fresh alignment.
+    if (!options.keepAlignment) window.FplacesSpatialAlignment?.invalidate?.('Camera recovering.');
     window.FplacesArCalibrationUi?.inject?.();
     window.__fplacesFallbackTriggered = false;
     window.__fplacesExpectSlam = true;
@@ -257,7 +259,7 @@
   }
 
   function pauseSlamForBackground() {
-    window.FplacesSpatialAlignment?.invalidate?.('Camera paused.');
+    window.FplacesSpatialAlignment?.suspend?.('App hidden.');
     if (window.__fplacesLiveViewParked) return;
     if (activeMode !== 'xr') return;
     try {
@@ -560,6 +562,6 @@
       pauseSlamForBackground();
       return;
     }
-    recoverSlamSession('Phone unlocked - resuming AR');
+    recoverSlamSession('Phone unlocked - resuming AR', { keepAlignment: true });
   });
 })();

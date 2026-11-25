@@ -183,3 +183,13 @@ it('uses one stable red instruction card for alignment, explains why, and restor
   expect(title.textContent).toBe('Head straight');
   expect(card.classList.contains('lv-instruction-card--alignment')).toBe(false);
 });
+
+it('shows "Recovering AR tracking" (no Align prompt) while the alignment is suspended', () => {
+  const h = fixture();
+  h.c.FplacesSpatialAlignment = { suspended: true, needsControl: false, diagnosticSnapshot: () => ({}) };
+  h.nav.getLiveGuidance = () => ({ primary: { label: 'Turn left', symbol: 'turn_left' }, distanceLabel: 'in 6 m' });
+  h.update(false);
+  expect(h.elements['turn-text'].textContent).toBe('Recovering AR tracking');
+  expect(h.elements['distance-bar'].textContent).toBe('Move your phone slowly. The arrows will come back.');
+  expect(h.elements['live-nav'].classList.contains('lv-instruction-card--alignment')).toBe(false);
+});

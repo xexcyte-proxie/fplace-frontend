@@ -3,6 +3,11 @@
   let sceneRef = null, cameraRef = null, routeRef = null, snapshot = null;
   let activeSection = null, builtRevision = null, lastFloorId = null;
   let visualRouteRevision = 0;
+  let suspended = false;
+  function routeGroups() {
+    const names = [window.FplacesIncrementalPath?.TRAIL_GROUP_NAME, window.FplacesIncrementalPath?.DESTINATION_GROUP_NAME];
+    return names.filter(Boolean).map((name) => sceneRef?.getObjectByName?.(name)).filter(Boolean);
+  }
   const state = () => window.FplacesVisualRouteState;
   function invalidate(reason = "route-section-anchor-change") {
     window.FplacesPathGeometry?.disposePathVisuals?.(sceneRef, reason);
@@ -26,7 +31,7 @@
       return true;
     },
     detach() {
-      invalidate("detach"); sceneRef = null; cameraRef = null;
+      invalidate("detach"); suspended = false; sceneRef = null; cameraRef = null;
       routeRef = null; snapshot = null; lastFloorId = null;
       window.FplacesPathArrows?.setWebGlActive?.(false);
       window.FplacesOrientationCompass?.setWebGlActive?.(false);
@@ -37,6 +42,17 @@
         visualRouteRevision, sectionId: activeSection?.id ?? null, anchorRevision: builtRevision };
     },
     isAttached() { return !!sceneRef; },
+    /** True while the arrows live in the scene the XR engine is currently rendering. */
+    isAttachedToCurrentScene() { return !!sceneRef && sceneRef === window.__fplacesXrScene; },
+    /**
+     * Hide the arrows without destroying them or the anchor (tracking is recovering).
+     * While suspended, updates are skipped so nothing re-shows or rebuilds them.
+     */
+    setSuspended(value) {
+      suspended = !!value;
+      for (const group of routeGroups()) group.visible = !suspended;
+    },
+    get suspended() { return suspended; },
     // Explicit acceptance also supports a caller mutating a route object in place.
     setRoute(nav) { accept(nav); this.ensureRibbon(undefined, nav); },
     ensureRibbon(floorId, nav = window.__fplacesNavigator) {
@@ -58,7 +74,7 @@
       return true;
     },
     update({ navigator }) {
-      if (!sceneRef || !navigator) return;
+      if (!sceneRef || !navigator || suspended) return;
       if (navigator.getState?.().arrived) { if (activeSection) invalidate("navigation-arrived"); return; }
       if (this.ensureRibbon(undefined, navigator)) {
         window.FplacesPathGeometry?.update?.(sceneRef, cameraRef, lastFloorId);
