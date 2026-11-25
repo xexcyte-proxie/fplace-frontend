@@ -220,6 +220,7 @@ import {
 } from "./map-language-service";
 import { resolveMapData } from "./map-offline-service";
 import { BlueDotService } from "./blue-dot-service";
+import { arChannel } from "../position/ar-channel";
 import type { PositionProvider } from "../position/positionProvider";
 import { PositionProviderRegistry } from "../position/providerRegistry";
 import { requestDeviceOrientationPermission } from "../position/providers/gpsProvider";
@@ -1066,6 +1067,11 @@ export class MapApp {
         mapCredentials.mapId,
       );
       this.blueDotService = new BlueDotService(this.mapView);
+      // While AR is aligned, the 2D heading cone follows AR's camera heading so both
+      // views point the same way (AR owns pose; 2D owns progress).
+      arChannel.setPoseListener((pose) =>
+        this.blueDotService?.setExternalHeading(pose.aligned ? pose.headingDeg : null),
+      );
       this.blueDotService.attachHandlers({
         onPosition: (position) => this.handleBlueDotSensorPosition(position),
         onAnimatedPosition: (position) =>

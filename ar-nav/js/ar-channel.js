@@ -160,6 +160,7 @@
     port = event.ports[0];
     sessionId = data.sessionId;
     lastSeq = 0;
+    outSeq = 1; lastPoseAt = 0; lastPoseAligned = null;
     current = { routeId: null, routeVersion: null };
     pending = {};
     port.onmessage = (message) => receive(message.data);
@@ -173,8 +174,32 @@
 
   window.addEventListener('message', onWindowMessage);
 
+  let outSeq = 1; // `ready` used 1
+  let lastPoseAt = 0;
+  let lastPoseAligned = null;
+  /**
+   * AR -> parent: the aligned camera heading (same frame as the AR arrows), so the 2D
+   * map's heading cone agrees with AR. Sent at most 10/s; an `aligned: false` pose is
+   * sent once when alignment is lost so the parent releases the cone immediately.
+   */
+  function sendPose(pose) {
+    if (!port || !sessionId) return false;
+    const aligned = !!pose?.aligned && Number.isFinite(pose?.headingDeg);
+    const now = Date.now();
+    if (aligned ? now - lastPoseAt < 100 : lastPoseAligned === false) return false;
+    lastPoseAt = now; lastPoseAligned = aligned;
+    try {
+      port.postMessage({ v: 1, kind: 'pose', sessionId, seq: ++outSeq, sentAt: now, routeId: current.routeId,
+        routeVersion: current.routeVersion, payload: { aligned, headingDeg: aligned ? pose.headingDeg : null } });
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   window.FplacesArChannel = Object.freeze({
     PROTOCOLS,
+    sendPose,
     on(kind, fn) {
       if (!handlers.has(kind)) throw new Error(`Unknown channel kind: ${kind}`);
       handlers.get(kind).add(fn);

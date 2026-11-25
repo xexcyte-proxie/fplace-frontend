@@ -658,6 +658,11 @@
         onUpdate({ processCpuResult } = {}) {
           window.FplacesSpatialAlignment?.observe(processCpuResult?.reality?.trackingStatus, processCpuResult?.reality?.trackingReason);
           window.FplacesArTelemetry?.frame?.(performance.now());
+          // Share the aligned camera heading so the 2D map cone points the same way as the arrows.
+          window.FplacesArChannel?.sendPose?.({
+            aligned: !!window.FplacesSpatialAlignment?.aligned,
+            headingDeg: window.FplacesOrientationCompass?.getDeviceHeading?.() ?? null,
+          });
           if (!xrInitialized) {
             setupXrScene();
           }

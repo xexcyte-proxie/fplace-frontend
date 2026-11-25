@@ -32,6 +32,12 @@ export interface ArEnvelope<P = unknown> {
   payload: P;
 }
 
+/** AR -> parent: aligned camera heading in degrees (0 = north, clockwise), or null. */
+export interface ArPose {
+  aligned: boolean;
+  headingDeg: number | null;
+}
+
 export interface ArProgressPayload {
   alongMeters: number;
   floorId: string | null;
@@ -66,6 +72,12 @@ export class ArChannel {
   private offRouteMeters: number | null = null;
   private sentByKind: Record<string, number> = {};
   private lastGuidanceKey = '';
+  private poseListener: ((pose: ArPose) => void) | null = null;
+
+  /** AR's aligned camera heading (AR -> parent). */
+  setPoseListener(listener: ((pose: ArPose) => void) | null): void {
+    this.poseListener = listener;
+  }
   private refusedHellos = 0;
 
   constructor(private readonly deps: ArChannelDeps) {}
@@ -138,6 +150,12 @@ export class ArChannel {
   private handlePortMessage(data: unknown): void {
     const message = data as Partial<ArEnvelope> | null;
     if (!message || message.v !== AR_PROTOCOL_VERSION || message.sessionId !== this.sessionId) return;
+    if ((message.kind as string) === 'pose') {
+      const payload = message.payload as Partial<ArPose> | undefined;
+      const aligned = payload?.aligned === true && Number.isFinite(payload.headingDeg);
+      try { this.poseListener?.({ aligned, headingDeg: aligned ? payload!.headingDeg! : null }); } catch { /* listener only */ }
+      return;
+    }
     if (message.kind === 'ready') {
       this.ready = true;
       this.trace('ready received', { sessionId: this.sessionId, hasRoute: !!this.route, hasProgress: !!this.progress });
@@ -149,6 +167,8 @@ export class ArChannel {
     try { this.port?.close(); } catch { /* already closed */ }
     this.port = null;
     this.ready = false;
+    // A closed or replaced AR page no longer owns the heading.
+    try { this.poseListener?.({ aligned: false, headingDeg: null }); } catch { /* listener only */ }
   }
 
   /** New or updated route. A route with a different id/version restarts progress. */

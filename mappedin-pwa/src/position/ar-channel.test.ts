@@ -190,3 +190,22 @@ describe('AR page load order (Safari can run tasks between deferred scripts)', (
     expect(h.received[2].payload).toEqual({ alongMeters: 12, floorId: 'g', positionReliable: true });
   });
 });
+
+describe('AR -> 2D pose (heading cone follows the aligned AR frame)', () => {
+  it('delivers the aligned heading, throttles it, and releases it when alignment is lost or AR goes away', async () => {
+    const h = harness();
+    const poses: unknown[] = [];
+    h.parent.setPoseListener((p) => poses.push(p));
+    h.parent.publishRoute(routePayload());
+    await tick();
+    const ar = h.arWindow.FplacesArChannel as { sendPose(p: unknown): boolean };
+    expect(ar.sendPose({ aligned: true, headingDeg: 186 })).toBe(true);
+    expect(ar.sendPose({ aligned: true, headingDeg: 190 })).toBe(false); // < 100 ms later: throttled
+    expect(ar.sendPose({ aligned: false, headingDeg: null })).toBe(true);
+    expect(ar.sendPose({ aligned: false, headingDeg: null })).toBe(false); // sent once
+    await tick();
+    expect(poses).toEqual([{ aligned: true, headingDeg: 186 }, { aligned: false, headingDeg: null }]);
+    h.parent.close();
+    expect(poses.at(-1)).toEqual({ aligned: false, headingDeg: null });
+  });
+});

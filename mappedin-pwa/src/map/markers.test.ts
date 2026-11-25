@@ -396,6 +396,27 @@ describe('MapMarkerService live navigation', () => {
     expect(headings.at(-1)).toBe(91);
   });
 
+  it('follows AR\'s aligned heading while it is fresh, ignoring the compass, then hands back', async () => {
+    const service = new MapMarkerService({} as never);
+    const blueDot = blueDotMock.instances[0];
+    const orientationHandler = blueDot.on.mock.calls.find(
+      ([event]) => event === 'device-orientation-update',
+    )?.[1] as ((event: { heading: number }) => void) | undefined;
+    await service.enableHeading({ forceDuringSimulator: true });
+    const internals = service as unknown as { lastDeviceHeading: number | null; externalHeadingAt: number };
+    service.setExternalHeading(186);
+    expect(internals.lastDeviceHeading).toBe(186);
+    for (let i = 0; i < 10; i++) orientationHandler?.({ heading: 112 }); // compass disagrees by ~75 degrees
+    expect(internals.lastDeviceHeading).toBe(186);
+    service.setExternalHeading(-10);
+    expect(internals.lastDeviceHeading).toBe(350);
+    internals.externalHeadingAt -= 2000; // AR stopped sending: stale after 1.5 s
+    orientationHandler?.({ heading: 112 });
+    service.setExternalHeading(null);
+    for (let i = 0; i < 10; i++) orientationHandler?.({ heading: 112 });
+    expect(internals.lastDeviceHeading).not.toBe(350);
+  });
+
   it('keeps path heading until the compass settles', async () => {
     const service = new MapMarkerService({} as never);
     const blueDot = blueDotMock.instances[0];

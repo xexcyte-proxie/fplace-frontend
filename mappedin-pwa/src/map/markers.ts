@@ -170,6 +170,35 @@ export class MapMarkerService {
   private removeRawHeadingDiagnostic: (() => void) | null = null;
   private headingHealthTimer: ReturnType<typeof setInterval> | null = null;
   private lastHeadingEvidenceAt: number | null = null;
+  /** Heading supplied by AR's aligned camera (same frame as the AR arrows). */
+  private externalHeading: number | null = null;
+  private externalHeadingAt = 0;
+  private static readonly EXTERNAL_HEADING_MAX_AGE_MS = 1500;
+
+  /**
+   * While AR is aligned, the 2D cone follows AR's camera heading so both views agree
+   * on direction (AR arrows and this cone share AR's alignment frame). Pass null to
+   * return to the device compass; a heading older than 1.5 s also falls back.
+   */
+  setExternalHeading(heading: number | null): void {
+    if (heading == null || !Number.isFinite(heading)) {
+      if (this.externalHeading != null) this.headingEvent("heading.owner-change", { reason: "external-heading-released" });
+      this.externalHeading = null;
+      return;
+    }
+    const deg = ((heading % 360) + 360) % 360;
+    if (this.externalHeading == null) this.headingEvent("heading.owner-change", { reason: "external-heading-ar-aligned", heading: deg });
+    this.externalHeading = deg;
+    this.externalHeadingAt = Date.now();
+    this.lastHeadingEvidenceAt = this.externalHeadingAt;
+    this.lastDeviceHeading = deg;
+    this.pushConeHeading(deg);
+    if (this.lastPosition) this.lastPosition = { ...this.lastPosition, heading: deg };
+  }
+
+  private externalHeadingActive(): boolean {
+    return this.externalHeading != null && Date.now() - this.externalHeadingAt <= MapMarkerService.EXTERNAL_HEADING_MAX_AGE_MS;
+  }
   private headingWasFresh: boolean | null = null;
   private glowModel: unknown;
   private lastGlowVisible: boolean | undefined;
@@ -1036,6 +1065,8 @@ export class MapMarkerService {
         return;
       }
       if (event.heading == null || !Number.isFinite(event.heading)) return;
+      // AR's aligned heading owns the cone while it is fresh.
+      if (this.externalHeadingActive()) return;
       this.lastHeadingEvidenceAt = Date.now();
       this.headingEvent("heading.received", { heading: event.heading, reason: "sdk-device-orientation-update" });
       const heading = this.compassFilter.ingestHeading(event.heading);
