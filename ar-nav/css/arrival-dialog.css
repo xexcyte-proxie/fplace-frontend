@@ -103,7 +103,7 @@
   border: 0;
   border-radius: 14px;
   background: var(--brand-orange, #e07a33);
-  color: var(--app-text, #15151f);
+  color: #fff;
   font-family: inherit;
   font-size: 15px;
   font-weight: 700;
