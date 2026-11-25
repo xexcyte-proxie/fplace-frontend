@@ -235,12 +235,12 @@
       const deviceHeading =
         window.FplacesOrientationCompass?.getDeviceHeading?.() ?? null;
       const guidance = navigator?.getLiveGuidance?.(deviceHeading) || {};
-      const requiresAlignment = guidance.requiresAlignment || guidance.primary?.label === 'Face the route' ||
-        window.FplacesSpatialAlignment?.needsControl === true;
-      const primary = requiresAlignment ? { label: 'Face the route', symbol: 'explore' }
+      const gate = window.FplacesSpatialAlignment;
+      const requiresAlignment = !!guidance.requiresAlignment || gate?.needsControl === true;
+      const primary = requiresAlignment ? { label: 'Align the route', symbol: 'explore' }
         : guidance.primary || { label: 'Follow route', symbol: 'straight' };
-      toggleClass(liveNav, 'lv-instruction-card--alignment', !!requiresAlignment);
-      window.FplacesSpatialAlignment?.setFindingDirection?.(!!requiresAlignment);
+      toggleClass(liveNav, 'lv-instruction-card--alignment', requiresAlignment);
+      toggleClass(liveNav, 'lv-instruction-card--facing', !requiresAlignment && !!guidance.facing);
       if (requiresAlignment && !document.getElementById('fplaces-calibrate-btn')) {
         window.FplacesArCalibrationUi?.inject?.();
       }
@@ -274,8 +274,11 @@
       if (turnTextEl && distBar) {
         const label = instructionLabel(primary);
         if (turnTextEl.textContent !== label) turnTextEl.textContent = label;
-        const detail = requiresAlignment ? 'Point your phone toward the path, then tap Align route'
-          : [guidance.distanceLabel, guidance.alignmentPrompt].filter(Boolean).join(' · ');
+        const snapshot = gate?.diagnosticSnapshot?.() || {};
+        const detail = !requiresAlignment ? [guidance.distanceLabel, guidance.alignmentPrompt].filter(Boolean).join(' · ')
+          : snapshot.arrowsMissing ? 'Arrows not in view. Point your phone the way you will walk and tap Re-align'
+          : gate?.lastInvalidReason ? 'AR tracking was interrupted. Point your phone the way you will walk, then tap Align route'
+          : 'Point your phone the way you will walk, then tap Align route';
         if (distBar.textContent !== detail) distBar.textContent = detail;
       }
 

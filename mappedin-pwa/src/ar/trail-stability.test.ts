@@ -126,7 +126,7 @@ describe('deterministic visibility sequences', () => {
     expect(c.FplacesSpatialAlignment.canCalibrate(true)).toBe(true);
     c.FplacesAnchorEngine.calibrate({ latitude: 0, longitude: 0 }); c.FplacesSpatialAlignment.calibrated();
     expect(extend().children.length).toBeGreaterThan(0);
-    expect(events('remove').every((e: any) => e.reason === 'Tracking interrupted.')).toBe(true);
+    expect(events('remove').every((e: any) => e.reason === 'Tracking limited.')).toBe(true);
   });
 });
 

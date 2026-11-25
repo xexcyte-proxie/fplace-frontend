@@ -44,45 +44,45 @@ describe('AR instruction card shows 2D guidance', () => {
   });
 });
 
-describe('phone-pointing hint (the only thing AR adds)', () => {
-  it('never treats an unavailable or invalid heading as aligned', () => {
+describe('alignment and facing (what AR adds, from the camera)', () => {
+  it('asks to align the route when there is no aligned heading, keeping 2D distance', () => {
     for (const alignmentDeltaDeg of [null, undefined, NaN, Infinity]) {
       const cue = api.resolveLiveGuidance({ ...base, alignmentDeltaDeg });
-      expect(cue.requiresAlignment).toBe(true);
-      expect(cue.alignmentPrompt).toBeNull();
-      expect(cue.primary.label).toBe('Turn right');
+      expect(cue).toMatchObject({ requiresAlignment: true, primary: { label: 'Align the route' },
+        distanceLabel: 'Point your phone the way you will walk, then tap Align route' });
     }
   });
 
-  it('requires stable evidence and uses hysteresis', () => {
+  it('takes over the card while facing away, then hands back to the 2D step', () => {
     const tracker = api.createGuidanceTracker();
-    const cue = (delta: number | null, now: number) => tracker.update({ ...base, alignmentDeltaDeg: delta }, now);
-    expect(cue(24, 0).alignmentPrompt).toBeNull();
-    expect(cue(24, 349).alignmentPrompt).toBeNull();
-    expect(cue(24, 350).alignmentPrompt).toBe('Point your phone right toward the path');
-    for (let t = 400; t < 1000; t += 50) expect(cue(t % 100 ? 17 : 19, t).alignmentPrompt).toContain('right');
-    expect(cue(10, 1000).alignmentPrompt).toContain('right');
-    expect(cue(10, 1350).alignmentPrompt).toBeNull();
-    expect(cue(null, 1400).requiresAlignment).toBe(true);
-    // The step itself never changes because of where the phone points.
-    expect(cue(10, 1450).primary.label).toBe('Turn right');
+    const cue = (delta: number, now: number) => tracker.update({ ...base, alignmentDeltaDeg: delta }, now);
+    expect(cue(-60, 0).primary.label).toBe('Turn right'); // not yet confirmed: still the 2D step
+    expect(cue(-60, 250)).toMatchObject({ primary: { label: 'Turn to your left', symbol: 'turn_left' }, distanceLabel: 'to face the route', facing: 'left' });
+    expect(cue(-25, 400).primary.label).toBe('Turn to your left'); // inside the hysteresis band
+    cue(-10, 450);
+    expect(cue(-10, 700)).toMatchObject({ primary: { label: 'Turn right', symbol: 'turn_right' }, distanceLabel: 'In 8 m', facing: null });
   });
 
-  it('stabilizes left, right and around changes', () => {
+  it('responds to every change of heading, including turning past the route', () => {
     const tracker = api.createGuidanceTracker();
-    const cue = (delta: number, now: number) => tracker.update({ ...base, alignmentDeltaDeg: delta }, now).alignmentPrompt;
-    cue(-50, 0); expect(cue(-50, 350)).toContain('left');
-    expect(cue(50, 400)).toContain('left');
-    expect(cue(50, 750)).toContain('right');
-    cue(160, 800); expect(cue(160, 1150)).toBe('Turn your phone around toward the path');
-    expect(cue(130, 1200)).toBe('Turn your phone around toward the path');
-    cue(0, 1250); expect(cue(0, 1600)).toBeNull();
+    const label = (delta: number, now: number) => tracker.update({ ...base, alignmentDeltaDeg: delta }, now).primary.label;
+    label(-90, 0); expect(label(-90, 250)).toBe('Turn to your left');
+    label(70, 300); expect(label(70, 550)).toBe('Turn to your right');
+    label(170, 600); expect(label(170, 850)).toBe('Turn around');
+    expect(label(125, 900)).toBe('Turn around');
+    label(5, 950); expect(label(5, 1200)).toBe('Turn right');
   });
 
-  it('clears a pending hint when guidance is lost', () => {
+  it('does not flicker on brief swings below the dwell time', () => {
+    const tracker = api.createGuidanceTracker();
+    const label = (delta: number, now: number) => tracker.update({ ...base, alignmentDeltaDeg: delta }, now).primary.label;
+    for (let t = 0; t < 1000; t += 100) expect(label(t % 200 ? 50 : 0, t)).toBe('Turn right');
+  });
+
+  it('clears a pending facing state when guidance is lost', () => {
     const tracker = api.createGuidanceTracker();
     tracker.update({ ...base, alignmentDeltaDeg: -50 }, 0);
     tracker.update({ ...base, guidance: null }, 500);
-    expect(tracker.update({ ...base, alignmentDeltaDeg: -50 }, 600).alignmentPrompt).toBeNull();
+    expect(tracker.update({ ...base, alignmentDeltaDeg: -50 }, 600).facing).toBeNull();
   });
 });

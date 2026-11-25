@@ -78,7 +78,6 @@
     arrowRotationSlerpT: 0.15,
     /** π rad Euler-only correction for trail chevron rotation.y (pathHeadingYawRad). Not used by LookRotation. */
     arrowHeadingOffsetRad: Math.PI,
-    autoCalibrate: false,
     externalPositionTimeoutMs: 3500,
     xrLoadTimeoutMs: 25000,
     arDebug: false,
@@ -99,11 +98,6 @@
   } else if (arDebug === "0" || arDebug === "false") {
     window.FPLACES_AR_CONFIG.arDebug = false;
     window.FPLACES_AR_CONFIG.arDebugPanel = false;
-  }
-
-  const autoCalibrate = params.get("autoCalibrate");
-  if (autoCalibrate === "1" || autoCalibrate === "true") {
-    window.FPLACES_AR_CONFIG.autoCalibrate = true;
   }
 
   const worldRoute = params.get("worldRoute");

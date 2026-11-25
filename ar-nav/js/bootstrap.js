@@ -35,7 +35,6 @@
   function applyLaunchConfig(options) {
     if (!options || typeof options !== 'object') return;
     const cfg = window.FPLACES_AR_CONFIG || (window.FPLACES_AR_CONFIG = {});
-    if (options.autoCalibrate) cfg.autoCalibrate = true;
     if (options.useWorldRoute !== false) cfg.useWorldRoute = true;
     if (options.cameraReady) cfg.cameraReady = true;
     if (options.pwaOrigin) cfg.pwaOrigin = options.pwaOrigin;
@@ -383,54 +382,6 @@
     waitForXr();
   }
 
-  function scheduleAutoCalibrate() {
-    if (!(window.FPLACES_AR_CONFIG || cfg).autoCalibrate) return;
-    const delays = [800, 2000, 4000, 7000, 11000];
-    delays.forEach((ms) => {
-      window.setTimeout(() => tryAutoCalibrate(`t${ms}`), ms);
-    });
-  }
-
-  function tryAutoCalibrate(label) {
-    if (!(window.FPLACES_AR_CONFIG || cfg).autoCalibrate) return false;
-    if (!window.FplacesCameraStart?.isStarted?.()) return false;
-    if (!window.__fplacesXrScene) return false;
-    const routeReady =
-      window.fplacesActiveRoute ||
-      navigatorInstance.route?.pathCoordinates?.length;
-    if (!routeReady) return false;
-    if (typeof window.executeDemoCalibrationFlow !== 'function') return false;
-    if (!window.FplacesSpatialAlignment?.canCalibrate(false)) return false;
-
-    const alreadyCalibrated = window.FplacesAnchorEngine?.isCalibrated;
-    const worldAttached = window.FplacesWorldRoute?.isAttached?.();
-    const ribbonReady =
-      worldAttached &&
-      window.FplacesPathGeometry?.hasRibbon?.(window.__fplacesXrScene);
-
-    if (alreadyCalibrated && ribbonReady) {
-      return true;
-    }
-
-    if (alreadyCalibrated && worldAttached) {
-      window.FplacesWorldRoute?.ensureRibbon?.();
-      if (window.FplacesPathGeometry?.hasRibbon?.(window.__fplacesXrScene)) {
-        return true;
-      }
-    }
-
-    if (alreadyCalibrated) return true; // Missing/offscreen arrows must not re-anchor a valid world.
-    const calibrated = window.executeDemoCalibrationFlow();
-    DBG()?.log('Bootstrap', 'autoCalibrate executed', {
-      label,
-      worldAttached,
-      alreadyCalibrated,
-    });
-    return calibrated === true;
-  }
-
-  window.__fplacesTryAutoCalibrate = tryAutoCalibrate;
-
   function onCameraStarted() {
     DBG()?.log('Bootstrap', 'Camera session active', { activeMode });
     SLOG()?.log?.('camera', 'Camera session started', { activeMode });
@@ -438,8 +389,8 @@
     window.FplacesPathArrows?.setWebGlActive?.(true);
     window.FplacesLiveViewHud?.setTrackingMode?.('slam', 'AR active');
     window.FplacesVisualTrackingMonitor?.start?.();
-    scheduleAutoCalibrate();
-    tryAutoCalibrate('camera-start');
+    // Arrows appear only after the user taps Align route.
+    window.FplacesSpatialAlignment?.syncButton?.();
   }
 
   window.__fplacesOnCameraStarted = onCameraStarted;
@@ -560,7 +511,6 @@
       navigatorInstance.setRoute(route);
       if (!started) startExperience();
       else if (resetPrematureFallback()) armXrWait();
-      else if (window.FplacesCameraStart?.isStarted?.()) scheduleAutoCalibrate();
     }
   });
 

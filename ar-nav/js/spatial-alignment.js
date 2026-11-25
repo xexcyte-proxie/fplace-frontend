@@ -1,8 +1,16 @@
-/** Tracking and visual recovery gate. Never changes navigation progress. */
+/**
+ * Tracking and alignment gate. Never changes navigation progress.
+ *
+ * Alignment is manual "corridor" alignment: the user points the phone the way they
+ * will walk and taps Align route. The compass is not used anywhere in this gate:
+ * indoors (and near cars/steel) it is off by tens of degrees and swings, which
+ * previously blocked alignment and threw valid alignments away.
+ *
+ * Facing ("is the user looking along the route?") is measured with the camera's
+ * tracked heading, which only has meaning once the route is aligned.
+ */
 (function () {
-  const HEADING_MAX_AGE_MS = 1500;
   const FACING_TOLERANCE_DEG = 30;
-  const FACING_STABLE_MS = 300;
   const MISSING_ARROW_MS = 800;
   const TRACKING_SAMPLE_GAP_MS = 1000;
   let status = 'UNKNOWN';
@@ -10,40 +18,37 @@
   let trackingStableSince = null;
   let normalSampleCount = 0;
   let needsManual = false;
-  let findingDirection = false;
   let lastSampleAt = null;
-  let arrowsMissing = false, missingSince = null, facingSince = null;
+  let arrowsMissing = false, missingSince = null;
   let lastVisibilityAt = -Infinity;
+  let lastInvalidReason = null;
   let frustum, projection;
-  let driftSince = null;
-  const DRIFT_THRESHOLD_DEG = 45;
-  const DRIFT_STABLE_MS = 1800;
 
-  function compassReliable() {
-    const accuracy = window.FplacesOrientationCompass?.getCompassAccuracy?.();
-    return accuracy == null || (Number.isFinite(accuracy) && accuracy >= 0 && accuracy <= 30);
+  /** Alignment events for the PWA LOG overlay (ar.alignment); diagnostics only. */
+  function trace(message, detail) {
+    try {
+      window.FplacesArTelemetry?.post?.({ type: 'fplaces_ar_alignment', message, detail: detail || {} });
+    } catch (_) { /* diagnostics only */ }
   }
-  function checkHeadingDrift(now) {
+
+  function aligned() {
+    return !!window.FplacesAnchorEngine?.isCalibrated;
+  }
+
+  /** Signed degrees between the camera heading and the route ahead; null until aligned. */
+  function facingDeltaDegrees() {
+    if (!aligned()) return null;
     const slam = window.FplacesSlamHeading;
-    const compass = window.FplacesOrientationCompass?.getRawCompassHeading?.(HEADING_MAX_AGE_MS);
-    const heading = slam?.getHeadingDegrees?.();
-    if (!sessionReady() || !trackingReady(now) || needsManual ||
-        !window.FplacesAnchorEngine?.isCalibrated || !slam?.isActive?.() || !slam?.isCalibrated?.() ||
-        !compassReliable() || !Number.isFinite(compass) || !Number.isFinite(heading)) {
-      driftSince = null; return;
-    }
-    const error = Math.abs(((heading - compass + 540) % 360) - 180);
-    if (error < DRIFT_THRESHOLD_DEG) { driftSince = null; return; }
-    driftSince ??= now;
-    if (now - driftSince >= DRIFT_STABLE_MS) invalidate('AR direction has drifted.');
+    if (!slam?.isActive?.() || !slam?.isCalibrated?.()) return null;
+    const heading = slam.getHeadingDegrees?.();
+    const bearing = window.__fplacesNavigator?.getTargetBearingDegrees?.();
+    if (!Number.isFinite(heading) || !Number.isFinite(bearing)) return null;
+    return ((bearing - heading + 540) % 360) - 180;
   }
 
   function facingRoute() {
-    // Use independent, fresh compass evidence; never assume the user faces the route.
-    const heading = window.FplacesOrientationCompass?.getRawCompassHeading?.(HEADING_MAX_AGE_MS);
-    const bearing = window.__fplacesNavigator?.getTargetBearingDegrees?.();
-    if (!compassReliable() || !Number.isFinite(heading) || !Number.isFinite(bearing)) return false;
-    return Math.abs(((heading - bearing + 540) % 360) - 180) <= FACING_TOLERANCE_DEG;
+    const delta = facingDeltaDegrees();
+    return delta != null && Math.abs(delta) <= FACING_TOLERANCE_DEG;
   }
   function trackingReady(now) {
     return status === 'NORMAL' && trackingReason !== 'INITIALIZING' && lastSampleAt != null && now - lastSampleAt <= 3000;
@@ -62,35 +67,36 @@
     return !!(nav?.route?.pathCoordinates?.length && !nav.arrived && window.__fplacesXrScene &&
       window.__fplacesXrCamera && window.FplacesCameraStart?.isStarted?.() && !window.__fplacesLiveViewParked);
   }
+  /** Why a tap on Align route cannot align right now (null when it can). */
+  function calibrationBlocker(now = performance.now()) {
+    if (!sessionReady()) return 'session-not-ready';
+    if (!trackingReady(now)) return status === 'NORMAL' ? 'tracking-initializing' : 'tracking-not-normal';
+    if (!trackingSettled(now)) return 'tracking-settling';
+    return null;
+  }
   function updateLabel() {
-    const now = performance.now();
-    const facing = facingRoute();
-    if (facing) facingSince ??= now;
-    else facingSince = null;
-    const nav = window.__fplacesNavigator;
-    const guidanceVisible = findingDirection && nav?.route?.pathCoordinates?.length && !nav.arrived &&
-      window.FplacesCameraStart?.isStarted?.() && !window.__fplacesLiveViewParked;
-    const show = guidanceVisible || ((needsManual || arrowsMissing) && sessionReady() && trackingReady(now) &&
-      facing && now - facingSince >= FACING_STABLE_MS);
     const button = window.document?.getElementById('fplaces-calibrate-btn');
     if (!button) return;
     const busy = button.getAttribute?.('aria-busy') === 'true';
     const waitingForTracking = busy && button.getAttribute?.('data-align-phase') === 'tracking';
-    button.hidden = !(show || (busy && sessionReady()));
+    // Always available while AR is running: aligning never depends on a sensor the user cannot see.
+    button.hidden = !sessionReady();
     // A reused iframe/button may retain legacy inline hiding after park/recovery.
     if (button.style) { button.style.display = ''; button.style.visibility = 'visible'; button.style.opacity = '1'; }
-    button.textContent = busy ? waitingForTracking ? 'Hold phone steady…' : 'Aligning…' : 'Align route';
+    const isAligned = aligned() && !needsManual;
+    button.textContent = busy ? waitingForTracking ? 'Hold phone steady…' : 'Aligning…' : isAligned ? 'Re-align' : 'Align route';
     button.title = waitingForTracking ? 'Waiting for stable AR tracking. Hold your phone steady.'
-      : busy ? 'Aligning the route. Please wait.' : guidanceVisible
-      ? 'Face the path and tap to align the route. Fresh heading and tracking are required.'
-      : 'Facing the route. Tap to realign arrows at your current route progress.';
+      : busy ? 'Aligning the route. Please wait.'
+      : 'Point your phone the way you will walk, then tap to place the route arrows in that direction.';
   }
   function invalidate(reason) {
     if (window.FplacesTrailDiagnostics?.enabled) window.FplacesTrailDiagnostics.record('alignment-invalidated', { reason, trackingStatus: status });
-    const alreadyInvalid = needsManual && !window.FplacesAnchorEngine?.isCalibrated;
-    needsManual = true; arrowsMissing = false; missingSince = null; driftSince = null;
+    const alreadyInvalid = needsManual && !aligned();
+    needsManual = true; arrowsMissing = false; missingSince = null;
     trackingStableSince = null; normalSampleCount = 0;
     if (!alreadyInvalid) {
+      lastInvalidReason = reason;
+      trace('alignment lost', { reason, trackingStatus: status, trackingReason });
       window.FplacesAnchorEngine?.reset?.();
       window.FplacesWorldRoute?.invalidate?.(reason);
     }
@@ -111,7 +117,7 @@
     if (next === 'NORMAL' && !initializing) {
       // A renderer stall can skip LIMITED/LOST notifications. Do not carry a
       // live anchor straight into a newly recovered camera frame.
-      if (missedSamples && window.FplacesAnchorEngine?.isCalibrated) invalidate('Tracking updates interrupted.');
+      if (missedSamples && aligned()) invalidate(`Tracking updates interrupted (${Math.round(gap)} ms gap).`);
       if (trackingStableSince == null || gap > TRACKING_SAMPLE_GAP_MS || previousStatus !== 'NORMAL' || previousReason === 'INITIALIZING') {
         trackingStableSince = now; normalSampleCount = 0;
       }
@@ -119,37 +125,41 @@
     } else {
       trackingStableSince = null; normalSampleCount = 0;
       if ((next !== previousStatus || trackingReason !== previousReason) &&
-          (previousStatus === 'NORMAL' || window.FplacesAnchorEngine?.isCalibrated)) {
-        invalidate(initializing ? 'AR tracking is initializing.' : 'Tracking interrupted.');
+          (previousStatus === 'NORMAL' || aligned())) {
+        invalidate(initializing ? 'AR tracking is initializing.' : `Tracking ${next.toLowerCase()}.`);
       }
     }
-    checkHeadingDrift(now);
-    // Heading can change while tracking status remains NORMAL.
     updateLabel();
   }
   window.FplacesSpatialAlignment = {
-    observe, invalidate, facingRoute,
+    observe, invalidate, facingRoute, facingDeltaDegrees, calibrationBlocker,
     isTrackingSettled: trackingSettled,
     syncButton: updateLabel,
-    setFindingDirection(visible) { findingDirection = !!visible; updateLabel(); },
+    /** Alignment happens only when the user taps Align route. */
     canCalibrate(manual) {
       this.checkFreshness();
-      return sessionReady() && trackingSettled() && (!needsManual || manual === true) &&
-        (manual !== true || facingRoute());
+      return manual === true && calibrationBlocker() == null;
     },
-    calibrated() { driftSince = null; needsManual = false; arrowsMissing = false; missingSince = null; updateLabel(); },
+    calibrated(detail) {
+      needsManual = false; arrowsMissing = false; missingSince = null; lastInvalidReason = null;
+      trace('aligned', detail || {});
+      updateLabel();
+    },
+    trace,
     observeArrowVisibility(visible, now = performance.now()) {
       const nav = window.__fplacesNavigator;
       const remaining = nav?.distanceRemainingToDestinationMeters?.();
       // Looking away and intentional arrival clearing are not alignment failures.
-      if (!sessionReady() || !trackingReady(now) || !window.FplacesAnchorEngine?.isCalibrated ||
+      if (!sessionReady() || !trackingReady(now) || !aligned() ||
           !facingRoute() || (Number.isFinite(remaining) && remaining <= (window.FPLACES_AR_CONFIG?.arrivalClearRemainingM ?? 1.8))) {
         missingSince = null; arrowsMissing = false;
       } else if (visible) {
         missingSince = null; arrowsMissing = false;
       } else {
         missingSince ??= now;
+        const wasMissing = arrowsMissing;
         arrowsMissing = now - missingSince >= MISSING_ARROW_MS;
+        if (arrowsMissing && !wasMissing) trace('arrows missing while facing the route', { facingDeltaDeg: facingDeltaDegrees() });
       }
       updateLabel();
     },
@@ -178,18 +188,23 @@
       this.observeArrowVisibility(visible, now);
     },
     checkFreshness() {
-      checkHeadingDrift(performance.now());
-      if (window.FplacesAnchorEngine?.isCalibrated && lastSampleAt != null && performance.now() - lastSampleAt > 3000) {
+      if (aligned() && lastSampleAt != null && performance.now() - lastSampleAt > 3000) {
         status = 'UNKNOWN'; invalidate('Tracking unavailable.');
       }
       updateLabel();
     },
     get status() { return status; },
     get needsManual() { return needsManual; },
-    get needsControl() { return needsManual || arrowsMissing; },
+    /** The route must be (re)aligned before arrows can be trusted. */
+    get needsControl() { return sessionReady() && (needsManual || arrowsMissing || !aligned()); },
+    get aligned() { return aligned() && !needsManual; },
+    get lastInvalidReason() { return lastInvalidReason; },
     diagnosticSnapshot() {
+      const delta = facingDeltaDegrees();
       return { status, trackingReason, trackingSettled: trackingSettled(), normalSampleCount,
-        needsManual, arrowsMissing, facingRoute: facingRoute(), sampleAgeMs: lastSampleAt == null ? null : performance.now() - lastSampleAt };
+        needsManual, arrowsMissing, aligned: aligned(), facingRoute: facingRoute(),
+        facingDeltaDeg: delta == null ? null : Math.round(delta), blocker: calibrationBlocker(),
+        sampleAgeMs: lastSampleAt == null ? null : performance.now() - lastSampleAt };
     },
   };
 })();

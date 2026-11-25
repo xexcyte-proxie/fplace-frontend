@@ -114,25 +114,26 @@ describe('AR displays committed 2D progress and guidance', () => {
   });
 });
 
-it('Align Route recalibrates at committed progress and resumes the six-arrow trail without changing 2D progress', () => {
+it('Align Route aligns to the camera at committed progress and restores the trail without changing 2D progress', () => {
   const h = setup(); h.walk(12); const committed = h.snapshot();
   h.c.FplacesCameraStart = { isStarted: () => true };
-  let heading = 90;
-  h.c.FplacesOrientationCompass = { getRawCompassHeading: () => heading };
-  h.c.FplacesSlamHeading = { getRawYawDegrees: () => 0, calibrate: vi.fn() };
+  // No compass anywhere: corridor alignment uses only the camera and the route.
+  h.c.FplacesOrientationCompass = { getRawCompassHeading: () => null };
+  h.c.FplacesSlamHeading = { getRawYawDegrees: () => 15, calibrate: vi.fn() };
   vm.runInContext(readFileSync(new URL('../../../ar-nav/js/xr-nav-scene.js', import.meta.url), 'utf8'), h.c);
   h.c.FplacesSpatialAlignment.observe('NORMAL'); h.c.FplacesSpatialAlignment.invalidate('World frame changed.');
-  heading = 270;
+  // Unsettled tracking: refused, and nothing about 2D progress changes.
   expect(h.c.executeDemoCalibrationFlow({ manual: true })).toBe(false);
   expect(h.snapshot()).toEqual(committed); expect(h.nav.getDisplayAlongPathMeters()).toBe(12);
-  heading = 90; h.c.FplacesSpatialAlignment.observe('NORMAL');
-  for (let i = 0; i < 3; i++) { h.c.FplacesSpatialAlignment.observe('NORMAL'); h.update(); }
-  h.c.FplacesSpatialAlignment.observe('NORMAL');
+  for (let i = 0; i < 4; i++) { h.tick(250); h.c.FplacesSpatialAlignment.observe('NORMAL'); }
   expect(h.c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
   expect(h.c.FplacesAnchorEngine.instance.origin.latitude).toBeCloseTo(h.engine.at().latitude, 10);
   expect(h.c.FplacesAnchorEngine.instance.origin.longitude).toBeCloseTo(h.engine.at().longitude, 10);
+  // At 12 m the user is on the eastbound segment: the camera's yaw is declared to be 90°.
+  expect(h.c.FplacesAnchorEngine.instance.yawOffsetDeg).toBeCloseTo(15 - 90, 0);
+  expect(h.c.FplacesSlamHeading.calibrate).toHaveBeenCalledWith(h.camera, expect.closeTo(90, 0));
   expect(h.snapshot()).toEqual(committed);
-  expect(h.trail().children).toHaveLength(6);
+  h.update(); expect(h.trail().children).toHaveLength(6);
   h.walk(3); h.update(); expect(h.nav.getDisplayAlongPathMeters()).toBe(15); expect(h.engine.progress).toBe(15);
 });
 

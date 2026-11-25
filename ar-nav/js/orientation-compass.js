@@ -284,8 +284,9 @@
 
     getDeviceHeading() {
       if (window.FplacesSlamHeading?.isActive?.()) {
-        const tracking = window.FplacesSpatialAlignment?.diagnosticSnapshot?.();
-        if (tracking && (tracking.needsManual || tracking.status !== "NORMAL" || tracking.sampleAgeMs == null || tracking.sampleAgeMs > 3000)) return null;
+        // In AR, heading only means something in the aligned route frame.
+        const tracking = window.FplacesSpatialAlignment;
+        if (!tracking?.aligned || tracking.status !== "NORMAL") return null;
         if (!window.FplacesSlamHeading.isCalibrated?.()) return null;
         return window.FplacesSlamHeading.getHeadingDegrees?.() ?? null;
       }

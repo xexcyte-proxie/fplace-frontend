@@ -139,7 +139,7 @@ export function buildArUrl(options?: { cameraReady?: boolean }): string {
   const arDebugParam = "arDebug=0&";
   const arBuildParam = `build=${encodeURIComponent(appConfig.arBuildId)}&`;
   const cameraReadyParam = options?.cameraReady ? "cameraReady=1&" : "";
-  const query = `${xrModeParam}${arDebugParam}${arBuildParam}${cameraReadyParam}worldRoute=1&autoCalibrate=1&pwaOrigin=${pwaOrigin}`;
+  const query = `${xrModeParam}${arDebugParam}${arBuildParam}${cameraReadyParam}worldRoute=1&pwaOrigin=${pwaOrigin}`;
   return base.includes("?") ? `${base}&${query}` : `${base}?${query}`;
 }
 
@@ -281,7 +281,6 @@ function liveViewLaunchOptions(
   startXrNow = true,
 ): LiveViewLaunchOptions {
   return {
-    autoCalibrate: true,
     useWorldRoute: true,
     cameraReady,
     pwaOrigin: typeof window !== "undefined" ? window.location.origin : "",

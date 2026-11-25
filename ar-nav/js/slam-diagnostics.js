@@ -170,7 +170,6 @@
       slamHeadingCalibrated: !!window.FplacesSlamHeading?.isCalibrated?.(),
       slamPoseActive: flags.slamPoseActive,
       useSlamHeading: cfg.useSlamHeading !== false,
-      autoCalibrate: !!cfg.autoCalibrate,
     };
   }
 
@@ -394,7 +393,7 @@
           s.route.anchorCalibrated,
           'Floor anchor calibrated',
           {
-            fix: 'Point camera at floor or wait for autoCalibrate',
+            fix: 'Point the camera the way you will walk and tap Align route',
             anchorCalibrated: s.route.anchorCalibrated,
             ribbonOnScene: s.route.ribbonOnScene,
           },
@@ -826,7 +825,6 @@
     xrMode: cfg.xrMode,
     isSecureContext: window.isSecureContext,
     href: window.location.href,
-    autoCalibrate: cfg.autoCalibrate,
   });
 
   window.logSlamStatus = () => audit('manual-console');

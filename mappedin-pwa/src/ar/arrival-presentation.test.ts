@@ -133,37 +133,53 @@ describe('AR bottom sheet controls', () => {
   });
 });
 
-it('requests Align route whenever the visible card is requesting alignment, and clears it afterward', () => {
+it('shows the alignment card whenever the route needs aligning, and the step once aligned', () => {
   const h = fixture();
-  const setFindingDirection = vi.fn();
-  h.c.FplacesSpatialAlignment = { setFindingDirection };
-  h.nav.getLiveGuidance = () => ({ primary: { label: 'Face the route', symbol: 'explore' } });
-  h.update(false); expect(setFindingDirection).toHaveBeenLastCalledWith(true);
-  h.nav.getLiveGuidance = () => ({ primary: { label: 'Head straight', symbol: 'straight' } });
-  h.update(false); expect(setFindingDirection).toHaveBeenLastCalledWith(false);
-  h.update(true); expect(setFindingDirection).toHaveBeenLastCalledWith(false);
-  h.camera(false); h.update(false); expect(setFindingDirection).toHaveBeenLastCalledWith(false);
+  h.c.FplacesSpatialAlignment = { needsControl: false, diagnosticSnapshot: () => ({}) };
+  h.nav.getLiveGuidance = () => ({ primary: { label: 'Align the route', symbol: 'explore' }, requiresAlignment: true,
+    distanceLabel: 'Point your phone the way you will walk, then tap Align route' });
+  h.update(false);
+  expect(h.elements['turn-text'].textContent).toBe('Align the route');
+  expect(h.elements['distance-bar'].textContent).toBe('Point your phone the way you will walk, then tap Align route');
+  expect(h.elements['live-nav'].classList.contains('lv-instruction-card--alignment')).toBe(true);
+  h.nav.getLiveGuidance = () => ({ primary: { label: 'Turn left', symbol: 'turn_left' }, distanceLabel: 'In 11 m' });
+  h.update(false);
+  expect(h.elements['turn-text'].textContent).toBe('Turn left');
+  expect(h.elements['distance-bar'].textContent).toBe('In 11 m');
+  expect(h.elements['live-nav'].classList.contains('lv-instruction-card--alignment')).toBe(false);
 });
 
-it('uses one stable red instruction card for alignment and restores its normal theme', () => {
+it('marks the live facing instruction distinctly from route steps', () => {
   const h = fixture();
-  const setFindingDirection = vi.fn();
-  h.c.FplacesSpatialAlignment = { setFindingDirection, needsControl: true };
+  h.c.FplacesSpatialAlignment = { needsControl: false, diagnosticSnapshot: () => ({}) };
+  h.nav.getLiveGuidance = () => ({ primary: { label: 'Turn to your left', symbol: 'turn_left' }, distanceLabel: 'to face the route', facing: 'left' });
+  h.update(false);
+  expect(h.elements['turn-text'].textContent).toBe('Turn to your left');
+  expect(h.elements['live-nav'].classList.contains('lv-instruction-card--facing')).toBe(true);
+  h.nav.getLiveGuidance = () => ({ primary: { label: 'Turn left', symbol: 'turn_left' }, distanceLabel: 'In 11 m' });
+  h.update(false);
+  expect(h.elements['live-nav'].classList.contains('lv-instruction-card--facing')).toBe(false);
+});
+
+it('uses one stable red instruction card for alignment, explains why, and restores its normal theme', () => {
+  const h = fixture();
+  const gate: any = { needsControl: true, lastInvalidReason: 'Tracking limited.', diagnosticSnapshot: () => ({ arrowsMissing: false }) };
+  h.c.FplacesSpatialAlignment = gate;
   h.nav.getLiveGuidance = () => ({ primary: { label: 'Head straight', symbol: 'straight' } });
   h.update(false);
   const card = h.elements['live-nav'], title = h.elements['turn-text'], detail = h.elements['distance-bar'];
-  expect(title.textContent).toBe('Face the route');
+  expect(title.textContent).toBe('Align the route');
+  expect(detail.textContent).toContain('AR tracking was interrupted');
   expect(card.classList.contains('lv-instruction-card--alignment')).toBe(true);
   expect(card.classList.contains('hidden')).toBe(false);
   expect(h.elements['status'].classList.contains('hidden')).toBe(true);
   const writes = [title.writes, detail.writes, h.elements['turn-icon'].innerHTML];
-  setFindingDirection.mockClear();
   for (let i = 0; i < 100; i++) h.update(false);
   expect([title.writes, detail.writes, h.elements['turn-icon'].innerHTML]).toEqual(writes);
-  expect(setFindingDirection.mock.calls.every(([visible]) => visible === true)).toBe(true);
-  h.c.FplacesSpatialAlignment.needsControl = false;
+  gate.lastInvalidReason = null; gate.diagnosticSnapshot = () => ({ arrowsMissing: true });
+  h.update(false); expect(detail.textContent).toContain('Arrows not in view');
+  gate.needsControl = false;
   h.update(false);
   expect(title.textContent).toBe('Head straight');
   expect(card.classList.contains('lv-instruction-card--alignment')).toBe(false);
-  expect(setFindingDirection).toHaveBeenLastCalledWith(false);
 });

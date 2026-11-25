@@ -1,6 +1,5 @@
 /** Launch flags the PWA applies when reusing a preloaded Live View document. */
 export type LiveViewLaunchOptions = {
-  autoCalibrate: boolean;
   useWorldRoute: boolean;
   cameraReady: boolean;
   pwaOrigin: string;

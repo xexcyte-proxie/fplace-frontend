@@ -1,14 +1,29 @@
 /**
- * Live View instruction card. Pure display of 2D guidance; no DOM.
+ * Live View instruction card. Pure; no DOM.
  *
- * The main card shows the upcoming step exactly as the 2D layer produced it (its
- * label, icon and distance). The only thing AR adds is a phone-pointing hint
- * ("Point your phone left toward the path"), because only AR knows where the
- * camera faces. AR never words, advances or completes a step itself.
+ * Priority:
+ *  1. Route not aligned          -> "Align the route" (the user points the phone the
+ *                                   way they will walk and taps Align route).
+ *  2. Aligned, facing away       -> "Turn to your left/right" / "Turn around", live
+ *                                   from the camera heading, until the user faces the route.
+ *  3. Aligned and facing         -> the upcoming 2D step and its distance.
+ * Route steps are only ever displayed as the 2D layer produced them; AR adds the
+ * facing instruction because only AR knows where the camera points.
  */
 (function (root) {
-  const ALIGN_THRESHOLD_DEG = 18;
-  const AROUND_DEG = 135;
+  /** Take over the card once the user is this far off the route direction... */
+  const FACE_ENTER_DEG = 35;
+  /** ...and hand it back below this (hysteresis stops flicker at the boundary). */
+  const FACE_EXIT_DEG = 20;
+  const AROUND_ENTER_DEG = 135;
+  const AROUND_EXIT_DEG = 120;
+  const FACE_DWELL_MS = 250;
+
+  const FACING_CUES = {
+    left: { label: 'Turn to your left', symbol: 'turn_left' },
+    right: { label: 'Turn to your right', symbol: 'turn_right' },
+    around: { label: 'Turn around', symbol: 'u_turn_right' },
+  };
 
   function rounded(meters) {
     return Math.max(0, Math.round(meters));
@@ -26,57 +41,63 @@
     return meters < 1 ? 'Now' : `In ${rounded(meters)} m`;
   }
 
-  function facingPrompt(facing) {
-    return facing === 'around' ? 'Turn your phone around toward the path'
-      : facing ? `Point your phone ${facing} toward the path` : null;
+  /** Stateless classification with hysteresis around the previous state. */
+  function classify(delta, current) {
+    const magnitude = Math.abs(delta);
+    if (magnitude >= (current === 'around' ? AROUND_EXIT_DEG : AROUND_ENTER_DEG)) return 'around';
+    if (magnitude < (current ? FACE_EXIT_DEG : FACE_ENTER_DEG)) return null;
+    return delta > 0 ? 'right' : 'left';
   }
 
   /**
    * @param {{ guidance?: object | null, destinationName?: string | null,
-   *   alignmentDeltaDeg?: number | null }} input
-   * @param {'left' | 'right' | 'around' | null} [facing] stable pointing state (from the tracker)
+   *   alignmentDeltaDeg?: number | null }} input  delta = route direction - camera heading;
+   *   null when the route is not aligned.
+   * @param {'left' | 'right' | 'around' | null} [facing] stable facing state (from the tracker)
    */
   function resolveLiveGuidance(input, facing) {
     const guidance = input.guidance;
     const destination = input.destinationName || guidance?.destinationName || 'destination';
     const delta = Number.isFinite(input.alignmentDeltaDeg) ? input.alignmentDeltaDeg : null;
+    const base = { alignmentDelta: delta, alignmentPrompt: null, facing: null };
 
     if (!guidance) {
-      return { primary: { label: 'Waiting for directions', symbol: 'explore' }, distanceLabel: 'Directions come from the map',
-        distanceMeters: null, alignmentDelta: delta, alignmentPrompt: null, uncertain: true, requiresAlignment: false };
+      return { ...base, primary: { label: 'Waiting for directions', symbol: 'explore' }, distanceLabel: 'Directions come from the map',
+        distanceMeters: null, uncertain: true, requiresAlignment: false };
     }
     if (guidance.arrived) {
-      return { primary: { label: guidance.label || `Arrived at ${destination}`, symbol: 'flag' },
+      return { ...base, primary: { label: guidance.label || `Arrived at ${destination}`, symbol: 'flag' },
         distanceLabel: 'You have reached your destination', distanceMeters: 0, alignmentDelta: null,
-        alignmentPrompt: null, uncertain: false, requiresAlignment: false };
+        uncertain: false, requiresAlignment: false };
     }
     const uncertain = guidance.positionReliable === false || guidance.offRoute === true;
     if (uncertain) {
-      return { primary: { label: guidance.offRoute ? 'Return to the route' : 'Location accuracy low.', symbol: 'explore' },
+      return { ...base, primary: { label: guidance.offRoute ? 'Return to the route' : 'Location accuracy low.', symbol: 'explore' },
         distanceLabel: 'Check your location on the map', distanceMeters: guidance.distanceToNextMeters ?? null,
-        alignmentDelta: delta, alignmentPrompt: null, uncertain: true, requiresAlignment: false };
+        uncertain: true, requiresAlignment: false };
+    }
+    if (delta == null) {
+      return { ...base, primary: { label: 'Align the route', symbol: 'explore' },
+        distanceLabel: 'Point your phone the way you will walk, then tap Align route',
+        distanceMeters: guidance.distanceToNextMeters ?? null, uncertain: false, requiresAlignment: true };
+    }
+    const state = facing === undefined ? classify(delta, null) : facing;
+    if (state) {
+      return { ...base, primary: { ...FACING_CUES[state] }, distanceLabel: 'to face the route', facing: state,
+        distanceMeters: guidance.distanceToNextMeters ?? null, uncertain: false, requiresAlignment: false };
     }
     const next = upcoming(guidance, destination);
     return {
+      ...base,
       primary: next.primary,
       distanceLabel: distanceLabel(guidance.distanceToNextMeters, next.toDestination, destination),
       distanceMeters: guidance.distanceToNextMeters ?? null,
-      alignmentDelta: delta,
-      alignmentPrompt: delta == null ? null : facingPrompt(facing === undefined ? classify(delta, null) : facing),
       uncertain: false,
-      requiresAlignment: delta == null,
+      requiresAlignment: false,
     };
   }
 
-  function classify(delta, current) {
-    const magnitude = Math.abs(delta);
-    const threshold = current ? 12 : 22;
-    if (magnitude < threshold) return null;
-    if (magnitude >= (current === 'around' ? 125 : 140)) return 'around';
-    return delta > 0 ? 'right' : 'left';
-  }
-
-  // Separate entry/exit thresholds and a 350 ms dwell keep the pointing hint stable.
+  // Short dwell so a change of direction is confirmed before the card changes.
   function createGuidanceTracker() {
     let current = null, pending = null, pendingAt = 0;
     return {
@@ -89,14 +110,14 @@
         const candidate = classify(delta, current);
         if (candidate !== current) {
           if (candidate !== pending) { pending = candidate; pendingAt = now; }
-          if (now - pendingAt >= 350) { current = candidate; pending = candidate; }
+          if (now - pendingAt >= FACE_DWELL_MS) { current = candidate; pending = candidate; }
         } else { pending = current; pendingAt = now; }
         return resolveLiveGuidance(input, current);
       },
     };
   }
 
-  const api = { ALIGN_THRESHOLD_DEG, AROUND_DEG, resolveLiveGuidance, createGuidanceTracker };
+  const api = { FACE_ENTER_DEG, FACE_EXIT_DEG, AROUND_ENTER_DEG, AROUND_EXIT_DEG, resolveLiveGuidance, createGuidanceTracker };
 
   root.FplacesLiveGuidance = api;
   if (typeof module !== 'undefined' && module.exports) {

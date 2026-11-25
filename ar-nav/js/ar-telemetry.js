@@ -68,6 +68,10 @@
   let maxMoveMm = 0;
   let maxYawDeg = 0;
 
+  function round(value) {
+    return Number.isFinite(value) ? Math.round(value) : null;
+  }
+
   function percentile(values, p) {
     if (!values.length) return null;
     const sorted = [...values].sort((a, b) => a - b);
@@ -143,6 +147,12 @@
         alongMeters: nav?.alongMeters ?? null,
         engineVersion: window.FplacesEngineLoader?.engine?.version ?? null,
         droppedLogs,
+        headingDeg: round(window.FplacesSlamHeading?.isCalibrated?.() ? window.FplacesSlamHeading.getHeadingDegrees?.() : null),
+        targetBearingDeg: round(nav?.getTargetBearingDegrees?.()),
+        facingDeltaDeg: tracking.facingDeltaDeg ?? null,
+        facingRoute: tracking.facingRoute ?? null,
+        arrowsMissing: tracking.arrowsMissing ?? null,
+        blocker: tracking.blocker ?? null,
       },
     });
     windowStart = now; frameGaps = []; longFrames = 0; visibilityToggles = 0; maxMoveMm = 0; maxYawDeg = 0;

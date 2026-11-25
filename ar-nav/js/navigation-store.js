@@ -134,6 +134,25 @@
       return bearingDegrees(path[i], path[i + 1]);
     }
 
+    /**
+     * The direction the user is about to walk: the route segment at the committed
+     * point, or the next one when a turn is less than a metre ahead. Corridor
+     * alignment declares the camera's facing to be this direction.
+     */
+    getAlignmentBearingDegrees() {
+      const path = this.route?.pathCoordinates || [];
+      if (path.length < 2) return null;
+      const snap = this.getDisplaySnap();
+      if (!snap) return null;
+      const geo = window.FplacesGeoMath;
+      const length = (i) => geo.segmentHorizontalMeters?.(path[i], path[i + 1]) ?? geo.haversineMeters(path[i], path[i + 1]);
+      let i = Math.min(Math.max(0, snap.segmentIndex ?? 0), path.length - 2);
+      if ((1 - (snap.t ?? 0)) * length(i) < 1 && i < path.length - 2) i++;
+      // Skip zero-length points and floor connectors.
+      while (i < path.length - 2 && (length(i) < 0.2 || path[i].floorId !== path[i + 1].floorId)) i++;
+      return bearingDegrees(path[i], path[i + 1]);
+    }
+
     getAlignmentDeltaDegrees(deviceHeading) {
       const target = this.getTargetBearingDegrees();
       if (target == null || deviceHeading == null) return null;

@@ -5,7 +5,11 @@ export type ArMetrics = Record<string, unknown>;
 
 const METRIC_KEYS = ['fps', 'frameP95Ms', 'longFrames', 'trackingStatus', 'trackingReason', 'trackingSettled', 'needsManual',
   'aligned', 'anchorRevision', 'groundKind', 'arrowCount', 'visibleArrows', 'visibilityToggles', 'arrowMaxMoveMm',
-  'arrowMaxYawDeg', 'arMode', 'alongMeters', 'engineVersion', 'droppedLogs'] as const;
+  'arrowMaxYawDeg', 'arMode', 'alongMeters', 'engineVersion', 'droppedLogs',
+  'headingDeg', 'targetBearingDeg', 'facingDeltaDeg', 'facingRoute', 'arrowsMissing', 'blocker'] as const;
+
+/** AR trace messages and the LOG event each one becomes. */
+const TRACE_TYPES: Record<string, string> = { fplaces_ar_channel: 'ar.channel', fplaces_ar_alignment: 'ar.alignment' };
 
 function scalar(value: unknown): unknown {
   return typeof value === 'number' || typeof value === 'boolean' || typeof value === 'string' || value === null ? value : undefined;
@@ -15,11 +19,12 @@ function scalar(value: unknown): unknown {
 export function recordArMessage(recorder: PhysicalWalkRecorder, data: unknown, now: number): ArMetrics | null {
   if (!data || typeof data !== 'object') return null;
   const message = data as Record<string, unknown>;
-  if (message.type === 'fplaces_ar_channel') {
+  const traceType = typeof message.type === 'string' ? TRACE_TYPES[message.type] : undefined;
+  if (traceType) {
     const detail = (message.detail && typeof message.detail === 'object' ? message.detail : {}) as Record<string, unknown>;
     const data: Record<string, unknown> = { side: 'ar', message: scalar(message.message) };
     for (const [key, value] of Object.entries(detail)) { const v = scalar(value); if (v !== undefined) data[key] = v; }
-    recorder.record('ar.channel', data, now);
+    recorder.record(traceType, data, now);
     return null;
   }
   if (message.type === 'fplaces_ar_log') {
