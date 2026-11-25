@@ -47,7 +47,7 @@ describe('deterministic visibility sequences', () => {
     expect(group.children).not.toContain(initial[0]); expect(group.children[0]).toBe(initial[1]);
     expect(events('remove')).toMatchObject([{ slot: 'seg:6', reason: 'slot-window-change' }]);
   });
-  it('replenishes the six-arrow grid along the entire route without rebuilding stable geometry', () => {
+  it('replenishes the eight-arrow grid along the entire route without rebuilding stable geometry', () => {
     const { c, scene, advance } = setup(); const identity = {}; const seen = new Set<number>();
     let group: any;
     for (let along = 0; along < 39; along += .5) {
@@ -55,7 +55,7 @@ describe('deterministic visibility sequences', () => {
         geometryIdentity: identity, alongPathM: along, cameraX: 0, cameraZ: -along,
       });
       const next = refresh(); if (group) expect(next).toBe(group); group = next;
-      advance(240); refresh(); expect(group.children.length).toBeLessThanOrEqual(6);
+      advance(240); refresh(); expect(group.children.length).toBeLessThanOrEqual(8);
       for (const child of group.children) {
         const mark = child.userData.alongM; expect(mark % 2).toBe(0); expect(mark).toBeLessThan(40); seen.add(mark);
       }

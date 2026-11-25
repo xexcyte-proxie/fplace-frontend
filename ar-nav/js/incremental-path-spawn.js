@@ -74,7 +74,9 @@
     // Opening: keep the first chevron in view, not in the user's face.
     // After that: drop a chevron only once the user has almost reached it.
     const spawnFrom = along + (along < 1 ? nearLead : passM);
-    const revealAheadM = Math.min(horizonM, spacing * slotCap);
+    // Candidates run to the full horizon: where tight zigzags drop marks closer than
+    // the minimum separation, later marks refill the slots (still capped at slotCap).
+    const revealAheadM = horizonM;
     const spawnTo = Math.min(
       Math.max(0, total - 0.2),
       along + revealAheadM,

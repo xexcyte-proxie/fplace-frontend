@@ -44,17 +44,19 @@
     groundOffsetM: 0.04, // Above the estimated horizontal walking surface.
     /** Sliding trail; retain meshes until their grid marks leave the window. */
     useIncrementalPath: true,
-    incrementalPathHorizonM: 16,
+    /** Look-ahead for trail arrows; dropped zigzag marks are refilled up to here. */
+    incrementalPathHorizonM: 20,
     /** Drop a chevron once the user is this close along the path (meters). */
     incrementalPathPassM: 0.8,
     /** Refuse a second chevron closer than this in world XZ (meters). */
     incrementalPathMinSeparationM: 1,
     incrementalPathSpacingM: 2,
-    incrementalPathMaxVisible: 6,
+    /** 8 slots keep ~7 arrows ahead while the one being passed fades out. */
+    incrementalPathMaxVisible: 8,
     /** Legacy density caps also constrain the incremental trail. */
     nearFieldStartM: 6,
     nearFieldSpacingM: 2,
-    nearFieldMaxArrows: 6,
+    nearFieldMaxArrows: 8,
     /** Legacy scale fallback when trailArrowScale is absent. */
     nearFieldArrowScale: 1,
     nearFieldLeadGapM: 2,
