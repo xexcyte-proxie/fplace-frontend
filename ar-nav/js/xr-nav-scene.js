@@ -156,26 +156,26 @@
 
   window.__fplacesFallbackToPreviewCamera = fallbackToPreviewCamera;
 
+  /**
+   * Runs every AR frame, so it only touches the DOM when something differs:
+   * per-frame class/style writes force Safari to recalculate page styles.
+   */
+  function setStylesIfChanged(el, styles) {
+    if (!el) return;
+    for (const key in styles) if (el.style[key] !== styles[key]) el.style[key] = styles[key];
+  }
+  const SLAM_FEED_STYLES = { display: 'block', visibility: 'visible', opacity: '1', zIndex: '1', pointerEvents: 'none' };
+
   function showSlamCameraDomLayers() {
-    document.body.classList.remove('lv-compass-camera', 'lv-slam-video-display', 'lv-slam-preview-visible');
-    document.body.classList.add('lv-slam-active');
+    const body = document.body.classList;
+    for (const name of ['lv-compass-camera', 'lv-slam-video-display', 'lv-slam-preview-visible']) {
+      if (body.contains(name)) body.remove(name);
+    }
+    if (!body.contains('lv-slam-active')) body.add('lv-slam-active');
     window.__fplacesArMode = 'slam';
     window.__fplacesSlamVideoDisplay = false;
-    window.FplacesXrRendererPatch?.restoreSlamCanvas?.();
-
-    const video = document.getElementById('camera');
-    if (video) {
-      video.style.display = 'none';
-    }
-
-    const feed = document.getElementById('camerafeed');
-    if (feed) {
-      feed.style.display = 'block';
-      feed.style.visibility = 'visible';
-      feed.style.opacity = '1';
-      feed.style.zIndex = '1';
-      feed.style.pointerEvents = 'none';
-    }
+    setStylesIfChanged(document.getElementById('camera'), { display: 'none' });
+    setStylesIfChanged(document.getElementById('camerafeed'), SLAM_FEED_STYLES);
   }
 
   function readXrThreeScene() {
@@ -184,12 +184,7 @@
 
   function ensureCameraFeedVisible(scene, camera, THREE, renderer) {
     showSlamCameraDomLayers();
-    if (renderer?.domElement) {
-      renderer.domElement.style.display = 'block';
-      renderer.domElement.style.visibility = 'visible';
-      renderer.domElement.style.opacity = '1';
-      renderer.domElement.style.pointerEvents = 'none';
-    }
+    setStylesIfChanged(renderer?.domElement, { display: 'block', visibility: 'visible', opacity: '1', pointerEvents: 'none' });
     window.__fplacesCameraTextureApplied = !!window.__fplacesUseCameraTextureBg;
     const isDesktop = window.FplacesXrRendererPatch?.isDesktopDev?.() ?? false;
     SLOG()?.logCheck?.(
@@ -529,6 +524,8 @@
   };
 
   window.FplacesXrNavScene = {
+    /** Test seam: the per-frame camera-layer upkeep. */
+    _ensureCameraFeedVisible: (renderer) => ensureCameraFeedVisible(null, null, window.THREE, renderer),
     start({ navigator, hud }) {
       const DBG = window.FplacesArDebug;
       const THREE = window.THREE;
@@ -653,8 +650,10 @@
           } },
         ],
         onDetach() { window.FplacesSpatialAlignment?.invalidate('Camera detached.'); },
-        onPaused() { window.FplacesSpatialAlignment?.invalidate('Camera paused.'); },
-        onResume() { window.FplacesSpatialAlignment?.invalidate('Camera resumed.'); },
+        // A pause keeps the alignment suspended; it is restored (or given up) once
+        // tracking reports again. A detach or an explicit recenter still invalidates.
+        onPaused() { window.FplacesSpatialAlignment?.suspend?.('Camera paused.'); },
+        onResume() { window.FplacesSpatialAlignment?.syncButton?.(); },
         onUpdate({ processCpuResult } = {}) {
           window.FplacesSpatialAlignment?.observe(processCpuResult?.reality?.trackingStatus, processCpuResult?.reality?.trackingReason);
           window.FplacesArTelemetry?.frame?.(performance.now());

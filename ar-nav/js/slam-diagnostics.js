@@ -229,7 +229,8 @@
   // Checks run every frame; only a change of result is worth a LOG line.
   const lastCheckResult = new Map();
   function logCheck(id, pass, message, detail) {
-    if (lastCheckResult.get(id) !== !!pass) {
+    const changed = lastCheckResult.get(id) !== !!pass;
+    if (changed) {
       lastCheckResult.set(id, !!pass);
       window.FplacesArTelemetry?.log?.(pass ? 'log' : 'warn', 'Check', `${pass ? '✓' : '✗'} ${id}: ${message}`,
         detail && typeof detail === 'object' ? detail : null);
@@ -240,6 +241,9 @@
       message,
       ...(detail && typeof detail === 'object' ? detail : {}),
     };
+    // Console output only on change: Safari retains every logged object, and some
+    // checks run every frame.
+    if (!changed) return row;
     if (pass) {
       console.log(HEALTH_PREFIX, `✓ ${id}`, row);
     } else {

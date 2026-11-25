@@ -21,11 +21,8 @@
   function restoreSlamCanvas() {
     const feed = document.getElementById('camerafeed');
     if (!feed) return;
-    feed.style.display = 'block';
-    feed.style.visibility = 'visible';
-    feed.style.opacity = '1';
-    feed.style.zIndex = '1';
-    feed.style.pointerEvents = 'none';
+    const styles = { display: 'block', visibility: 'visible', opacity: '1', zIndex: '1', pointerEvents: 'none' };
+    for (const key in styles) if (feed.style[key] !== styles[key]) feed.style[key] = styles[key];
   }
 
   function prepCameraTexture(texture) {
