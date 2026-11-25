@@ -317,16 +317,24 @@ describe('Align route control (corridor alignment, no compass)', () => {
     return { ...h, button, posted, setHeading: (d: number) => { heading = d; } };
   }
 
-  it('is available whenever AR is running, aligned or not', () => {
-    const { c, nav, button } = headingSetup();
-    c.FplacesSpatialAlignment.syncButton();
-    expect(button.hidden).toBe(false); expect(button.textContent).toBe('Re-align');
-    c.FplacesSpatialAlignment.invalidate('World frame changed.');
+  it('appears only when (re)alignment is needed, never while navigation works', () => {
+    const { c, nav, button, build, trail, tick } = headingSetup();
+    const gate = c.FplacesSpatialAlignment;
+    gate.syncButton();
+    expect(button.hidden).toBe(true); // aligned and working
+    gate.invalidate('World frame changed.');
     expect(button.hidden).toBe(false); expect(button.textContent).toBe('Align route');
-    nav.arrived = true; c.FplacesSpatialAlignment.syncButton(); expect(button.hidden).toBe(true);
-    nav.arrived = false; c.__fplacesLiveViewParked = true; c.FplacesSpatialAlignment.syncButton(); expect(button.hidden).toBe(true);
+    c.FplacesAnchorEngine.calibrate(geo(0, 0)); gate.calibrated(); build();
+    expect(button.hidden).toBe(true);
+    trail().visible = false; gate.observe('NORMAL');
+    gate.observeArrowVisibility(false, 1000); tick(); gate.observeArrowVisibility(false, 2000);
+    expect(button.hidden).toBe(false); expect(button.textContent).toBe('Re-align'); // arrows missing while facing the route
+    gate.observeArrowVisibility(true, 2100); expect(button.hidden).toBe(true);
+    gate.invalidate('Camera paused.');
+    nav.arrived = true; gate.syncButton(); expect(button.hidden).toBe(true);
+    nav.arrived = false; c.__fplacesLiveViewParked = true; gate.syncButton(); expect(button.hidden).toBe(true);
     c.__fplacesLiveViewParked = false; c.FplacesCameraStart.isStarted = () => false;
-    c.FplacesSpatialAlignment.syncButton(); expect(button.hidden).toBe(true);
+    gate.syncButton(); expect(button.hidden).toBe(true);
   });
 
   it('aligns the route to the direction the camera faces, without any compass reading', () => {

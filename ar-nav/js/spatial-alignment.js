@@ -81,11 +81,13 @@
     if (!button) return;
     const busy = button.getAttribute?.('aria-busy') === 'true';
     const waitingForTracking = busy && button.getAttribute?.('data-align-phase') === 'tracking';
-    // Always available while AR is running: aligning never depends on a sensor the user cannot see.
-    button.hidden = !sessionReady();
+    // Shown only when (re)alignment is needed: not aligned yet, alignment lost, or the
+    // arrows have been missing while facing the route. Never while navigation works.
+    const isAligned = aligned() && !needsManual;
+    const needed = sessionReady() && (!isAligned || arrowsMissing);
+    button.hidden = !(needed || (busy && sessionReady()));
     // A reused iframe/button may retain legacy inline hiding after park/recovery.
     if (button.style) { button.style.display = ''; button.style.visibility = 'visible'; button.style.opacity = '1'; }
-    const isAligned = aligned() && !needsManual;
     button.textContent = busy ? waitingForTracking ? 'Hold phone steady…' : 'Aligning…' : isAligned ? 'Re-align' : 'Align route';
     button.title = waitingForTracking ? 'Waiting for stable AR tracking. Hold your phone steady.'
       : busy ? 'Aligning the route. Please wait.'
