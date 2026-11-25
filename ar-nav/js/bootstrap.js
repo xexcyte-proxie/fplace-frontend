@@ -27,6 +27,12 @@
   let xrSceneStarted = false;
   let xrEngineWaitStarted = false;
 
+  // A Live View page loaded without ?preload=1 exists only to show AR: it is requested
+  // from the start, so XR starts once its engine is ready instead of idling at "AR ready".
+  if (new URLSearchParams(window.location.search).get('preload') !== '1') {
+    window.__fplacesLiveViewRequested = true;
+  }
+
   function isPreloadIdle() {
     if (window.__fplacesLiveViewRequested) return false;
     return new URLSearchParams(window.location.search).get('preload') === '1';

@@ -382,7 +382,11 @@
     },
 
     log(phase, message, detail) {
-      if (!debugEnabled) return;
+      if (!debugEnabled) {
+        // Still reaches the PWA LOG overlay (rate-capped), without console/panel output.
+        window.FplacesArTelemetry?.log?.('log', phase, message, detail);
+        return;
+      }
       emit('log', phase, message, detail);
     },
 

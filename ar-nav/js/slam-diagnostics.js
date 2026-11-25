@@ -204,6 +204,8 @@
   }
 
   function log(phase, message, detail) {
+    window.FplacesArTelemetry?.log?.(/fail|error|skip|fallback|blocked/i.test(String(message)) ? 'warn' : 'log',
+      `Slam.${phase}`, message, detail && typeof detail === 'object' ? detail : null);
     const payload = {
       phase,
       message,
@@ -225,6 +227,8 @@
   }
 
   function logCheck(id, pass, message, detail) {
+    window.FplacesArTelemetry?.log?.(pass ? 'log' : 'warn', 'Check', `${pass ? '✓' : '✗'} ${id}: ${message}`,
+      detail && typeof detail === 'object' ? detail : null);
     const row = {
       check: id,
       pass: !!pass,

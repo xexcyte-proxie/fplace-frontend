@@ -290,6 +290,8 @@
         if (!window.FplacesSlamHeading.isCalibrated?.()) return null;
         return window.FplacesSlamHeading.getHeadingDegrees?.() ?? null;
       }
+      // AR mode without world tracking running yet: no compass stand-in for facing.
+      if (window.__fplacesExpectSlam) return null;
       const accuracy = this.getCompassAccuracy();
       if (accuracy != null && (!Number.isFinite(accuracy) || accuracy < 0 || accuracy > 30)) return null;
       if (!this.isHeadingFresh(1500)) return null;

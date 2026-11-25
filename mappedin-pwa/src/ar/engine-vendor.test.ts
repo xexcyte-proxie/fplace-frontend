@@ -74,3 +74,9 @@ describe('self-hosted AR engine', () => {
     expect(loadLoader(false).appended).toHaveLength(0);
   });
 });
+
+it('the PWA expects the same AR build id the AR page reports (otherwise the preloaded AR page is never activated)', () => {
+  const arConfig = readFileSync(path.join(arNav, 'config.js'), 'utf8').match(/buildId:\s*"([^"]+)"/)![1];
+  const pwaConfig = readFileSync(path.join(pwa, 'src/config.ts'), 'utf8').match(/arBuildId:[^']*'([^']+)'/)![1];
+  expect(pwaConfig).toBe(arConfig);
+});

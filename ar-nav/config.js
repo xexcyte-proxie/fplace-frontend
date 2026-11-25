@@ -6,7 +6,7 @@
 
   window.FPLACES_AR_CONFIG = {
     /** Bumped when AR camera/SLAM boot changes - check console on load. */
-    buildId: "20261119-tracking-settle-v1",
+    buildId: "20261126-ar-channel-v1",
     xrMode: "auto",
     arrowDistanceM: 2.5,
     showPathInWorld: true,
