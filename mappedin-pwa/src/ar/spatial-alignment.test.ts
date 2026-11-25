@@ -341,6 +341,7 @@ describe('Align route control (corridor alignment, no compass)', () => {
     let heading = 0;
     Object.assign(h.c.FplacesSlamHeading, { isActive: () => true, isCalibrated: () => true, getHeadingDegrees: () => heading });
     const button: any = { hidden: true, style: {} }; h.c.document = { getElementById: () => button };
+    h.c.FplacesSpatialAlignment.calibrated(); // already aligned once this AR entry (mid-walk cases)
     return { ...h, button, posted, setHeading: (d: number) => { heading = d; } };
   }
 
@@ -412,6 +413,18 @@ describe('Align route control (corridor alignment, no compass)', () => {
       const { c } = entry();
       expect(c.FplacesSpatialAlignment.diagnosticSnapshot?.()?.lastInvalidReason ?? null).toBeNull();
       expect(c.FplacesSpatialAlignment.lastInvalidReason ?? null).toBeNull();
+    });
+
+    it('never flashes the Align card or button while auto-alignment is imminent', () => {
+      const { c, button, auto, settleTracking, tick } = entry({ x: 0, y: -0.95, z: -0.3 });
+      const gate = c.FplacesSpatialAlignment;
+      gate.observe('NORMAL'); gate.syncButton();
+      expect(gate.autoAlignPending).toBe(true); expect(gate.needsControl).toBe(false); expect(button.hidden).toBe(true);
+      settleTracking(); auto(); gate.syncButton();
+      expect(button.hidden).toBe(true); // phone at the floor: still waiting quietly
+      for (let i = 0; i < 24; i++) { tick(250); gate.observe('NORMAL'); } // 6 s later
+      expect(gate.autoAlignPending).toBe(false); expect(button.hidden).toBe(false); // fallback: Align route
+      expect(button.textContent).toBe('Align route');
     });
 
     it('waits while the phone points at the floor', () => {
@@ -513,7 +526,8 @@ describe('Align route loading feedback', () => {
     };
     c.document = { getElementById: (id: string) => id === 'fplaces-calibrate-btn' ? button : null, body: {} };
     c.requestAnimationFrame = (callback: () => void) => frames.push(callback);
-    // Start from a route that needs aligning.
+    // Start from a route that needs re-aligning after a loss mid-walk.
+    c.FplacesSpatialAlignment.calibrated();
     c.FplacesSpatialAlignment.invalidate('World frame changed.');
     if (settled) env.settleTracking(); else c.FplacesSpatialAlignment.observe('NORMAL');
     c.FplacesArCalibrationUi.inject();

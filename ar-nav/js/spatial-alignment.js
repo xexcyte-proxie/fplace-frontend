@@ -33,6 +33,15 @@
   let suspended = false, suspendedAt = null, suspendReason = null, suspendPose = null;
   /** Whether this AR session has been aligned at least once (auto-align runs only before that). */
   let sessionAligned = false;
+  /**
+   * While automatic alignment is expected, the Align card and button stay hidden so
+   * the user never sees them flash. If it has not happened this long after tracking
+   * became ready (phone kept pointing at the floor), or this long after AR opened
+   * (tracking never ready), the Align route button is offered. Estimates.
+   */
+  const AUTO_ALIGN_GRACE_MS = 5000;
+  const AUTO_ALIGN_START_GRACE_MS = 12000;
+  let sessionStartedAt = null, autoReadySince = null;
   let trackingReason = null;
   let trackingStableSince = null;
   let normalSampleCount = 0;
@@ -145,6 +154,17 @@
     if (!trackingSettled(now)) return 'tracking-settling';
     return null;
   }
+  /** True while the route is about to align by itself: show "starting", not "Align". */
+  function autoAlignWaiting(now = performance.now()) {
+    if (sessionAligned || aligned() || suspended || !sessionReady()) { autoReadySince = null; return false; }
+    sessionStartedAt ??= now;
+    if (calibrationBlocker(now) != null) {
+      autoReadySince = null;
+      return now - sessionStartedAt < AUTO_ALIGN_START_GRACE_MS;
+    }
+    autoReadySince ??= now;
+    return now - autoReadySince < AUTO_ALIGN_GRACE_MS;
+  }
   function updateLabel() {
     const button = window.document?.getElementById('fplaces-calibrate-btn');
     if (!button) return;
@@ -154,7 +174,7 @@
     // arrows have been missing while facing the route. Never while navigation works.
     const isAligned = aligned() && !needsManual;
     // While suspended the arrows are expected back on their own: no button yet.
-    const needed = sessionReady() && !suspended && (!isAligned || arrowsMissing);
+    const needed = sessionReady() && !suspended && !autoAlignWaiting() && (!isAligned || arrowsMissing);
     button.hidden = !(needed || (busy && sessionReady()));
     // A reused iframe/button may retain legacy inline hiding after park/recovery.
     if (button.style) { button.style.display = ''; button.style.visibility = 'visible'; button.style.opacity = '1'; }
@@ -244,7 +264,7 @@
      * route can be aligned automatically again once tracking settles.
      */
     resetSession(reason) {
-      sessionAligned = false;
+      sessionAligned = false; sessionStartedAt = null; autoReadySince = null;
       if (!aligned()) { needsManual = false; lastInvalidReason = null; }
       trace('ar session started', { reason: reason || null });
       updateLabel();
@@ -305,12 +325,12 @@
       updateLabel();
     },
     get suspended() { return suspended; },
-    /** The route will align by itself once tracking settles (start of an AR entry). */
-    get autoAlignPending() { return !sessionAligned && !aligned() && !suspended; },
+    /** The route is about to align by itself (start of an AR entry): no Align card yet. */
+    get autoAlignPending() { return autoAlignWaiting(); },
     get status() { return status; },
     get needsManual() { return needsManual; },
     /** The route must be (re)aligned before arrows can be trusted. */
-    get needsControl() { return sessionReady() && !suspended && (needsManual || arrowsMissing || !aligned()); },
+    get needsControl() { return sessionReady() && !suspended && !autoAlignWaiting() && (needsManual || arrowsMissing || !aligned()); },
     /** Aligned and usable right now (false while suspended). */
     get aligned() { return aligned() && !needsManual && !suspended; },
     get lastInvalidReason() { return lastInvalidReason; },
