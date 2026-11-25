@@ -25,7 +25,22 @@ export interface GuidanceStep {
   instruction: string;
 }
 
+/** What to show right now: the action to take at the user's position, plus context. */
+export interface GuidanceBanner {
+  label: string;
+  symbol: GuidanceSymbol;
+  /** e.g. "in 6 m", "Now", "Turn left in 16 m", "12 m to Cafe". */
+  detail: string;
+}
+
+/** Announce the next manoeuvre this far ahead; before that the instruction is to head straight (estimate). */
+export const ANNOUNCE_AHEAD_M = 10;
+/** Within this distance the manoeuvre is due now (estimate). */
+export const MANOEUVRE_NOW_M = 1.5;
+
 export interface NavigationGuidance extends GuidanceStep {
+  /** The instruction for the user's current position (2D decides; AR displays). */
+  banner: GuidanceBanner;
   stepIndex: number;
   stepCount: number;
   /** Metres from the committed position to the next step, or to the destination on the last step. */
@@ -167,6 +182,29 @@ export interface GuidanceInput {
   offRouteThresholdMeters?: number;
 }
 
+function metres(value: number): number {
+  return Math.max(0, Math.round(value));
+}
+
+/**
+ * What to do now. Far from the next manoeuvre: "Head straight" (with the upcoming
+ * manoeuvre as context). Within ANNOUNCE_AHEAD_M: the manoeuvre "in N m". Within
+ * MANOEUVRE_NOW_M: the manoeuvre "Now". After it, the next step takes over.
+ */
+export function bannerFor(next: GuidanceStep | null, distanceToNext: number | null,
+  destinationName: string, remaining: number | null): GuidanceBanner {
+  if (!next || distanceToNext == null || !Number.isFinite(distanceToNext)) {
+    return { label: 'Head straight', symbol: 'straight',
+      detail: remaining != null && Number.isFinite(remaining) ? `${metres(remaining)} m to ${destinationName}` : 'Follow the route' };
+  }
+  const arriving = next.symbol === 'flag';
+  const action = arriving ? `Arrive at ${destinationName}` : next.label;
+  if (distanceToNext <= MANOEUVRE_NOW_M) return { label: action, symbol: next.symbol, detail: 'Now' };
+  if (distanceToNext <= ANNOUNCE_AHEAD_M) return { label: action, symbol: next.symbol, detail: `in ${metres(distanceToNext)} m` };
+  return { label: 'Head straight', symbol: 'straight',
+    detail: arriving ? `${metres(distanceToNext)} m to ${destinationName}` : `${next.label} in ${metres(distanceToNext)} m` };
+}
+
 /** Current step, next step and distances from committed 2D progress. */
 export function deriveGuidance(input: GuidanceInput): NavigationGuidance {
   const { route, progress } = input;
@@ -192,10 +230,12 @@ export function deriveGuidance(input: GuidanceInput): NavigationGuidance {
   if (arrived) {
     const name = route.destinationName || 'destination';
     return { ...base, stepIndex: Math.max(0, placed.length - 1), label: `Arrived at ${name}`, symbol: 'flag',
+      banner: { label: `Arrived at ${name}`, symbol: 'flag', detail: 'You have reached your destination' },
       instruction: `You have arrived at ${name}`, distanceToNextMeters: 0, sinceStepMeters: null, next: null };
   }
   if (!placed.length) {
     return { ...base, stepIndex: 0, label: 'Follow route', symbol: 'straight', instruction: 'Follow the route',
+      banner: bannerFor(null, null, route.destinationName || 'destination', remaining),
       distanceToNextMeters: remaining, sinceStepMeters: null, next: null };
   }
 
@@ -207,12 +247,15 @@ export function deriveGuidance(input: GuidanceInput): NavigationGuidance {
   // The next step worth announcing: steps where the route does not actually turn are skipped.
   const next = placed.slice(index + 1).find((p) => !p.minor) ?? null;
   const current = placed[index];
+  const nextStep = next ? describeStep(next.step) : null;
+  const distanceToNextMeters = next ? Math.max(0, next.alongMeters - along) : remaining;
   return {
     ...base,
     ...(current.minor ? { label: 'Go straight', symbol: 'straight' as const, instruction: current.step.instruction ?? '' } : describeStep(current.step)),
     stepIndex: index,
     sinceStepMeters: Math.max(0, along - current.alongMeters),
-    distanceToNextMeters: next ? Math.max(0, next.alongMeters - along) : remaining,
-    next: next ? describeStep(next.step) : null,
+    distanceToNextMeters,
+    next: nextStep,
+    banner: bannerFor(nextStep, next ? distanceToNextMeters : null, route.destinationName || 'destination', remaining),
   };
 }

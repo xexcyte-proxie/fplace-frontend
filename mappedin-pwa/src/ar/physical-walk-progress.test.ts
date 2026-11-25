@@ -153,7 +153,7 @@ it('shows 2D readiness loss and recovery without advancing, and asks to face the
   expect(h.nav.getDisplayAlongPathMeters()).toBe(along);
   h.deliver(h.snapshot({ positionReliable: true }) as any);
   // Heading north at the start; the upcoming 2D step is "Turn right" in 10 m.
-  expect(h.nav.getLiveGuidance(0)).toMatchObject({ primary: { label: 'Turn right', symbol: 'turn_right' }, distanceLabel: 'In 10 m' });
+  expect(h.nav.getLiveGuidance(0)).toMatchObject({ primary: { label: 'Turn right', symbol: 'turn_right' }, distanceLabel: 'in 10 m' });
   expect(h.nav.getLiveGuidance(null).requiresAlignment).toBe(true);
   expect(h.nav.getDisplayAlongPathMeters()).toBe(along);
 });
@@ -163,7 +163,7 @@ describe('sharp turns follow 2D progress without false facing prompts', () => {
   it('walking straight toward the corner keeps the turn instruction, not "face the route"', () => {
     const h = setup(); h.walk(8); // 2 m before the corner
     expect(h.nav.getAlignmentDeltaDegrees(0)).toBeCloseTo(0, 0); // facing north along the current segment
-    for (let i = 0; i < 4; i++) { h.tick(200); expect(h.nav.getLiveGuidance(0)).toMatchObject({ primary: { label: 'Turn right' }, distanceLabel: 'In 2 m' }); }
+    for (let i = 0; i < 4; i++) { h.tick(200); expect(h.nav.getLiveGuidance(0)).toMatchObject({ primary: { label: 'Turn right' }, distanceLabel: 'in 2 m' }); }
   });
   it('turning at the physical corner before 2D reaches it is not contradicted', () => {
     const h = setup(); h.walk(9.5); // 2D: 0.5 m before the corner; the user has already turned east

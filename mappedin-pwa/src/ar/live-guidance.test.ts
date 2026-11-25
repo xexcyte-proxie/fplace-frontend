@@ -114,3 +114,8 @@ describe('sharp turns: the route step keeps the card near a turn', () => {
     expect(api.inTurnZone(turning({ label: 'Go straight', symbol: 'straight', sinceStepMeters: 1, distanceToNextMeters: 20 }))).toBe(false);
   });
 });
+
+it('shows the 2D banner (what to do now) as the card when present', () => {
+  const g = { ...guidance, banner: { label: 'Head straight', symbol: 'straight', detail: 'Turn right in 16 m' } };
+  expect(api.resolveLiveGuidance({ ...base, guidance: g })).toMatchObject({ primary: { label: 'Head straight', symbol: 'straight' }, distanceLabel: 'Turn right in 16 m' });
+});

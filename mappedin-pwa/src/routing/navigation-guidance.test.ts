@@ -116,3 +116,17 @@ it('reports how far the user is into the current step', () => {
   expect(at(33).sinceStepMeters).toBeCloseTo(3, 6);
   expect(at(48, { routeSimulationComplete: true }).sinceStepMeters).toBeNull();
 });
+
+describe('what to do now: head straight until the turn is near', () => {
+  // 30 m east, then turn left, then ~20 m north to the destination.
+  it('heads straight far from the turn, announces it within 10 m, says "Now" at it, then moves on', () => {
+    expect(at(0).banner).toEqual({ label: 'Head straight', symbol: 'straight', detail: 'Turn left in 30 m' });
+    expect(at(19).banner).toEqual({ label: 'Head straight', symbol: 'straight', detail: 'Turn left in 11 m' });
+    expect(at(22).banner).toEqual({ label: 'Turn left', symbol: 'turn_left', detail: 'in 8 m' });
+    expect(at(29).banner).toEqual({ label: 'Turn left', symbol: 'turn_left', detail: 'Now' });
+    expect(at(31).banner).toMatchObject({ label: 'Head straight', symbol: 'straight' });
+    expect(at(31).banner.detail).toMatch(/^19 m to Cafe$/);
+    expect(at(total - 4).banner).toMatchObject({ label: 'Arrive at Cafe', symbol: 'flag', detail: 'in 4 m' });
+    expect(at(total, { routeSimulationComplete: true }).banner).toMatchObject({ label: 'Arrived at Cafe', symbol: 'flag' });
+  });
+});

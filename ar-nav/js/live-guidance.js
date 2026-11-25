@@ -103,6 +103,12 @@
       return { ...base, primary: { ...FACING_CUES[state] }, distanceLabel: 'to face the route', facing: state,
         distanceMeters: guidance.distanceToNextMeters ?? null, uncertain: false, requiresAlignment: false };
     }
+    // 2D decides what to do now (head straight vs. the manoeuvre and its distance).
+    if (guidance.banner && guidance.banner.label) {
+      return { ...base, primary: { label: guidance.banner.label, symbol: guidance.banner.symbol || 'straight' },
+        distanceLabel: guidance.banner.detail || '', distanceMeters: guidance.distanceToNextMeters ?? null,
+        uncertain: false, requiresAlignment: false };
+    }
     const next = upcoming(guidance, destination);
     return {
       ...base,
