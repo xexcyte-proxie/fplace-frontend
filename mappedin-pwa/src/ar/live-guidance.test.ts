@@ -86,3 +86,31 @@ describe('alignment and facing (what AR adds, from the camera)', () => {
     expect(tracker.update({ ...base, alignmentDeltaDeg: -50 }, 600).facing).toBeNull();
   });
 });
+
+describe('sharp turns: the route step keeps the card near a turn', () => {
+  const turning = (extra: Record<string, unknown>) => ({ ...guidance, ...extra });
+  it('approaching a turn: facing never takes over within 4 m', () => {
+    const tracker = api.createGuidanceTracker();
+    const g = turning({ distanceToNextMeters: 2, sinceStepMeters: 10 });
+    for (let t = 0; t <= 1000; t += 250) {
+      expect(tracker.update({ ...base, guidance: g, alignmentDeltaDeg: 60 }, t)).toMatchObject({ primary: { label: 'Turn right' }, distanceLabel: 'In 2 m', facing: null });
+    }
+  });
+  it('just after a turn: 2D lagging the physical corner does not say "turn back"', () => {
+    const tracker = api.createGuidanceTracker();
+    const justTurned = turning({ label: 'Turn right', symbol: 'turn_right', sinceStepMeters: 1.5, distanceToNextMeters: 20,
+      next: { label: 'Turn left', symbol: 'turn_left', instruction: '' } });
+    for (let t = 0; t <= 1000; t += 250) expect(tracker.update({ ...base, guidance: justTurned, alignmentDeltaDeg: -80 }, t).facing).toBeNull();
+  });
+  it('outside the zone facing guidance works again (after a fresh dwell)', () => {
+    const tracker = api.createGuidanceTracker();
+    const g = turning({ distanceToNextMeters: 2 });
+    tracker.update({ ...base, guidance: g, alignmentDeltaDeg: 60 }, 0);
+    const far = turning({ distanceToNextMeters: 10, sinceStepMeters: 10 });
+    expect(tracker.update({ ...base, guidance: far, alignmentDeltaDeg: 60 }, 100).facing).toBeNull();
+    expect(tracker.update({ ...base, guidance: far, alignmentDeltaDeg: 60 }, 350).primary.label).toBe('Turn to your right');
+  });
+  it('a "Go straight" step is not a turn zone', () => {
+    expect(api.inTurnZone(turning({ label: 'Go straight', symbol: 'straight', sinceStepMeters: 1, distanceToNextMeters: 20 }))).toBe(false);
+  });
+});

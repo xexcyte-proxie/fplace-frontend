@@ -30,6 +30,8 @@ export interface NavigationGuidance extends GuidanceStep {
   stepCount: number;
   /** Metres from the committed position to the next step, or to the destination on the last step. */
   distanceToNextMeters: number | null;
+  /** Metres walked since the current step began (null when there is no step). */
+  sinceStepMeters: number | null;
   next: GuidanceStep | null;
   remainingMeters: number | null;
   etaSeconds: number | null;
@@ -190,11 +192,11 @@ export function deriveGuidance(input: GuidanceInput): NavigationGuidance {
   if (arrived) {
     const name = route.destinationName || 'destination';
     return { ...base, stepIndex: Math.max(0, placed.length - 1), label: `Arrived at ${name}`, symbol: 'flag',
-      instruction: `You have arrived at ${name}`, distanceToNextMeters: 0, next: null };
+      instruction: `You have arrived at ${name}`, distanceToNextMeters: 0, sinceStepMeters: null, next: null };
   }
   if (!placed.length) {
     return { ...base, stepIndex: 0, label: 'Follow route', symbol: 'straight', instruction: 'Follow the route',
-      distanceToNextMeters: remaining, next: null };
+      distanceToNextMeters: remaining, sinceStepMeters: null, next: null };
   }
 
   let index = 0;
@@ -209,6 +211,7 @@ export function deriveGuidance(input: GuidanceInput): NavigationGuidance {
     ...base,
     ...(current.minor ? { label: 'Go straight', symbol: 'straight' as const, instruction: current.step.instruction ?? '' } : describeStep(current.step)),
     stepIndex: index,
+    sinceStepMeters: Math.max(0, along - current.alongMeters),
     distanceToNextMeters: next ? Math.max(0, next.alongMeters - along) : remaining,
     next: next ? describeStep(next.step) : null,
   };

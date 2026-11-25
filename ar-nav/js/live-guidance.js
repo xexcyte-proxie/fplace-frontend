@@ -18,6 +18,23 @@
   const AROUND_ENTER_DEG = 135;
   const AROUND_EXIT_DEG = 120;
   const FACE_DWELL_MS = 250;
+  /**
+   * Within this distance before or after a real turn, the route step keeps the card:
+   * the user is turning on purpose, and 2D progress (steps x stride) can place the
+   * corner a little before or after the physical one.
+   */
+  const TURN_ZONE_M = 4;
+  const TURN_SYMBOLS = new Set(['turn_left', 'turn_right', 'turn_slight_left', 'turn_slight_right', 'u_turn_right']);
+
+  /** True near a real turn, judged only from the 2D guidance. */
+  function inTurnZone(guidance) {
+    if (!guidance) return false;
+    const approaching = guidance.next && TURN_SYMBOLS.has(guidance.next.symbol) &&
+      Number.isFinite(guidance.distanceToNextMeters) && guidance.distanceToNextMeters <= TURN_ZONE_M;
+    const leaving = TURN_SYMBOLS.has(guidance.symbol) &&
+      Number.isFinite(guidance.sinceStepMeters) && guidance.sinceStepMeters <= TURN_ZONE_M;
+    return !!(approaching || leaving);
+  }
 
   const FACING_CUES = {
     left: { label: 'Turn to your left', symbol: 'turn_left' },
@@ -81,7 +98,7 @@
         distanceLabel: 'Point your phone the way you will walk, then tap Align route',
         distanceMeters: guidance.distanceToNextMeters ?? null, uncertain: false, requiresAlignment: true };
     }
-    const state = facing === undefined ? classify(delta, null) : facing;
+    const state = inTurnZone(guidance) ? null : facing === undefined ? classify(delta, null) : facing;
     if (state) {
       return { ...base, primary: { ...FACING_CUES[state] }, distanceLabel: 'to face the route', facing: state,
         distanceMeters: guidance.distanceToNextMeters ?? null, uncertain: false, requiresAlignment: false };
@@ -103,7 +120,8 @@
     return {
       update(input, now) {
         const delta = input.alignmentDeltaDeg;
-        if (!Number.isFinite(delta) || !input.guidance || input.guidance.arrived) {
+        if (!Number.isFinite(delta) || !input.guidance || input.guidance.arrived || inTurnZone(input.guidance)) {
+          // Leaving a turn zone starts facing detection afresh (dwell applies again).
           current = pending = null;
           return resolveLiveGuidance(input, null);
         }
@@ -117,7 +135,7 @@
     };
   }
 
-  const api = { FACE_ENTER_DEG, FACE_EXIT_DEG, AROUND_ENTER_DEG, AROUND_EXIT_DEG, resolveLiveGuidance, createGuidanceTracker };
+  const api = { FACE_ENTER_DEG, FACE_EXIT_DEG, AROUND_ENTER_DEG, AROUND_EXIT_DEG, TURN_ZONE_M, inTurnZone, resolveLiveGuidance, createGuidanceTracker };
 
   root.FplacesLiveGuidance = api;
   if (typeof module !== 'undefined' && module.exports) {

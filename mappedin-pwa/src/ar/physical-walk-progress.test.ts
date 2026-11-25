@@ -157,3 +157,25 @@ it('shows 2D readiness loss and recovery without advancing, and asks to face the
   expect(h.nav.getLiveGuidance(null).requiresAlignment).toBe(true);
   expect(h.nav.getDisplayAlongPathMeters()).toBe(along);
 });
+
+describe('sharp turns follow 2D progress without false facing prompts', () => {
+  // Route: 10 m north, then a 90-degree right turn, then 40 m east.
+  it('walking straight toward the corner keeps the turn instruction, not "face the route"', () => {
+    const h = setup(); h.walk(8); // 2 m before the corner
+    expect(h.nav.getAlignmentDeltaDegrees(0)).toBeCloseTo(0, 0); // facing north along the current segment
+    for (let i = 0; i < 4; i++) { h.tick(200); expect(h.nav.getLiveGuidance(0)).toMatchObject({ primary: { label: 'Turn right' }, distanceLabel: 'In 2 m' }); }
+  });
+  it('turning at the physical corner before 2D reaches it is not contradicted', () => {
+    const h = setup(); h.walk(9.5); // 2D: 0.5 m before the corner; the user has already turned east
+    expect(Math.abs(h.nav.getAlignmentDeltaDegrees(90))).toBeLessThan(5);
+    h.walk(1.5); // 1 m past the corner, facing east
+    for (let i = 0; i < 4; i++) { h.tick(200); expect(h.nav.getLiveGuidance(90).facing).toBeNull(); }
+  });
+  it('still guides the user round when they face the wrong way away from a turn', () => {
+    const h = setup(); h.walk(20); // well past the corner, on the eastbound segment
+    h.nav.getLiveGuidance(0); h.tick(300);
+    expect(h.nav.getLiveGuidance(0)).toMatchObject({ primary: { label: 'Turn to your right' }, distanceLabel: 'to face the route' });
+    h.nav.getLiveGuidance(90); h.tick(300);
+    expect(h.nav.getLiveGuidance(90).facing).toBeNull();
+  });
+});

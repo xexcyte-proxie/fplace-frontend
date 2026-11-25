@@ -153,8 +153,13 @@
       return bearingDegrees(path[i], path[i + 1]);
     }
 
+    /**
+     * Signed degrees from the camera heading to the direction of the segment the user
+     * is on. Deliberately not a look-ahead point: near a sharp turn that point is
+     * already around the corner and would report "facing away" while walking correctly.
+     */
     getAlignmentDeltaDegrees(deviceHeading) {
-      const target = this.getTargetBearingDegrees();
+      const target = this.getAlignmentBearingDegrees() ?? this.getTargetBearingDegrees();
       if (target == null || deviceHeading == null) return null;
       let delta = target - deviceHeading;
       while (delta > 180) delta -= 360;

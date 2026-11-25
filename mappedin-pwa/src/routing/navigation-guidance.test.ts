@@ -109,3 +109,10 @@ describe('announcing only real turns', () => {
     expect(placed.map(p => p.minor)).toEqual([false, false, false]);
   });
 });
+
+it('reports how far the user is into the current step', () => {
+  expect(at(12).sinceStepMeters).toBeCloseTo(12, 6);
+  expect(at(33)).toMatchObject({ stepIndex: 1 });
+  expect(at(33).sinceStepMeters).toBeCloseTo(3, 6);
+  expect(at(48, { routeSimulationComplete: true }).sinceStepMeters).toBeNull();
+});

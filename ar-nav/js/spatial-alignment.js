@@ -41,7 +41,9 @@
     const slam = window.FplacesSlamHeading;
     if (!slam?.isActive?.() || !slam?.isCalibrated?.()) return null;
     const heading = slam.getHeadingDegrees?.();
-    const bearing = window.__fplacesNavigator?.getTargetBearingDegrees?.();
+    // The segment the user is on (not a look-ahead point that can be around a corner).
+    const nav = window.__fplacesNavigator;
+    const bearing = nav?.getAlignmentBearingDegrees?.() ?? nav?.getTargetBearingDegrees?.();
     if (!Number.isFinite(heading) || !Number.isFinite(bearing)) return null;
     return ((bearing - heading + 540) % 360) - 180;
   }
