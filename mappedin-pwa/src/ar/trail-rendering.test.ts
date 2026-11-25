@@ -285,3 +285,17 @@ describe('reversed and camera-close chevron regressions', () => {
     expect(arrow.visible).toBe(true);
   });
 });
+
+describe('product spacing', () => {
+  it('places trail arrows 1.6 m apart with the shipped AR config', async () => {
+    const { readFileSync } = await import('node:fs');
+    const vm = await import('node:vm');
+    const context: any = { location: { search: '' }, URLSearchParams, isSecureContext: true };
+    context.window = context;
+    vm.runInNewContext(readFileSync(new URL('../../../ar-nav/config.js', import.meta.url), 'utf8'), context);
+    vm.runInNewContext(readFileSync(new URL('../../../ar-nav/js/incremental-path-spawn.js', import.meta.url), 'utf8'), context);
+    const marks = context.FplacesIncrementalPathSpawn.resolveTrailMarks(0, 40, context.FPLACES_AR_CONFIG).marks as number[];
+    expect(marks).toHaveLength(6);
+    for (let i = 1; i < marks.length; i++) expect(marks[i] - marks[i - 1]).toBeCloseTo(1.6, 6);
+  });
+});

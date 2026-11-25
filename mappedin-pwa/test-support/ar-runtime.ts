@@ -78,6 +78,8 @@ export function runtime(overrides: Record<string, number> = {}) {
   for (const file of ['config.js', 'js/ar-quaternion-alignment.js', 'js/incremental-path-spawn.js', 'js/world-floor-arrows.js', 'js/incremental-ar-path.js']) {
     vm.runInContext(readFileSync(new URL(`../../ar-nav/${file}`, import.meta.url), 'utf8'), context);
   }
-  Object.assign(context.FPLACES_AR_CONFIG, overrides);
+  // Trail-mechanics fixtures are written on a 2 m grid; the product spacing is
+  // checked separately (see trail-rendering "product spacing").
+  Object.assign(context.FPLACES_AR_CONFIG, { incrementalPathSpacingM: 2, nearFieldSpacingM: 2 }, overrides);
   return { c: context, tick: (ms = 500) => { time += ms; context.FplacesIncrementalPath.updateVisuals(time); } };
 }

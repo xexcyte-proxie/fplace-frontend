@@ -50,11 +50,11 @@
     incrementalPathPassM: 0.8,
     /** Refuse a second chevron closer than this in world XZ (meters). */
     incrementalPathMinSeparationM: 1,
-    incrementalPathSpacingM: 2,
+    incrementalPathSpacingM: 1.6,
     incrementalPathMaxVisible: 6,
     /** Legacy density caps also constrain the incremental trail. */
     nearFieldStartM: 6,
-    nearFieldSpacingM: 2,
+    nearFieldSpacingM: 1.6,
     nearFieldMaxArrows: 6,
     /** Legacy scale fallback when trailArrowScale is absent. */
     nearFieldArrowScale: 1,
