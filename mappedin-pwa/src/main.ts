@@ -8,6 +8,7 @@ import { installArConsoleHelpers, installArDebugRelay, installArMessageBridge, t
 import { arChannel } from './position/ar-channel';
 import { installArPipShell } from './position/ar-pip-shell';
 import { appConfig } from './config';
+import { createUpdateWhenSafe } from './pwa/update-when-safe';
 import { capturePasswordResetLinkFromLocation } from './auth/domain/password-reset-link';
 import {
   clearMockGuestFingerprintRecords,
@@ -41,22 +42,6 @@ document.documentElement.dataset.arDevice = isDesktopArDevice() ? 'desktop' : 'm
 // Capture /reset-password?uid=&token= before boot/routing can drop the query.
 capturePasswordResetLinkFromLocation();
 
-// Check for a new deploy immediately + periodically; autoUpdate reloads when SW changes.
-registerSW({
-  immediate: true,
-  onRegisteredSW(_swUrl, registration) {
-    if (!registration) return;
-    const checkForUpdate = () => {
-      void registration.update();
-    };
-    // Re-check when the tab becomes visible again (common after a deploy).
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') checkForUpdate();
-    });
-    window.setInterval(checkForUpdate, 60_000);
-  },
-});
-
 const mapContainer = document.querySelector('#mappedin-map') as HTMLDivElement;
 const uiContainer = document.querySelector('#ui-root') as HTMLDivElement;
 
@@ -87,6 +72,35 @@ if (import.meta.env.DEV) {
 }
 
 const store = new AppStore();
+
+// Check for a new deploy immediately + periodically. A downloaded update waits until it
+// cannot interrupt anyone (no route on screen, AR closed, nothing being typed), then the
+// page reloads into it. Until then the old version keeps serving its own files.
+let applyUpdate: (reloadPage?: boolean) => Promise<void> = async () => {};
+const updateWhenSafe = createUpdateWhenSafe({
+  getState: () => store.get(),
+  subscribe: (listener) => store.subscribe(listener),
+  applyUpdate: () => { void applyUpdate(true); },
+});
+applyUpdate = registerSW({
+  immediate: true,
+  onNeedRefresh() {
+    updateWhenSafe.markPending();
+  },
+  onRegisteredSW(_swUrl, registration) {
+    if (!registration) return;
+    const checkForUpdate = () => {
+      void registration.update();
+    };
+    document.addEventListener('visibilitychange', () => {
+      // Re-check when the tab becomes visible again (common after a deploy);
+      // a hidden page is a good moment to apply a waiting update.
+      if (document.visibilityState === 'visible') checkForUpdate();
+      else updateWhenSafe.check();
+    });
+    window.setInterval(checkForUpdate, 60_000);
+  },
+});
 const app = new MapApp(store);
 if (import.meta.hot) {
   import.meta.hot.dispose(() => app.disposeLocationPermissionSync());

@@ -161,7 +161,9 @@ export default defineConfig(({ mode }) => {
         },
       },
       VitePWA({
-      registerType: 'autoUpdate',
+      // 'prompt': a new version waits until main.ts finds a safe moment (no navigation,
+      // AR closed) instead of reloading the page mid-route.
+      registerType: 'prompt',
       injectRegister: false,
       includeAssets: ['favicon.svg'],
       manifest: {
@@ -193,8 +195,8 @@ export default defineConfig(({ mode }) => {
         ],
       },
       workbox: {
-        // Activate new SW immediately so deploys aren't stuck behind an old tab.
-        skipWaiting: true,
+        // No skipWaiting: the new worker waits so a running session keeps a consistent
+        // set of files; main.ts activates it at a safe moment.
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json,woff2}'],
