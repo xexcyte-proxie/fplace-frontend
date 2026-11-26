@@ -2,12 +2,22 @@ import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadEnv } from 'vite';
+import { securityHeaders } from './security-headers.mjs';
 
 const pwaRoot = fileURLToPath(new URL('../', import.meta.url));
 const env = { ...loadEnv('production', pwaRoot, ''), ...process.env };
 const origin = (env.VITE_API_URL ?? '').trim().replace(/\/$/, '');
 if (!origin || !['http:', 'https:'].includes(new URL(origin).protocol)) {
   throw new Error('Set VITE_API_URL to a backend HTTP(S) origin.');
+}
+/** Origin of the live-updates socket for connect-src (wss://host). */
+function wsOrigin(url) {
+  try {
+    const parsed = new URL((url || '').trim());
+    return parsed.protocol === 'wss:' || parsed.protocol === 'ws:' ? parsed.origin : undefined;
+  } catch {
+    return undefined;
+  }
 }
 // The build command runs in the selected Vercel Root Directory.
 const output = path.resolve(process.cwd(), '.vercel/output');
@@ -20,9 +30,7 @@ const routes = [
   { src: '/ar/vendor/(.*)', headers: { 'Cache-Control': 'public, max-age=31536000, immutable' }, continue: true },
   { src: '/(?!assets/|ar/vendor/)(.*)', headers: {
     'Cache-Control': 'no-cache, no-store, must-revalidate',
-    'X-Content-Type-Options': 'nosniff',
-    'Referrer-Policy': 'strict-origin-when-cross-origin',
-    'Permissions-Policy': 'camera=(self), geolocation=(self), microphone=()',
+    ...securityHeaders({ wsOrigin: wsOrigin(env.VITE_WS_URL) }),
   }, continue: true },
   ...(env.VITE_API_PROXY === '1' ? [{ src: '/api/(.*)', dest: `${origin}/api/$1` }] : []),
   { handle: 'filesystem' },

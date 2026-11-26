@@ -39,6 +39,18 @@ import './styles/desktop.css';
 
 document.documentElement.dataset.arDevice = isDesktopArDevice() ? 'desktop' : 'mobile';
 
+// Report-only CSP (scripts/security-headers.mjs): log each would-be violation once so a
+// test session shows what the policy still needs before it is enforced.
+{
+  const seenCspReports = new Set<string>();
+  document.addEventListener('securitypolicyviolation', (event) => {
+    const key = `${event.effectiveDirective} ${event.blockedURI}`;
+    if (seenCspReports.has(key)) return;
+    seenCspReports.add(key);
+    console.warn(`[fplaces] CSP ${event.disposition === 'report' ? 'report-only' : 'blocked'}: ${event.effectiveDirective} ${event.blockedURI || '(inline)'}`);
+  });
+}
+
 // Capture /reset-password?uid=&token= before boot/routing can drop the query.
 capturePasswordResetLinkFromLocation();
 
