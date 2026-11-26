@@ -47,6 +47,38 @@ function expectOneLoader(html: string) {
   expect(countPageLoaders(html)).toBe(1);
 }
 
+/** Remove the element that starts at `marker` (and its children) from the markup. */
+function withoutElement(html: string, marker: string, tag: 'div' | 'section'): string {
+  const start = html.indexOf(marker);
+  if (start < 0) return html;
+  const open = new RegExp(`<${tag}[\\s>]`, 'g');
+  const close = `</${tag}>`;
+  let depth = 0;
+  let i = start;
+  while (i < html.length) {
+    open.lastIndex = i;
+    const nextOpen = open.exec(html)?.index ?? Infinity;
+    const nextClose = html.indexOf(close, i);
+    if (nextClose < 0) break;
+    if (nextOpen < nextClose) { depth++; i = nextOpen + 1; }
+    else { depth--; i = nextClose + close.length; if (depth === 0) return html.slice(0, start) + html.slice(i); }
+  }
+  return html;
+}
+
+/**
+ * The venue picker renders a phone list and a desktop three-column picker; CSS shows one
+ * of them (desktop.css). Each visible layout must have exactly one loader.
+ */
+function expectOneLoaderPerVenueLayout(html: string) {
+  const phone = withoutElement(html, '<div class="venue-picker-workspace">', 'div');
+  const desktop = withoutElement(html, '<section class="venue-select-section venue-select-mobile-tree"', 'section');
+  expect(phone).not.toContain('venue-picker-workspace');
+  expect(desktop).not.toContain('venue-select-mobile-tree');
+  expect(countPageLoaders(phone)).toBe(1);
+  expect(countPageLoaders(desktop)).toBe(1);
+}
+
 describe('one page loader per screen', () => {
   it('keeps map boot on a single circular spinner', () => {
     const html = renderMapBootOverlay({
@@ -70,7 +102,7 @@ describe('one page loader per screen', () => {
       locationPermission: 'undecided',
       userLocation: null,
     });
-    expectOneLoader(html);
+    expectOneLoaderPerVenueLayout(html);
     expect(html).toContain('Loading venues');
     expect(html).not.toContain('Entering venue…');
   });
@@ -79,17 +111,19 @@ describe('one page loader per screen', () => {
     const html = renderVenueSelectScreen({
       venueSearchQuery: '',
       selectedVenueId: '1',
+      selectedFloorId: '3',
       selectedGateId: '2',
       forumVenues: [{ id: 1, name: 'Riverside', location: 'Lagos' }],
+      forumFloors: [{ id: 3, venue: 1, name: 'Level 1', order: 1 }],
       forumSections: [
-        { id: 2, venue: 1, name: 'North', code: 'N', is_active: true },
+        { id: 2, venue: 1, floor: 3, name: 'North', code: 'N', is_active: true },
       ],
       authLoading: true,
       authFieldErrors: {},
       locationPermission: 'undecided',
       userLocation: null,
     });
-    expectOneLoader(html);
+    expectOneLoaderPerVenueLayout(html);
     expect(html).toContain('Entering venue…');
     expect(html).not.toContain('screen-loading-overlay');
   });
@@ -106,7 +140,7 @@ describe('one page loader per screen', () => {
       locationPermission: 'undecided',
       userLocation: null,
     });
-    expectOneLoader(html);
+    expectOneLoaderPerVenueLayout(html);
     expect(html).toContain('Loading venues');
     expect(html).not.toContain('Loading entry gates');
   });
@@ -155,7 +189,11 @@ describe('one page loader per screen', () => {
   });
 
   it('keeps the venue feed overlay off while send is spinning', () => {
+    // With posts on screen a background refresh never covers them, so the send
+    // spinner is the only loader. (An empty feed that is still loading keeps its
+    // overlay while sending - see venue-feed-screen.test.ts.)
     const state = initialAppState();
+    state.venueFeedPosts = [samplePost];
     state.venueFeedLoading = true;
     state.venueFeedSubmitting = true;
     state.venueFeedDraft = 'Hello';

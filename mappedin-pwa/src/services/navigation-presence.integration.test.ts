@@ -60,15 +60,18 @@ describe('venue navigation access', () => {
     app.openNavigateMap();
     expect(state.navigateView).toBe('map');
   });
-  it('does not activate the Navigate tab for first-time venue visitors', () => {
+  it('opens the Navigate hub (not the 2D map) for first-time venue visitors', () => {
     const { app, state } = harness(true);
     state.activeTab = 'social';
     state.homeExperience = 'first-visit';
+    // setActiveTab reads in-progress drafts from the page.
+    vi.stubGlobal('document', { querySelector: () => null });
 
     app.setActiveTab('map');
 
-    expect(state.activeTab).toBe('home');
+    expect(state.activeTab).toBe('map');
     expect(state.navigateView).toBe('home');
+    vi.unstubAllGlobals();
   });
   it.each(['openNavigateMap', 'waitForMapReadyThenEnterNavigate'])(
     'allows off-site map browsing through %s', async method => {

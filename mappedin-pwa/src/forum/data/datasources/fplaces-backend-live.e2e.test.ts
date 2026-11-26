@@ -116,7 +116,13 @@ function waitForSocketOpen(url: string): Promise<WebSocket> {
   });
 }
 
-describe('Live ALB REST + WebSocket', () => {
+/**
+ * Talks to the real backend over the network, so it only runs when asked:
+ *   npm run test:live   (sets FPLACES_LIVE_E2E=1)
+ */
+const RUN_LIVE = process.env.FPLACES_LIVE_E2E === '1';
+
+describe.skipIf(!RUN_LIVE)('Live ALB REST + WebSocket', () => {
   it('maps the ALB HTTP origin to ws://', () => {
     expect(toWebSocketOrigin(FPLACES_BACKEND_HTTP_ORIGIN)).toBe(
       FPLACES_BACKEND_HTTP_ORIGIN.replace(/^http/, "ws"),

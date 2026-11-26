@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { renderChangePasswordScreen } from './change-password-screen';
 import { renderResetPasswordConfirmScreen } from './reset-password-confirm-screen';
@@ -72,6 +72,8 @@ describe('API-backed screens (widget)', () => {
   });
 
   it('lets remote visitors read comments but not add one', () => {
+    // Without the remote-posting bypass that a local .env may switch on for testing.
+    vi.stubEnv('VITE_ALLOW_REMOTE_POSTING', '0');
     const state = initialAppState();
     state.postCommentsOpen = true;
     state.postCommentsPostId = '12';
@@ -107,6 +109,7 @@ describe('API-backed screens (widget)', () => {
     expect(html).toContain('You can still browse the map and posts');
     expect(html).toMatch(/id="post-comments-input"[\s\S]*?disabled/);
     expect(html).toMatch(/id="post-comments-send-btn"[\s\S]*?disabled/);
+    vi.unstubAllEnvs();
   });
 
   it('renders notification detail title', () => {

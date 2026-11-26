@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   arNotAtVenueCopy,
@@ -13,8 +13,17 @@ const nearbyVenue = { latitude: 43.641, longitude: -79.381 };
 const farVenue = { latitude: 34.01, longitude: -118.28 };
 
 describe('remoteArEnabled', () => {
+  // Independent of the developer's .env (which may switch the bypass on for testing).
+  afterEach(() => vi.unstubAllEnvs());
   it('is off unless the temporary AR bypass flag is enabled', () => {
+    vi.stubEnv('VITE_ALLOW_REMOTE_AR', '');
     expect(remoteArEnabled()).toBe(false);
+    vi.stubEnv('VITE_ALLOW_REMOTE_AR', '0');
+    expect(remoteArEnabled()).toBe(false);
+  });
+  it('is on when the flag is 1', () => {
+    vi.stubEnv('VITE_ALLOW_REMOTE_AR', '1');
+    expect(remoteArEnabled()).toBe(true);
   });
 });
 

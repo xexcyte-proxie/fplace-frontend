@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -247,6 +248,10 @@ export default defineConfig(({ mode }) => {
       },
     }),
   ],
+  test: {
+    // scripts/*.test.mjs are node:test files: run them with `npm run test:scripts`.
+    exclude: ['**/node_modules/**', '**/dist/**', 'scripts/**/*.test.mjs'],
+  },
   build: {
     rollupOptions: {
       output: { manualChunks: vendorChunk },

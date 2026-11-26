@@ -7,6 +7,8 @@
     "dev": "vite",
     "dev:http": "VITE_DEV_HTTP=1 vite",
     "test": "vitest run",
+    "test:live": "FPLACES_LIVE_E2E=1 vitest run src/forum/data/datasources/fplaces-backend-live.e2e.test.ts",
+    "test:scripts": "node --test scripts/*.test.mjs",
     "slop": "node scripts/detect-slop.mjs",
     "prebuild": "npm run check:ar && npm run copy:ar:public",
     "build": "tsc && vite build",
