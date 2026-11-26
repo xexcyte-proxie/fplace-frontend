@@ -79,10 +79,18 @@ describe('AR access independent of physical walk demo', () => {
     expect(navigationStateSynchronizer.sync).toHaveBeenCalledWith(expect.objectContaining({ route: state.route, reason: 'reroute' }));
   });
   it('keeps the AR button enabled for a ready remote route', () => {
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', maxTouchPoints: 5 });
     const { state, app } = harness(); const ui = Object.create(UiRoot.prototype) as any;
     const html = ui.routeSheet(state, app); const button = html.match(/<button[^>]*id="open-ar-btn"[^>]*>/)![0];
     expect(button).not.toContain('disabled'); expect(button).toContain('Open AR for this route');
     state.route = null; expect(ui.routeSheet(state, app).match(/<button[^>]*id="open-ar-btn"[^>]*>/)![0]).toContain('disabled');
+  });
+  it('disables the AR button on desktop even with a ready route', () => {
+    vi.stubGlobal('window', globalThis.window ?? {});
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', maxTouchPoints: 0 });
+    const { state, app } = harness(); const ui = Object.create(UiRoot.prototype) as any;
+    const button = ui.routeSheet(state, app).match(/<button[^>]*id="open-ar-btn"[^>]*>/)![0];
+    expect(button).toContain('disabled'); expect(button).toContain('AR is available on mobile');
   });
 });
 

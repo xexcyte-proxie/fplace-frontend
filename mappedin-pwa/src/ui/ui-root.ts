@@ -1,4 +1,5 @@
 import { renderDesktopStage } from './desktop-stage';
+import { isDesktopArDevice } from '../ar/domain/device-access';
 import { captureLocationDialogFocus, restoreLocationDialogFocus } from './location-dialog-focus';
 import { canPatchSocialUpvotes, patchSocialUpvotes } from './social-upvote-patch';
 import { userVenuePresence } from "../location/domain/venue-presence";
@@ -1106,10 +1107,14 @@ export class UiRoot {
   private routeSheet(state: AppState, _app: MapApp): string {
     const summary = buildRouteSheetSummary(state);
     const resetDisabled = summary.isCalculating;
+    // Desktop cannot run AR, so the button stays visible but disabled.
+    const desktopAr = isDesktopArDevice();
     const arDisabled =
+      desktopAr ||
       summary.isCalculating ||
       summary.needsReset ||
       !state.route;
+    const arTitle = desktopAr ? "AR is available on mobile" : "Open AR for this route";
 
     return `
       <div class="route-sheet ${summary.isCalculating ? "route-sheet--calculating" : ""} ${summary.needsReset ? "route-sheet--needs-reset" : ""}">
@@ -1143,7 +1148,7 @@ export class UiRoot {
             class="route-sheet-reset-btn ${resetDisabled ? "is-disabled" : ""}"
             ${resetDisabled ? "disabled" : ""}
           >Reset</button>
-          <button type="button" id="open-ar-btn" class="route-sheet-ar-btn" title="Open AR for this route" ${arDisabled ? "disabled" : ""}>
+          <button type="button" id="open-ar-btn" class="route-sheet-ar-btn" title="${arTitle}" ${arDisabled ? "disabled" : ""}>
             <svg class="ar-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
               <path d="M12 3.5 20 8v8l-8 4.5L4 16V8l8-4.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"></path>
               <path d="M12 12.5 20 8M12 12.5v8.5M12 12.5 4 8" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"></path>

@@ -37,9 +37,27 @@ describe('AR device access', () => {
     it(`blocks ${method} before location, camera or guest-trial work`, async () => {
       vi.stubGlobal('window', {});
       vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X)', maxTouchPoints: 0 });
-      const app = { showToast: vi.fn() };
+      const app = { showToast: vi.fn(), openNavigateMap: vi.fn(), openNavigateDiscoverVenuePicker: vi.fn() };
       await (MapApp.prototype as unknown as Record<string, (this: typeof app) => unknown>)[method].call(app);
       expect(app.showToast).toHaveBeenCalledWith(AR_MOBILE_MESSAGE);
     });
   }
+
+  it('sends desktop Try AR on the venue home to the 2D map', async () => {
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X)', maxTouchPoints: 0 });
+    const app = { showToast: vi.fn(), openNavigateMap: vi.fn() };
+    await MapApp.prototype.openVenueArFromHome.call(app as unknown as MapApp);
+    expect(app.showToast).toHaveBeenCalledWith(AR_MOBILE_MESSAGE);
+    expect(app.openNavigateMap).toHaveBeenCalledOnce();
+  });
+
+  it('sends desktop Try AR on the Navigate hub to the 2D venue picker', () => {
+    vi.stubGlobal('window', {});
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', maxTouchPoints: 0 });
+    const app = { showToast: vi.fn(), openNavigateDiscoverVenuePicker: vi.fn() };
+    MapApp.prototype.openNavigateArVenuePicker.call(app as unknown as MapApp);
+    expect(app.showToast).toHaveBeenCalledWith(AR_MOBILE_MESSAGE);
+    expect(app.openNavigateDiscoverVenuePicker).toHaveBeenCalledOnce();
+  });
 });

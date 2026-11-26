@@ -1556,7 +1556,10 @@ export class MapApp {
 
   openNavigateArVenuePicker(): void {
     if (isDesktopArDevice()) {
+      // Desktop cannot run AR: explain, then continue on the 2D path
+      // (same venue picker as "Use 2D Map").
       this.showToast(AR_MOBILE_MESSAGE);
+      this.openNavigateDiscoverVenuePicker();
       return;
     }
     // AR is one product capability even though it has Home and Navigate entry
@@ -2841,7 +2844,9 @@ export class MapApp {
   /** Try AR from the first-visit venue home. */
   async openVenueArFromHome(): Promise<void> {
     if (isDesktopArDevice()) {
+      // Desktop cannot run AR: explain, then open this venue's 2D map.
       this.showToast(AR_MOBILE_MESSAGE);
+      this.openNavigateMap();
       return;
     }
     if (this.maybeShowContextualProductTour("try-ar")) return;
