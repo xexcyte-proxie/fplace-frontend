@@ -202,7 +202,10 @@ export default defineConfig(({ mode }) => {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,json,woff2}'],
         navigateFallbackDenylist: [/^\/ar\//],
         // The AR engine (~6.6 MB for SLAM) is fetched on first AR use, not at PWA install.
-        globIgnores: ['**/ar/vendor/**'],
+        // Vietnamese/Cyrillic/Greek font files still load online when a language needs
+        // them; they are just not part of the install-time offline cache (Latin and
+        // Latin Extended, which cover the app's text and accented names, are).
+        globIgnores: ['**/ar/vendor/**', '**/*-{vietnamese,cyrillic,cyrillic-ext,greek,greek-ext}-*.woff2'],
         maximumFileSizeToCacheInBytes: PRECACHE_MAX_BYTES,
         runtimeCaching: [
           {
