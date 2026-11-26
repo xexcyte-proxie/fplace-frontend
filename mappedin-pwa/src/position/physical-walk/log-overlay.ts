@@ -3,9 +3,12 @@ import type { PhysicalWalkNavigation } from './navigation';
 import { installArRelay, type ArMetrics } from './ar-relay';
 import { arChannel } from '../ar-channel';
 
-/** On by default whenever Physical Walk is enabled; set VITE_PHYSICAL_WALK_LOG_OVERLAY=0 to hide. */
+/**
+ * Hidden for now (kept for future debugging): set VITE_PHYSICAL_WALK_LOG_OVERLAY=1 to show
+ * the LOG pill again during Physical Walk.
+ */
 export function walkLogOverlayEnabled(): boolean {
-  return import.meta.env.VITE_PHYSICAL_WALK_LOG_OVERLAY !== '0' &&
+  return import.meta.env.VITE_PHYSICAL_WALK_LOG_OVERLAY === '1' &&
     typeof window !== 'undefined' && typeof document !== 'undefined' && typeof document.createElement === 'function';
 }
 
