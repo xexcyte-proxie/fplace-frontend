@@ -1,3 +1,4 @@
+import { escapeHtml } from './escape-html';
 /** HTML autocomplete tokens password managers expect on auth fields. */
 export const AUTH_AUTOCOMPLETE = {
   username: 'username',
@@ -14,13 +15,6 @@ export const AUTH_AUTOCOMPLETE = {
  */
 export const AUTH_AUTOFILL_ANIMATION_NAME = 'auth-autofill-start';
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
-}
 
 /** Hidden username so password-only forms still map to the right account. */
 export function renderHiddenUsernameField(email: string): string {

@@ -102,14 +102,8 @@ import {
   installUiRootEventDelegation,
   syncAuthPasswordStrength,
 } from "./ui-root-events";
+import { escapeHtml } from "./escape-html";
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
 
 export class UiRoot {
   private readonly root: HTMLElement;

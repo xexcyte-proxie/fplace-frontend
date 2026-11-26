@@ -1,13 +1,8 @@
 import { positionTelemetry, type TelemetrySnapshot } from '../position/debug/telemetryLogger';
+import { escapeHtml } from './escape-html';
 
 const COLLAPSED_KEY = 'fplaces-debug-hud-collapsed';
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;');
-}
 
 function formatCoord(value: number | undefined, digits = 5): string {
   if (value == null || Number.isNaN(value)) return '-';

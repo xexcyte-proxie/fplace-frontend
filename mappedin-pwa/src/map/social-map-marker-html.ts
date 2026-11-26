@@ -1,4 +1,5 @@
 import type { SectionHeatPriority, SocialPost } from "../types";
+import { escapeHtml } from "../ui/escape-html";
 
 export type SocialMarkerCategory = "vibe" | "lines" | "food";
 export type SocialMarkerVisualState =
@@ -25,13 +26,6 @@ export interface SocialMarkerModel {
   previewPost?: SocialPost;
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
 
 function shortenLabel(name: string): string {
   const trimmed = name.trim();
