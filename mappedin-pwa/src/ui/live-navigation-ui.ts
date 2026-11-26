@@ -424,10 +424,10 @@ export function renderToastHtml(message: string): string {
               <div class="toast-icon" aria-hidden="true">
                 <img
                   class="toast-icon-logo"
-                  src="/onboarding/map-pin-logo.svg"
+                  src="/brand/f-logo.svg"
                   alt=""
-                  width="22"
-                  height="22"
+                  width="40"
+                  height="40"
                   decoding="async"
                 />
               </div>

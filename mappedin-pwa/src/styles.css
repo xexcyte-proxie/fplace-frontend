@@ -312,6 +312,12 @@ body,
   padding: 0 28px;
 }
 
+.splash-logo {
+  display: block;
+  width: 72px;
+  height: 72px;
+}
+
 .splash-title {
   margin: 0;
   font-family: var(--brand-serif);
@@ -2291,14 +2297,13 @@ button.is-loading:disabled,
   width: 40px;
   height: 40px;
   border-radius: 12px;
-  background: #15151f;
   overflow: hidden;
 }
 
 .toast-icon-logo {
   display: block;
-  width: 22px;
-  height: 22px;
+  width: 40px;
+  height: 40px;
   object-fit: contain;
 }
 

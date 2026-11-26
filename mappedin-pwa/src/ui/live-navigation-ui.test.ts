@@ -524,7 +524,7 @@ describe('renderToastHtml', () => {
     expect(html).toContain('role="status"');
     expect(html).toContain('class="toast-message"');
     expect(html).toContain('You are here.');
-    expect(html).toContain('src="/onboarding/map-pin-logo.svg"');
+    expect(html).toContain('src="/brand/f-logo.svg"');
   });
 
   it('escapes toast copy that looks like HTML', () => {

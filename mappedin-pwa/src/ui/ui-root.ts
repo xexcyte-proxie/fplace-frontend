@@ -1,4 +1,4 @@
-import { renderDesktopBrand } from './desktop-brand';
+import { renderDesktopStage } from './desktop-stage';
 import { captureLocationDialogFocus, restoreLocationDialogFocus } from './location-dialog-focus';
 import { canPatchSocialUpvotes, patchSocialUpvotes } from './social-upvote-patch';
 import { userVenuePresence } from "../location/domain/venue-presence";
@@ -557,7 +557,7 @@ export class UiRoot {
         : null;
 
     this.root.innerHTML = `
-      ${showOnboardingFlow && !showOnboardingScreen ? renderDesktopBrand() : ""}
+      ${showOnboardingFlow || showResetPasswordConfirm ? renderDesktopStage() : ""}
       ${this.loadingOverlay(state)}
       ${state.locationGateLoading && !isLocationGateAuthStep(state.authStep)
         ? `<div class="location-acquisition-status" role="status" aria-live="polite">${renderBusyLabel("Getting location…")}</div>`
@@ -884,6 +884,7 @@ export class UiRoot {
     return `
       <div class="splash-screen ${isError ? "splash-screen--error" : ""}" role="status">
         <div class="splash-brand">
+          <img class="splash-logo" src="/brand/f-logo-inverse.svg" alt="" width="72" height="72" />
           <h1 class="splash-title">fplaces</h1>
         </div>
         ${
@@ -1171,7 +1172,7 @@ export class UiRoot {
 
     return `
       <nav class="bottom-nav${desktopOnly ? " bottom-nav--desktop-only" : ""}" aria-label="Main navigation">
-        <div class="desktop-nav-brand"><span class="desktop-nav-mark" aria-hidden="true">f</span><span>fplaces<small>Your places, connected.</small></span></div>
+        <div class="desktop-nav-brand"><img class="desktop-nav-mark" src="/brand/f-logo.svg" alt="" width="40" height="40" /><span>fplaces</span></div>
         <span class="desktop-nav-section">Your space</span>
         <button
           type="button"

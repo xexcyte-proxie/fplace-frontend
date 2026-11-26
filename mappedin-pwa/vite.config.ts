@@ -165,13 +165,13 @@ export default defineConfig(({ mode }) => {
       // AR closed) instead of reloading the page mid-route.
       registerType: 'prompt',
       injectRegister: false,
-      includeAssets: ['favicon.svg'],
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'brand/f-logo.svg', 'brand/f-logo-inverse.svg'],
       manifest: {
-        name: 'Indoor Nav',
-        short_name: 'Indoor Nav',
-        description: 'Mappedin indoor wayfinding with real-time Blue Dot',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
+        name: 'fplaces',
+        short_name: 'fplaces',
+        description: 'Find places. Find people. Find your way.',
+        theme_color: '#e07a33',
+        background_color: '#e07a33',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
@@ -187,7 +187,7 @@ export default defineConfig(({ mode }) => {
             type: 'image/png',
           },
           {
-            src: 'pwa-512.png',
+            src: 'pwa-maskable-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable',
