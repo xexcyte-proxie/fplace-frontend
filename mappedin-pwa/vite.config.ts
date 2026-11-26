@@ -7,6 +7,47 @@ import basicSsl from '@vitejs/plugin-basic-ssl';
 import { VitePWA } from 'vite-plugin-pwa';
 
 
+/**
+ * Largest file the service worker precaches. A file over this is silently left out of
+ * the offline cache, so the build fails instead (see precacheSizeGuard).
+ */
+const PRECACHE_MAX_BYTES = 4 * 1024 * 1024;
+
+/** Fail the build if any emitted file would be silently dropped from the offline cache. */
+function precacheSizeGuard(): Plugin {
+  return {
+    name: 'precache-size-guard',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const tooBig = Object.values(bundle)
+        .map((file) => ({
+          name: file.fileName,
+          bytes: file.type === 'chunk' ? Buffer.byteLength(file.code) : typeof file.source === 'string' ? Buffer.byteLength(file.source) : file.source.byteLength,
+        }))
+        .filter((file) => /\.(js|css|html|json|woff2|png|svg|ico)$/.test(file.name) && file.bytes > PRECACHE_MAX_BYTES);
+      if (tooBig.length) {
+        this.error(`These files exceed the ${PRECACHE_MAX_BYTES / 1024 / 1024} MB offline-cache limit and would not work offline: ` +
+          tooBig.map((f) => `${f.name} (${(f.bytes / 1024 / 1024).toFixed(2)} MB)`).join(', '));
+      }
+    },
+  };
+}
+
+/**
+ * Split third-party code from app code: the map SDK and other libraries change rarely, so
+ * after an app-only deploy returning users re-download only the (small) app chunk.
+ */
+function vendorChunk(id: string): string | undefined {
+  if (!id.includes('/node_modules/')) return undefined;
+  if (id.includes('/node_modules/@mappedin/')) {
+    // The SDK's own lazy parts (3D text, glTF, inspector, ...) stay separate, lazy chunks.
+    const file = id.split('/').pop() ?? '';
+    return /^(index|chunk-[A-Z0-9]+)\.js$/.test(file) || !id.includes('/lib/esm/') ? 'mappedin' : undefined;
+  }
+  if (id.includes('/node_modules/@fontsource')) return undefined;
+  return 'vendor';
+}
+
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const arNavRoot = path.join(repoRoot, 'ar-nav');
 
@@ -106,6 +147,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       ...(devHttp ? [] : [basicSsl()]),
       serveArNav(),
+      precacheSizeGuard(),
       {
         name: 'environment-api-proxy',
         generateBundle() {
@@ -159,7 +201,7 @@ export default defineConfig(({ mode }) => {
         navigateFallbackDenylist: [/^\/ar\//],
         // The AR engine (~6.6 MB for SLAM) is fetched on first AR use, not at PWA install.
         globIgnores: ['**/ar/vendor/**'],
-        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        maximumFileSizeToCacheInBytes: PRECACHE_MAX_BYTES,
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/cdn\.mappedin\.com\/.*/i,
@@ -200,6 +242,11 @@ export default defineConfig(({ mode }) => {
       },
     }),
   ],
+  build: {
+    rollupOptions: {
+      output: { manualChunks: vendorChunk },
+    },
+  },
   server: {
     host: true,
     port: 5173,
