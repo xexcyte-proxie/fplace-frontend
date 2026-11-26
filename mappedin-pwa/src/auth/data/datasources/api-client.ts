@@ -151,6 +151,43 @@ function throwIfError(
   );
 }
 
+/**
+ * A request (including reading its body) that takes longer than this is abandoned, so a
+ * weak venue connection shows "try again" instead of an endless spinner. Estimate.
+ */
+export const API_REQUEST_TIMEOUT_MS = 20_000;
+
+export const API_TIMEOUT_MESSAGE = 'The connection is slow. Please check your signal and try again.';
+
+/** The server did not answer within API_REQUEST_TIMEOUT_MS. */
+export class ApiTimeoutError extends AuthApiError {
+  constructor() {
+    super({ message: API_TIMEOUT_MESSAGE, code: 'timeout' }, API_TIMEOUT_MESSAGE, 0);
+    this.name = 'ApiTimeoutError';
+  }
+}
+
+/** fetch + body parse under one deadline; throws ApiTimeoutError when it expires. */
+async function fetchWithTimeout<T>(
+  url: string,
+  init: RequestInit,
+  timeoutMs = API_REQUEST_TIMEOUT_MS,
+): Promise<{ response: Response; body: T | ApiErrorBody }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { ...init, signal: controller.signal });
+    const body = await parseBody<T>(response);
+    if (controller.signal.aborted) throw new ApiTimeoutError();
+    return { response, body };
+  } catch (error) {
+    if (controller.signal.aborted) throw new ApiTimeoutError();
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 let refreshInFlight: Promise<string | null> | null = null;
 
 type AuthSessionClearedListener = (reason: AuthSessionClearedReason) => void;
@@ -209,16 +246,16 @@ async function refreshAccessToken(
     }
 
     try {
-      const response = await fetch(apiUrl('/api/users/token/refresh/'), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
+      const { response, body } = await fetchWithTimeout<{ access: string; refresh?: string }>(
+        apiUrl('/api/users/token/refresh/'),
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({ refresh }),
         },
-        body: JSON.stringify({ refresh }),
-      });
-      const body = await parseBody<{ access: string; refresh?: string }>(
-        response,
       );
 
       // Logout or a newer sign-in invalidates this pending refresh response.
@@ -244,8 +281,14 @@ async function refreshAccessToken(
         tokenLocalDatasource.updateAccess(tokens.access);
       }
       return tokens.access;
-    } catch {
-      if (tokenLocalDatasource.getRefreshToken() === refresh) clearTokensAndNotify();
+    } catch (error) {
+      // No answer (offline, timeout) says nothing about the session: keep the user
+      // signed in and fail the request with a "try again" message. Only the server
+      // rejecting the refresh token (handled above) signs them out.
+      if (tokenLocalDatasource.getRefreshToken() !== refresh) return null;
+      // fetch rejects with a TypeError when the network fails.
+      if (error instanceof ApiTimeoutError || error instanceof TypeError) throw new ApiTimeoutError();
+      clearTokensAndNotify();
       return null;
     } finally {
       refreshInFlight = null;
@@ -291,13 +334,11 @@ export async function apiRequest<T>(
     }
   }
 
-  const response = await fetch(apiUrl(path), {
+  const { response, body: parsed } = await fetchWithTimeout<T>(apiUrl(path), {
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-
-  const parsed = await parseBody<T>(response);
 
   if (response.status === 401 && auth && !skipRefresh) {
     const wasGuestAuth = tokenLocalDatasource.isGuestToken();
