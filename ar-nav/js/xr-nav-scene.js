@@ -648,6 +648,8 @@
 
         ensureCameraFeedVisible(scene, camera, THREE, renderer);
         scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.4));
+        // Experimental person occlusion; does nothing unless turned on.
+        window.FplacesPersonOcclusion?.attach?.({ THREE, scene, renderer });
 
         if (cfg.useSlamHeading !== false) {
           // Heading is calibrated only when the user aligns the route (corridor alignment).
@@ -841,6 +843,8 @@
               navModule(),
             ];
 
+        // Person occlusion adds the engine's pixel reader only when turned on.
+        pipelineModules.push(...(window.FplacesPersonOcclusion?.pipelineModules?.(XR8) ?? []));
         XR8.addCameraPipelineModules(pipelineModules.filter(Boolean));
 
         window.__fplacesXrPipelineReady = true;

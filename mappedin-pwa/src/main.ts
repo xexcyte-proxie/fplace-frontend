@@ -10,6 +10,7 @@ import { installArPipShell } from './position/ar-pip-shell';
 import { appConfig } from './config';
 import { createUpdateWhenSafe } from './pwa/update-when-safe';
 import { capturePasswordResetLinkFromLocation } from './auth/domain/password-reset-link';
+import { applyArPersonOcclusionParam } from './ar/person-occlusion-flag';
 import {
   clearMockGuestFingerprintRecords,
   listMockGuestFingerprintRecords,
@@ -53,6 +54,13 @@ document.documentElement.dataset.arDevice = isDesktopArDevice() ? 'desktop' : 'm
 
 // Capture /reset-password?uid=&token= before boot/routing can drop the query.
 capturePasswordResetLinkFromLocation();
+{
+  // Experimental AR switch (?ar-occlusion=1|debug|0); off unless set on this device.
+  let storage: Storage | undefined;
+  try { storage = window.localStorage; } catch { storage = undefined; }
+  const occlusion = applyArPersonOcclusionParam(window.location.href, storage, window.history);
+  if (occlusion) console.info(`[fplaces] AR person occlusion: ${occlusion}`);
+}
 
 const mapContainer = document.querySelector('#mappedin-map') as HTMLDivElement;
 const uiContainer = document.querySelector('#ui-root') as HTMLDivElement;

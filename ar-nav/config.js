@@ -6,7 +6,7 @@
 
   window.FPLACES_AR_CONFIG = {
     /** Bumped when AR camera/SLAM boot changes - check console on load. */
-    buildId: "20261126-ar-channel-v1",
+    buildId: "20261129-person-occlusion-v1",
     xrMode: "auto",
     arrowDistanceM: 2.5,
     showPathInWorld: true,
@@ -85,7 +85,48 @@
     arDebugPanel: false,
     /** Production PWA origin allowed to postMessage into this AR frame (e.g. https://your-pwa.app). */
     pwaOrigin: "",
+    /**
+     * Experimental: hide arrows where a person is in front of them.
+     * "off" | "on" | "debug" (magenta mask + timing). Set with ?occlusion=1|debug|0,
+     * remembered on this device (the PWA's ?ar-occlusion= sets the same key).
+     */
+    personOcclusion: "off",
+    /** Minimum time between person masks (ms). Estimate: ~8 masks/s. */
+    personOcclusionIntervalMs: 120,
+    /** Longest side of the camera frame given to the model (px). */
+    personOcclusionMaxDimension: 256,
+    /** Grow the mask by this many mask pixels to cover movement between masks. */
+    personOcclusionDilatePx: 2,
+    /** Optional shrink before blob filtering (mask px). 0 keeps thin arms and legs. */
+    personOcclusionErodePx: 0,
+    /**
+     * Ignore "person" blobs smaller than this (mask px). Blank frames gave false blobs
+     * up to ~30 px; a person 10 m away is roughly 250+ px (estimate).
+     */
+    personOcclusionMinAreaPx: 60,
+    /** Hide a mask older than this (ms) instead of drawing it in the wrong place. */
+    personOcclusionStaleMs: 600,
   };
+
+  const OCCLUSION_KEY = "fplaces.ar.personOcclusion";
+  const occlusionParam = params.get("occlusion");
+  try {
+    if (occlusionParam === "1" || occlusionParam === "on" || occlusionParam === "true") {
+      window.localStorage.setItem(OCCLUSION_KEY, "on");
+    } else if (occlusionParam === "debug") {
+      window.localStorage.setItem(OCCLUSION_KEY, "debug");
+    } else if (occlusionParam === "0" || occlusionParam === "off" || occlusionParam === "false") {
+      window.localStorage.removeItem(OCCLUSION_KEY);
+    }
+    const storedOcclusion = window.localStorage.getItem(OCCLUSION_KEY);
+    if (storedOcclusion === "on" || storedOcclusion === "debug") {
+      window.FPLACES_AR_CONFIG.personOcclusion = storedOcclusion;
+    }
+  } catch {
+    if (occlusionParam === "1" || occlusionParam === "on" || occlusionParam === "debug") {
+      window.FPLACES_AR_CONFIG.personOcclusion = occlusionParam === "debug" ? "debug" : "on";
+    }
+  }
 
   const urlMode = params.get("xrMode");
   if (urlMode) {
