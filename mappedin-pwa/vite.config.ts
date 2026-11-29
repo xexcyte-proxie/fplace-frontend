@@ -55,6 +55,7 @@ const arNavRoot = path.join(repoRoot, 'ar-nav');
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
@@ -69,11 +70,11 @@ const MIME_TYPES: Record<string, string> = {
 const arVendorDirs: Array<{ servedDir: string; root: string }> = (() => {
   try {
     const manifest = JSON.parse(fs.readFileSync(path.join(arNavRoot, 'vendor.json'), 'utf8')) as {
-      packages: Array<{ name: string; servedDir: string }>;
+      packages: Array<{ name: string; servedDir: string; sourceDir?: string }>;
     };
     return manifest.packages.map((p) => ({
       servedDir: `/${p.servedDir}/`,
-      root: path.join(repoRoot, 'mappedin-pwa', 'node_modules', p.name, 'dist'),
+      root: path.join(repoRoot, 'mappedin-pwa', 'node_modules', p.name, p.sourceDir ?? 'dist'),
     }));
   } catch {
     return [];

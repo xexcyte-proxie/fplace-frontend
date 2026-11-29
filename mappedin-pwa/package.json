@@ -23,7 +23,8 @@
     "@fontsource-variable/source-serif-4": "^5.3.0",
     "@fontsource/plus-jakarta-sans": "^5.3.0",
     "@mappedin/blue-dot": "^6.27.0-beta.0",
-    "@mappedin/mappedin-js": "^6.27.0"
+    "@mappedin/mappedin-js": "^6.27.0",
+    "@mediapipe/tasks-vision": "1.2.3"
   },
   "devDependencies": {
     "@vitejs/plugin-basic-ssl": "^2.3.0",

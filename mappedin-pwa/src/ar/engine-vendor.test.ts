@@ -28,8 +28,8 @@ const sri = (file: string) => `sha384-${createHash('sha384').update(readFileSync
 
 describe('self-hosted AR engine', () => {
   it('installed packages match vendor.json exactly', async () => {
-    await expect(verifyVendor()).resolves.toHaveLength(2);
-    expect(manifest.packages.map(p => `${p.name}@${p.version}`)).toEqual(['@8thwall/engine-binary@1.0.0', '@8thwall/xrextras@1.0.0']);
+    await expect(verifyVendor()).resolves.toHaveLength(3);
+    expect(manifest.packages.map(p => `${p.name}@${p.version}`)).toEqual(['@8thwall/engine-binary@1.0.0', '@8thwall/xrextras@1.0.0', '@mediapipe/tasks-vision@1.2.3']);
   });
 
   it('loader versions, paths and integrity hashes agree with the vendored files', () => {
