@@ -109,6 +109,8 @@ function serveArNav(): Plugin {
         }
         const ext = path.extname(filePath).toLowerCase();
         res.setHeader('Content-Type', MIME_TYPES[ext] ?? 'application/octet-stream');
+        // Dev/preview only: a phone must never keep old AR files after a restart.
+        res.setHeader('Cache-Control', 'no-store');
         res.end(data);
       });
     };
