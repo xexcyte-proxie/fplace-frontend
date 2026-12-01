@@ -107,14 +107,12 @@
     /** Hide a mask older than this (ms) instead of drawing it in the wrong place. */
     personOcclusionStaleMs: 600,
     /**
-     * What hides arrows (DeepLab v3 label names). Things you walk around in a venue;
-     * the model cannot recognise bags, boxes, pillars or walls. "tv" is left out:
-     * in testing it labelled a whole plain wall as "tv".
+     * What hides arrows (DeepLab v3 label names). People only by default: the most
+     * reliable class. Optional extras: "chair", "dining table", "sofa", "potted plant",
+     * "bicycle", "motorbike", "car", "bus", "dog", "cat". Avoid "tv": in testing it
+     * labelled a whole plain wall. The model cannot recognise bags, boxes, pillars or walls.
      */
-    personOcclusionClasses: [
-      "person", "chair", "dining table", "sofa", "potted plant",
-      "bicycle", "motorbike", "car", "bus", "dog", "cat",
-    ],
+    personOcclusionClasses: ["person"],
     /** Ignore a mask covering more than this share of the view (misreading). Estimate. */
     personOcclusionMaxCoverage: 0.6,
   };

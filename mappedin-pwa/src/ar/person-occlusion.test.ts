@@ -28,7 +28,9 @@ class ShaderMaterial { uniforms: any; colorWrite = true; constructor(o: any) { O
 class DataTexture { image: { data: Uint8Array; width: number; height: number }; needsUpdate = false; format: unknown;
   constructor(data: Uint8Array, width: number, height: number, format: unknown) { this.image = { data, width, height }; this.format = format; }
   dispose() {} }
-class Mesh { name = ''; visible = true; renderOrder = 0; frustumCulled = true; constructor(public geometry: unknown, public material: any) {} }
+class Mesh { name = ''; visible = true; renderOrder = 0; frustumCulled = true; children: Mesh[] = [];
+  constructor(public geometry: unknown, public material: any) {}
+  add(child: Mesh) { this.children.push(child); } }
 const THREE = { Vector2, ShaderMaterial, DataTexture, Mesh, PlaneGeometry: class {}, AlwaysDepth: 'always', RedFormat: 'red',
   LuminanceFormat: 'lum', UnsignedByteType: 'u8', LinearFilter: 'linear' };
 
@@ -104,8 +106,7 @@ describe('AR person occlusion', () => {
   it('is off by default and adds no camera pipeline work', () => {
     const defaults = loadConfig().config;
     expect(defaults.personOcclusion).toBe('off');
-    expect(defaults.personOcclusionClasses).toEqual(expect.arrayContaining(['person', 'chair', 'dining table', 'sofa', 'potted plant']));
-    expect(defaults.personOcclusionClasses).not.toContain('tv');
+    expect(defaults.personOcclusionClasses).toEqual(['person']);
     const { api } = loadOcclusion('off');
     const XR8 = { CameraPixelArray: { pipelineModule: vi.fn() } };
     expect(api.pipelineModules(XR8)).toEqual([]);
@@ -180,6 +181,19 @@ describe('AR person occlusion', () => {
     advance(700);
     modules[1].onUpdate();
     expect(occluder.material.uniforms.uActive.value).toBe(0); // stale mask is hidden
+  });
+
+  it('debug mode tints the mask but the hiding layer still covers every mask pixel', () => {
+    const { api } = loadOcclusion('debug');
+    const scene = { children: [] as any[], add(o: any) { this.children.push(o); }, getObjectByName: () => null };
+    api.attach({ THREE, scene, renderer: { domElement: { width: 1, height: 1 } } });
+    const occluder = scene.children[0];
+    expect(occluder.material).toMatchObject({ colorWrite: false, depthWrite: true, depthFunc: 'always' });
+    expect(occluder.material.fragmentShader).not.toContain('gl_FragCoord'); // no checkerboard holes
+    const tint = occluder.children[0];
+    expect(tint.material).toMatchObject({ transparent: true, depthWrite: false, depthTest: false });
+    expect(tint.material.uniforms).toBe(occluder.material.uniforms);
+    expect(loadOcclusion('on').api.attach({ THREE, scene: { children: [] as any[], add(o: any) { this.children.push(o); }, getObjectByName: () => null } })).toBe(true);
   });
 
   it('turns itself off when the model cannot load, without touching AR', () => {

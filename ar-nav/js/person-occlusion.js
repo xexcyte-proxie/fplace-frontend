@@ -197,46 +197,71 @@
     occluder.material.uniforms.uActive.value = 1;
   }
 
+  const MASK_VERTEX = `
+    varying vec2 vUv;
+    void main() {
+      vUv = position.xy * 0.5 + 0.5;
+      // Clip space directly: a full-screen layer at the near plane.
+      gl_Position = vec4(position.xy, -1.0, 1.0);
+    }`;
+
+  function maskFragment(color) {
+    return `
+      uniform sampler2D uMask;
+      uniform vec2 uScale;
+      uniform float uActive;
+      varying vec2 vUv;
+      void main() {
+        if (uActive < 0.5) discard;
+        // Mask rows run top to bottom; screen v runs bottom to top.
+        vec2 uv = vec2(0.5 + (vUv.x - 0.5) * uScale.x, 0.5 - (vUv.y - 0.5) * uScale.y);
+        if (texture2D(uMask, uv).r < 0.5) discard;
+        gl_FragColor = ${color};
+      }`;
+  }
+
+  /**
+   * Invisible layer that writes the nearest depth over every mask pixel, so
+   * arrows (depth-tested) are not drawn there. In debug mode a separate
+   * see-through purple tint shows where the mask is; it never decides what
+   * is hidden (an earlier checkerboard debug view hid only half the pixels).
+   */
   function createOccluder(T, debug) {
+    const uniforms = {
+      uMask: { value: null },
+      uScale: { value: new T.Vector2(1, 1) },
+      uActive: { value: 0 },
+    };
     const material = new T.ShaderMaterial({
-      uniforms: {
-        uMask: { value: null },
-        uScale: { value: new T.Vector2(1, 1) },
-        uActive: { value: 0 },
-        uDebug: { value: debug ? 1 : 0 },
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = position.xy * 0.5 + 0.5;
-          // Clip space directly: a full-screen layer at the near plane.
-          gl_Position = vec4(position.xy, -1.0, 1.0);
-        }`,
-      fragmentShader: `
-        uniform sampler2D uMask;
-        uniform vec2 uScale;
-        uniform float uActive;
-        uniform float uDebug;
-        varying vec2 vUv;
-        void main() {
-          if (uActive < 0.5) discard;
-          // Mask rows run top to bottom; screen v runs bottom to top.
-          vec2 uv = vec2(0.5 + (vUv.x - 0.5) * uScale.x, 0.5 - (vUv.y - 0.5) * uScale.y);
-          if (texture2D(uMask, uv).r < 0.5) discard;
-          if (uDebug > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;
-          gl_FragColor = vec4(1.0, 0.0, 1.0, 1.0);
-        }`,
+      uniforms,
+      vertexShader: MASK_VERTEX,
+      fragmentShader: maskFragment('vec4(0.0)'),
       transparent: false,
       depthTest: true,
       depthWrite: true,
       depthFunc: T.AlwaysDepth,
-      colorWrite: debug,
+      colorWrite: false,
     });
     const mesh = new T.Mesh(new T.PlaneGeometry(2, 2), material);
     mesh.name = OCCLUDER_NAME;
     mesh.frustumCulled = false;
     // Opaque pass, before every (transparent) arrow.
     mesh.renderOrder = -1000;
+
+    if (debug) {
+      const tint = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
+        uniforms,
+        vertexShader: MASK_VERTEX,
+        fragmentShader: maskFragment('vec4(1.0, 0.0, 1.0, 0.3)'),
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      }));
+      tint.name = `${OCCLUDER_NAME}-debug-tint`;
+      tint.frustumCulled = false;
+      tint.renderOrder = -999;
+      mesh.add(tint);
+    }
     return mesh;
   }
 
