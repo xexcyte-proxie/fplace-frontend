@@ -15,6 +15,8 @@ interface ImportMetaEnv {
   readonly VITE_BLE_RSSI_THRESHOLD_DBM?: string;
   readonly VITE_BLE_SCAN_INTERVAL_MS?: string;
   readonly VITE_DEBUG_POSITION_HUD?: string;
+  /** off | on | debug: AR obstacle occlusion for this build (see config.ts). */
+  readonly VITE_AR_PERSON_OCCLUSION?: string;
 }
 
 interface ImportMeta {

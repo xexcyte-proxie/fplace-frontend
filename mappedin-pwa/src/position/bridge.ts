@@ -139,7 +139,11 @@ export function buildArUrl(options?: { cameraReady?: boolean }): string {
   const arDebugParam = "arDebug=0&";
   const arBuildParam = `build=${encodeURIComponent(appConfig.arBuildId)}&`;
   const cameraReadyParam = options?.cameraReady ? "cameraReady=1&" : "";
-  const query = `${xrModeParam}${arDebugParam}${arBuildParam}${cameraReadyParam}worldRoute=1&pwaOrigin=${pwaOrigin}`;
+  // Build-level occlusion setting (VITE_AR_PERSON_OCCLUSION); not saved on the device.
+  const occlusionParam = appConfig.arPersonOcclusion
+    ? `occlusionBuild=${appConfig.arPersonOcclusion}&`
+    : "";
+  const query = `${xrModeParam}${arDebugParam}${arBuildParam}${cameraReadyParam}${occlusionParam}worldRoute=1&pwaOrigin=${pwaOrigin}`;
   return base.includes("?") ? `${base}&${query}` : `${base}?${query}`;
 }
 

@@ -32,6 +32,12 @@ export const appConfig = {
   arUrl: import.meta.env.VITE_AR_URL ?? '/ar/',
   /** Must match ar-nav/config.js buildId - busts iframe cache after AR deploys. */
   arBuildId: import.meta.env.VITE_AR_BUILD_ID ?? '20261201-obstacle-occlusion-v1',
+  /**
+   * Experimental AR obstacle occlusion for this build: 'on', 'debug' (magenta mask
+   * + timing) or 'off'. Empty = use the device setting (?ar-occlusion=). Set it in
+   * .env.development so it only applies to `npm run dev`.
+   */
+  arPersonOcclusion: parseArPersonOcclusion(import.meta.env.VITE_AR_PERSON_OCCLUSION),
   mapInitTimeoutMs: 45_000,
   positioning: {
     bleRssiThresholdDbm: -70,
@@ -45,3 +51,11 @@ export const appConfig = {
       import.meta.env.DEV || import.meta.env.VITE_AR_SLAM_DIAG === '1',
   },
 };
+
+function parseArPersonOcclusion(value: string | undefined): 'on' | 'debug' | 'off' | '' {
+  const v = (value ?? '').trim().toLowerCase();
+  if (v === 'debug') return 'debug';
+  if (['1', 'on', 'true'].includes(v)) return 'on';
+  if (['0', 'off', 'false'].includes(v)) return 'off';
+  return '';
+}

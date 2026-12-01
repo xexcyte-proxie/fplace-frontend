@@ -123,6 +123,14 @@ describe('AR person occlusion', () => {
     expect(off.localStorage.data.has(AR_PERSON_OCCLUSION_KEY)).toBe(false);
   });
 
+  it('lets the app build (VITE_AR_PERSON_OCCLUSION) override the device setting without saving it', () => {
+    const built = loadConfig('?occlusionBuild=debug', { [AR_PERSON_OCCLUSION_KEY]: 'on' });
+    expect(built.config.personOcclusion).toBe('debug');
+    expect(built.localStorage.data.get(AR_PERSON_OCCLUSION_KEY)).toBe('on');
+    expect(loadConfig('?occlusionBuild=off', { [AR_PERSON_OCCLUSION_KEY]: 'on' }).config.personOcclusion).toBe('off');
+    expect(loadConfig('', {}).config.personOcclusion).toBe('off');
+  });
+
   it('crops the mask like the full-screen camera feed', () => {
     const { api } = loadOcclusion('on');
     // Portrait phone, landscape mask: only the middle of the mask width is on screen.
@@ -182,6 +190,18 @@ describe('AR person occlusion', () => {
     expect(api.stats()).toMatchObject({ status: 'failed', error: 'no wasm' });
     expect(api.enabled()).toBe(false);
     expect(scene.children[0].visible).toBe(false);
+  });
+});
+
+describe('VITE_AR_PERSON_OCCLUSION', () => {
+  it('is passed to the AR page when set, and left out when unset', async () => {
+    vi.resetModules();
+    vi.stubEnv('VITE_AR_PERSON_OCCLUSION', 'debug');
+    expect((await import('../position/bridge')).buildArUrl()).toContain('occlusionBuild=debug');
+    vi.resetModules();
+    vi.stubEnv('VITE_AR_PERSON_OCCLUSION', '');
+    expect((await import('../position/bridge')).buildArUrl()).not.toContain('occlusionBuild');
+    vi.unstubAllEnvs();
   });
 });
 

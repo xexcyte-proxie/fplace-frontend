@@ -138,6 +138,12 @@
       window.FPLACES_AR_CONFIG.personOcclusion = occlusionParam === "debug" ? "debug" : "on";
     }
   }
+  // Set by the app's build (VITE_AR_PERSON_OCCLUSION, e.g. in .env.development):
+  // wins over the device setting and is not saved.
+  const occlusionBuild = params.get("occlusionBuild");
+  if (occlusionBuild === "on" || occlusionBuild === "debug" || occlusionBuild === "off") {
+    window.FPLACES_AR_CONFIG.personOcclusion = occlusionBuild;
+  }
 
   const urlMode = params.get("xrMode");
   if (urlMode) {
