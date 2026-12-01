@@ -1,6 +1,32 @@
 /**
- * Pure helpers for person occlusion (no DOM, no MediaPipe) so they can be unit-tested.
+ * Pure helpers for arrow occlusion (no DOM, no MediaPipe) so they can be unit-tested.
  */
+
+/**
+ * Centre an RGBA frame on a black square. DeepLab resizes its input to a square,
+ * so a tall phone frame would otherwise be squeezed to about half width, which
+ * measurably hurts recognition (stretched pets were labelled "horse").
+ */
+export function padToSquare(pixels, width, height) {
+  const side = Math.max(width, height);
+  const offsetX = (side - width) >> 1;
+  const offsetY = (side - height) >> 1;
+  const out = new Uint8ClampedArray(side * side * 4);
+  for (let i = 3; i < out.length; i += 4) out[i] = 255;
+  for (let y = 0; y < height; y++) {
+    out.set(pixels.subarray(y * width * 4, (y + 1) * width * 4), ((y + offsetY) * side + offsetX) * 4);
+  }
+  return { pixels: out, side, offsetX, offsetY };
+}
+
+/** Cut the original frame's area back out of a square category mask. */
+export function cropCategories(categories, side, offsetX, offsetY, width, height) {
+  const out = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    out.set(categories.subarray((y + offsetY) * side + offsetX, (y + offsetY) * side + offsetX + width), y * width);
+  }
+  return out;
+}
 
 /** Square max (grow) or min (shrink) filter of radius r, done as rows then columns. */
 function morph(mask, width, height, r, grow) {
@@ -53,16 +79,19 @@ function dropSmallBlobs(mask, width, height, minArea) {
 }
 
 /**
- * Turn a category mask (one class index per pixel) into a 0/255 person mask.
+ * Turn a category mask (one class index per pixel) into a 0/255 mask of the
+ * blocking classes (`classIndexes`: one index or a list, e.g. person and chair).
  * Blobs under `minAreaPx` are dropped: the model marks small stray patches as
  * "person" even on a blank wall (measured: up to ~30 px in a 256x144 frame).
  * Optional `erodePx` shrinks first to cut thin false bridges. Finally the mask
  * grows by `dilatePx` to cover movement between masks (each is a frame or two old).
  */
-export function buildPersonMask(categories, width, height, personIndex, dilatePx = 0, erodePx = 0, minAreaPx = 0) {
+export function buildOccluderMask(categories, width, height, classIndexes, dilatePx = 0, erodePx = 0, minAreaPx = 0) {
   const size = width * height;
+  const blocking = new Uint8Array(256);
+  for (const index of [].concat(classIndexes)) if (index >= 0 && index < 256) blocking[index] = 1;
   let mask = new Uint8Array(size);
-  for (let i = 0; i < size; i++) mask[i] = categories[i] === personIndex ? 255 : 0;
+  for (let i = 0; i < size; i++) mask[i] = blocking[categories[i]] ? 255 : 0;
   const erode = Math.max(0, Math.floor(erodePx));
   const dilate = Math.max(0, Math.floor(dilatePx));
   mask = morph(mask, width, height, erode, false);
@@ -71,7 +100,24 @@ export function buildPersonMask(categories, width, height, personIndex, dilatePx
   return morph(mask, width, height, erode + dilate, true);
 }
 
-/** Share of mask pixels that are person (for diagnostics). */
+/**
+ * Names of blocking classes with at least `minPixels` pixels in the frame,
+ * most pixels first (debug readout only).
+ */
+export function classesInFrame(categories, classIndexes, labels, minPixels = 1) {
+  const counts = new Map();
+  const blocking = new Set([].concat(classIndexes));
+  for (let i = 0; i < categories.length; i++) {
+    const c = categories[i];
+    if (blocking.has(c)) counts.set(c, (counts.get(c) || 0) + 1);
+  }
+  return [...counts.entries()]
+    .filter(([, n]) => n >= minPixels)
+    .sort((a, b) => b[1] - a[1])
+    .map(([c]) => labels[c] ?? String(c));
+}
+
+/** Share of mask pixels that block arrows (for diagnostics). */
 export function personCoverage(mask) {
   if (!mask.length) return 0;
   let n = 0;

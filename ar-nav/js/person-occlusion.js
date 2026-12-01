@@ -1,7 +1,8 @@
 /**
- * Person occlusion (experimental, off by default).
+ * Person and obstacle occlusion (experimental, off by default).
  *
- * A worker finds people in a small copy of the camera frame. The person mask is
+ * A worker finds people and common obstacles (chairs, tables, sofas, plants,
+ * screens, bikes, cars, pets) in a small copy of the camera frame. The mask is
  * drawn as an invisible full-screen layer that writes the nearest depth, so trail
  * and turn arrows (depthTest on) are not drawn where a person is.
  *
@@ -15,7 +16,7 @@
  */
 (function () {
   const OCCLUDER_NAME = 'fplaces-person-occluder';
-  const WORKER_URL = './js/person-occlusion-worker.mjs?v=20261129-person-occlusion-v1';
+  const WORKER_URL = './js/person-occlusion-worker.mjs?v=20261201-obstacle-occlusion-v1';
   /** Stop errors from a broken device repeating forever. */
   const MAX_FRAME_ERRORS = 3;
 
@@ -27,6 +28,9 @@
     roundTripMs: 0,
     masksPerSecond: 0,
     coverage: 0,
+    classes: [],
+    seen: [],
+    ignored: false,
   };
 
   let worker = null;
@@ -110,6 +114,7 @@
       dilatePx: cfg().personOcclusionDilatePx ?? 2,
       erodePx: cfg().personOcclusionErodePx ?? 0,
       minAreaPx: cfg().personOcclusionMinAreaPx ?? 60,
+      classes: cfg().personOcclusionClasses ?? ['person'],
     });
   }
 
@@ -118,7 +123,8 @@
       workerReady = true;
       stats.status = 'running';
       stats.delegate = message.delegate;
-      log('Person segmenter ready', { delegate: message.delegate });
+      stats.classes = message.classes || [];
+      log('Obstacle segmenter ready', { delegate: message.delegate, classes: stats.classes });
       renderLabel();
       return;
     }
@@ -134,11 +140,16 @@
       stats.inferMs = message.inferMs;
       stats.roundTripMs = at - sentAt;
       stats.coverage = message.coverage;
+      stats.seen = message.classes || [];
       maskTimes = maskTimes.filter(t => at - t < 1000);
       maskTimes.push(at);
       stats.masksPerSecond = maskTimes.length;
       lastMaskAt = at;
-      applyMask(new Uint8Array(message.mask), message.width, message.height);
+      // A mask covering most of the view is almost always a misreading (a plain
+      // wall labelled as an object). Losing every arrow is worse than drawing
+      // arrows over something, so ignore it.
+      stats.ignored = message.coverage > (cfg().personOcclusionMaxCoverage ?? 0.6);
+      applyMask(stats.ignored ? new Uint8Array(message.width * message.height) : new Uint8Array(message.mask), message.width, message.height);
       renderLabel();
     }
   }
@@ -282,8 +293,10 @@
       document.body.appendChild(label);
     }
     label.textContent = stats.status === 'running'
-      ? `People mask: ${stats.delegate} · ${Math.round(stats.inferMs)} ms · ${stats.masksPerSecond}/s · ${Math.round(stats.coverage * 100)}%`
-      : `People mask: ${stats.status}${stats.error ? ` (${stats.error})` : ''}`;
+      ? `Obstacle mask: ${stats.delegate} · ${Math.round(stats.inferMs)} ms · ${stats.masksPerSecond}/s · ${Math.round(stats.coverage * 100)}%`
+        + (stats.seen.length ? ` · ${stats.seen.join(', ')}` : '')
+        + (stats.ignored ? ' · ignored (too much of the view)' : '')
+      : `Obstacle mask: ${stats.status}${stats.error ? ` (${stats.error})` : ''}`;
   }
 
   window.__fplacesPersonOcclusionStats = stats;

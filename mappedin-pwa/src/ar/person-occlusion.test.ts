@@ -55,22 +55,45 @@ function loadOcclusion(personOcclusion: string) {
 
 describe('person mask helpers', () => {
   it('marks only person pixels and grows the mask by the dilation radius', async () => {
-    const { buildPersonMask, personCoverage } = await import(new URL('../../../ar-nav/js/person-occlusion-mask.mjs', import.meta.url).href);
+    const { buildOccluderMask, personCoverage } = await import(new URL('../../../ar-nav/js/person-occlusion-mask.mjs', import.meta.url).href);
     const PERSON = 15;
     // 5x3 frame, one person pixel in the middle.
     const categories = new Uint8Array([0, 0, 0, 0, 0, 0, 0, PERSON, 0, 0, 0, 0, 0, 0, 0]);
-    expect(Array.from(buildPersonMask(categories, 5, 3, PERSON, 0, 0))).toEqual([0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0]);
-    expect(Array.from(buildPersonMask(categories, 5, 3, PERSON, 1, 0))).toEqual([0, 255, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255, 255, 255, 0]);
-    expect(personCoverage(buildPersonMask(categories, 5, 3, PERSON, 0, 0))).toBeCloseTo(1 / 15);
+    expect(Array.from(buildOccluderMask(categories, 5, 3, PERSON, 0, 0))).toEqual([0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0]);
+    expect(Array.from(buildOccluderMask(categories, 5, 3, PERSON, 1, 0))).toEqual([0, 255, 255, 255, 0, 0, 255, 255, 255, 0, 0, 255, 255, 255, 0]);
+    expect(personCoverage(buildOccluderMask(categories, 5, 3, PERSON, 0, 0))).toBeCloseTo(1 / 15);
+  });
+
+  it('blocks every listed class and names the ones in view', async () => {
+    const { buildOccluderMask, classesInFrame } = await import(new URL('../../../ar-nav/js/person-occlusion-mask.mjs', import.meta.url).href);
+    const PERSON = 15, CHAIR = 9, CAR = 7;
+    const categories = new Uint8Array([PERSON, CHAIR, CHAIR, CAR, 0, 0]);
+    expect(Array.from(buildOccluderMask(categories, 6, 1, [PERSON, CHAIR], 0, 0))).toEqual([255, 255, 255, 0, 0, 0]);
+    const labels = ['background', '', '', '', '', '', '', 'car', '', 'chair', '', '', '', '', '', 'person'];
+    expect(classesInFrame(categories, [PERSON, CHAIR], labels)).toEqual(['chair', 'person']);
+    expect(classesInFrame(categories, [PERSON, CHAIR], labels, 2)).toEqual(['chair']);
+  });
+
+  it('pads a tall frame to a square for the model and cuts the mask back out', async () => {
+    const { padToSquare, cropCategories } = await import(new URL('../../../ar-nav/js/person-occlusion-mask.mjs', import.meta.url).href);
+    // 2 wide x 4 tall frame; red channel numbers the pixels 1..8.
+    const pixels = new Uint8ClampedArray(2 * 4 * 4);
+    for (let i = 0; i < 8; i++) pixels[i * 4] = i + 1;
+    const square = padToSquare(pixels, 2, 4);
+    expect(square).toMatchObject({ side: 4, offsetX: 1, offsetY: 0 });
+    const reds = Array.from({ length: 16 }, (_, i) => square.pixels[i * 4]);
+    expect(reds).toEqual([0, 1, 2, 0, 0, 3, 4, 0, 0, 5, 6, 0, 0, 7, 8, 0]);
+    expect(square.pixels[3]).toBe(255); // padding is opaque black
+    expect(Array.from(cropCategories(Uint8Array.from(reds), 4, 1, 0, 2, 4))).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
   it('drops small false blobs but keeps a real person-sized blob', async () => {
-    const { buildPersonMask } = await import(new URL('../../../ar-nav/js/person-occlusion-mask.mjs', import.meta.url).href);
+    const { buildOccluderMask } = await import(new URL('../../../ar-nav/js/person-occlusion-mask.mjs', import.meta.url).href);
     const PERSON = 15, W = 12, H = 10;
     const categories = new Uint8Array(W * H);
     for (let x = 0; x < 3; x++) categories[1 * W + x] = PERSON; // 3 px false blob
     for (let y = 3; y < 9; y++) for (let x = 6; x < 10; x++) categories[y * W + x] = PERSON; // 4x6 "person"
-    const mask = buildPersonMask(categories, W, H, PERSON, 0, 0, 10);
+    const mask = buildOccluderMask(categories, W, H, PERSON, 0, 0, 10);
     expect(mask[1 * W + 1]).toBe(0);
     for (let y = 3; y < 9; y++) for (let x = 6; x < 10; x++) expect(mask[y * W + x]).toBe(255);
     expect(mask[5 * W + 2]).toBe(0);
@@ -79,7 +102,10 @@ describe('person mask helpers', () => {
 
 describe('AR person occlusion', () => {
   it('is off by default and adds no camera pipeline work', () => {
-    expect(loadConfig().config.personOcclusion).toBe('off');
+    const defaults = loadConfig().config;
+    expect(defaults.personOcclusion).toBe('off');
+    expect(defaults.personOcclusionClasses).toEqual(expect.arrayContaining(['person', 'chair', 'dining table', 'sofa', 'potted plant']));
+    expect(defaults.personOcclusionClasses).not.toContain('tv');
     const { api } = loadOcclusion('off');
     const XR8 = { CameraPixelArray: { pipelineModule: vi.fn() } };
     expect(api.pipelineModules(XR8)).toEqual([]);
@@ -116,12 +142,12 @@ describe('AR person occlusion', () => {
     expect(occluder.material).toMatchObject({ colorWrite: false, depthWrite: true, depthFunc: 'always', transparent: false });
 
     const worker = FakeWorker.last!;
-    expect(worker.posted[0]).toMatchObject({ type: 'init' });
+    expect(worker.posted[0]).toMatchObject({ type: 'init', classes: ['person'] });
     const frame = { rows: 2, cols: 4, rowBytes: 16, pixels: new Uint8Array(32) };
     modules[1].onProcessCpu({ processGpuResult: { camerapixelarray: frame } });
     expect(worker.posted).toHaveLength(1); // not ready yet
 
-    worker.onmessage!({ data: { type: 'ready', delegate: 'GPU' } });
+    worker.onmessage!({ data: { type: 'ready', delegate: 'GPU', classes: ['person'] } });
     advance(200);
     modules[1].onProcessCpu({ processGpuResult: { camerapixelarray: frame } });
     expect(worker.posted[1]).toMatchObject({ type: 'frame', width: 4, height: 2 });
@@ -130,10 +156,18 @@ describe('AR person occlusion', () => {
     expect(worker.posted).toHaveLength(2); // waits for the mask before sending another
 
     const mask = new Uint8Array([255, 0, 0, 0, 0, 0, 0, 0]);
-    worker.onmessage!({ data: { type: 'mask', width: 4, height: 2, mask: mask.buffer, inferMs: 40, coverage: 0.125 } });
+    worker.onmessage!({ data: { type: 'mask', width: 4, height: 2, mask: mask.buffer, inferMs: 40, coverage: 0.125, classes: ['person'] } });
     expect(occluder.material.uniforms.uActive.value).toBe(1);
     expect(occluder.material.uniforms.uMask.value.image.data[0]).toBe(255);
-    expect(api.stats()).toMatchObject({ status: 'running', delegate: 'GPU', inferMs: 40 });
+    expect(api.stats()).toMatchObject({ status: 'running', delegate: 'GPU', inferMs: 40, seen: ['person'] });
+
+    // A mask over most of the view is treated as a misreading: nothing is hidden.
+    advance(200);
+    modules[1].onProcessCpu({ processGpuResult: { camerapixelarray: frame } });
+    const full = new Uint8Array(8).fill(255);
+    worker.onmessage!({ data: { type: 'mask', width: 4, height: 2, mask: full.buffer, inferMs: 40, coverage: 1, classes: ['sofa'] } });
+    expect(Array.from(occluder.material.uniforms.uMask.value.image.data)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(api.stats().ignored).toBe(true);
 
     advance(700);
     modules[1].onUpdate();

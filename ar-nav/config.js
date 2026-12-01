@@ -6,7 +6,7 @@
 
   window.FPLACES_AR_CONFIG = {
     /** Bumped when AR camera/SLAM boot changes - check console on load. */
-    buildId: "20261129-person-occlusion-v1",
+    buildId: "20261201-obstacle-occlusion-v1",
     xrMode: "auto",
     arrowDistanceM: 2.5,
     showPathInWorld: true,
@@ -106,6 +106,17 @@
     personOcclusionMinAreaPx: 60,
     /** Hide a mask older than this (ms) instead of drawing it in the wrong place. */
     personOcclusionStaleMs: 600,
+    /**
+     * What hides arrows (DeepLab v3 label names). Things you walk around in a venue;
+     * the model cannot recognise bags, boxes, pillars or walls. "tv" is left out:
+     * in testing it labelled a whole plain wall as "tv".
+     */
+    personOcclusionClasses: [
+      "person", "chair", "dining table", "sofa", "potted plant",
+      "bicycle", "motorbike", "car", "bus", "dog", "cat",
+    ],
+    /** Ignore a mask covering more than this share of the view (misreading). Estimate. */
+    personOcclusionMaxCoverage: 0.6,
   };
 
   const OCCLUSION_KEY = "fplaces.ar.personOcclusion";
