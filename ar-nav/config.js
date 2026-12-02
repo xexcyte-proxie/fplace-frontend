@@ -37,8 +37,13 @@
     trailMinCameraDepthM: 0.8,
     trailCameraFadeM: 0.6,
     trailMembershipStableMs: 180, // Stable slot set before noncritical creation/removal.
-    /** Initial SLAM floor estimate, measured down from the camera at alignment. */
+    /** The floor is this far below the camera at alignment (phone held at chest height). */
     estimatedCameraHeightM: 1.5,
+    /**
+     * Measure the floor with the engine's hit test instead of the fixed height above.
+     * Off: outdoor tests read kerbs and ledges as the floor (0.44-0.95 m camera heights).
+     */
+    measureFloorAtAlignment: false,
     /** Fresh NORMAL tracking must persist before committing a new world anchor. */
     trackingSettleMs: 750,
     groundOffsetM: 0.04, // Above the estimated horizontal walking surface.

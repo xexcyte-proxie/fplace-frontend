@@ -461,8 +461,8 @@
     const ground = anchor?.isCalibrated && anchor.ground?.floorId === floorId ? anchor.ground : null;
     const configuredHeight = window.FPLACES_AR_CONFIG?.estimatedCameraHeightM;
     const cameraHeightM = Number.isFinite(configuredHeight) && configuredHeight > 0 ? configuredHeight : 1.5;
-    // Measure the floor where possible; a valid floor of the current world is reused.
-    const detected = ground ? null : detectFloorY(cam);
+    // Fixed height below the camera unless measuring is enabled; a valid floor of the current world is reused.
+    const detected = ground || !window.FPLACES_AR_CONFIG?.measureFloorAtAlignment ? null : detectFloorY(cam);
     // The direction the user is about to walk: the route segment at their 2D position.
     const routeBearing = nav?.getAlignmentBearingDegrees?.() ?? nav?.getTargetBearingDegrees?.();
     const alignment = resolveWorldAlignment(cam, routeBearing);

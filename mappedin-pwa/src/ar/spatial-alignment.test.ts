@@ -725,13 +725,19 @@ describe('tracking settles before anchoring', () => {
 });
 
 describe('floor height at alignment', () => {
-  function withHits(ys: Array<number | null>) {
-    const h = setup(); h.c.FplacesAnchorEngine.reset(); h.c.FplacesSpatialAlignment.invalidate('World frame changed.'); h.settleTracking();
+  function withHits(ys: Array<number | null>, measure = true) {
+    const h = setup(); h.c.FPLACES_AR_CONFIG = { ...h.c.FPLACES_AR_CONFIG, measureFloorAtAlignment: measure }; h.c.FplacesAnchorEngine.reset(); h.c.FplacesSpatialAlignment.invalidate('World frame changed.'); h.settleTracking();
     let i = 0;
     h.c.XR8 = { XrController: { hitTest: () => { const y = ys[i++ % ys.length]; return y == null ? [] : [{ position: { x: 0, y, z: -2 } }]; } } };
     return h;
   }
-  it('uses the engine-detected floor when hit tests agree', () => {
+  it('uses a fixed 1.5 m camera height by default, ignoring hit tests', () => {
+    const h = withHits([0.31, 0.29, 0.3, 0.32, 0.3], false);
+    expect(h.c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
+    expect(h.c.FplacesAnchorEngine.instance.ground).toMatchObject({ kind: 'estimated-camera-height', physicallyVerified: false });
+    expect(h.c.FplacesAnchorEngine.instance.ground.y).toBeCloseTo(0, 5); // camera at 1.5 m
+  });
+  it('uses the engine-detected floor when measuring is enabled and hit tests agree', () => {
     const h = withHits([0.31, 0.29, 0.3, 0.32, 0.3]); // camera at 1.5 m -> phone held 1.2 m above this floor
     expect(h.c.executeDemoCalibrationFlow({ manual: true })).toBe(true);
     expect(h.c.FplacesAnchorEngine.instance.ground.y).toBeCloseTo(0.304, 2);
