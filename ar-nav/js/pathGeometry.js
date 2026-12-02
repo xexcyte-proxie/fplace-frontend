@@ -75,6 +75,8 @@
 
     ribbonTexture = null;
     visualAlong = null;
+    lastNavAlong = null;
+    visualSource = null;
     cachedRouteInput = null;
     cachedAnchorEngine = null;
     cachedFloorId = null;
@@ -300,30 +302,45 @@
 
   let visualAlong = null;
   let visualKey = null;
+  let lastNavAlong = null;
+  let visualSource = null;
   /**
    * Which arrows to show starts from where the camera actually is along the arrows
-   * (AR owns pose), so the trail keeps up with the user's real pace. 2D progress
-   * (steps x stride) still owns instructions and arrival; it seeds the search and is
-   * the fallback when the camera cannot be placed on the route or disagrees grossly.
+   * (AR owns pose), so the trail stays around the user. 2D progress (steps x stride)
+   * owns instructions and arrival; it seeds the first position and, while the camera
+   * cannot be placed on the route, moves the trail on by the distance walked since.
+   * The trail never snaps to absolute 2D progress mid-walk: SLAM and step counts
+   * disagree by metres outdoors, and snapping threw the arrows far ahead of the user.
    */
   function resolveStartAlongM(points, camera) {
     const nav = resolveNavigatorAlongM(points);
     const key = `${cachedAnchorEngine?.revision ?? ''}|${cachedFloorId ?? ''}`;
     if (key !== visualKey || cachedRouteInput !== resolveStartAlongM.route) {
-      visualKey = key; resolveStartAlongM.route = cachedRouteInput; visualAlong = null;
+      visualKey = key; resolveStartAlongM.route = cachedRouteInput;
+      visualAlong = null; lastNavAlong = null; visualSource = null;
     }
-    const hint = finiteAlong(visualAlong) ?? nav ?? 0;
+    const prev = finiteAlong(visualAlong);
+    const hint = prev ?? nav ?? 0;
     const cam = camera?.position
       ? finiteAlong(window.FplacesVisualRouteState?.cameraAlong?.(points, camera.position.x, camera.position.z, hint))
       : null;
-    const maxGap = window.FPLACES_AR_CONFIG?.trailPoseMaxGapM ?? 8;
-    const trusted = cam != null && (nav == null || Math.abs(cam - nav) <= maxGap);
-    const next = trusted ? cam : (nav ?? cam ?? 0);
+    const navStep = nav != null && lastNavAlong != null ? Math.max(0, nav - lastNavAlong) : 0;
+    if (nav != null) lastNavAlong = nav;
+    let next, source;
+    if (cam != null) { next = cam; source = 'camera'; }
+    else if (prev != null) { next = prev + navStep; source = 'steps-since-camera'; }
+    else { next = nav ?? 0; source = 'navigation'; }
     // Small deadband: camera jitter must not churn trail membership.
-    visualAlong = finiteAlong(visualAlong) != null && Math.abs(next - visualAlong) < 0.2 ? visualAlong : next;
+    visualAlong = prev != null && Math.abs(next - prev) < 0.2 ? prev : next;
+    if (source !== visualSource) {
+      window.FplacesArDebug?.log?.('PathGeometry', 'Trail position source', {
+        source, cameraAlongM: cam, navigationAlongM: nav, visualAlongM: visualAlong,
+        gapM: cam != null && nav != null ? Math.round((nav - cam) * 10) / 10 : null,
+      });
+      visualSource = source;
+    }
     if (window.FplacesTrailDiagnostics?.enabled) window.FplacesTrailDiagnostics.progress({
-      cameraAlongM: cam, navigationLocalAlongM: nav, visualAlongM: visualAlong,
-      source: trusted ? 'camera' : 'navigation',
+      cameraAlongM: cam, navigationLocalAlongM: nav, visualAlongM: visualAlong, source,
     });
     return visualAlong;
   }

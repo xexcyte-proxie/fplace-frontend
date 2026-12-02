@@ -198,4 +198,19 @@ describe('the arrows keep up with the user (camera pose drives which arrows show
     const h = setup(); h.camera.position.x += 10; h.walk(6); h.update(); // camera 10 m to the side
     expect(firstAlong(h)).toBeGreaterThan(6);
   });
+  it('stays with the camera when the step count runs far ahead of it (no jump down the route)', () => {
+    const h = setup(); h.update();
+    for (let m = 1; m <= 8; m++) { h.walk(2); h.camera.position.z -= 0.8; h.update(); } // 2D: 16 m, camera: 6.4 m
+    expect(firstAlong(h)).toBeLessThan(10);
+    expect(h.nav.getDisplayAlongPathMeters()).toBe(16); // instructions still follow 2D
+  });
+  it('moves on by the metres walked, not to absolute 2D progress, when the camera leaves the route', () => {
+    const h = setup(); h.update();
+    h.walk(1); h.camera.position.z -= 4; h.update(); // camera at 4 m, 2D at 1 m
+    const before = firstAlong(h);
+    h.camera.position.x += 10; h.walk(9); h.update(); // camera off the route; 2D jumps to 10 m
+    const after = firstAlong(h);
+    expect(after - before).toBeGreaterThan(7); expect(after - before).toBeLessThan(11);
+    expect(after).toBeGreaterThan(10.5); // 4 m camera + 9 m walked, not 2D's 10 m
+  });
 });
