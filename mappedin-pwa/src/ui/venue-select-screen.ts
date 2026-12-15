@@ -77,6 +77,7 @@ export function renderVenueSelectScreen(
     | 'forumSections'
     | 'forumFloors'
     | 'authLoading'
+    | 'venueCatalogLoading'
     | 'authFieldErrors'
     | 'locationPermission'
     | 'userLocation'
@@ -125,17 +126,15 @@ export function renderVenueSelectScreen(
     .join('');
 
   const venuesLoading = state.authLoading && state.forumVenues.length === 0;
+  // Floor/section loads are scoped: they never lock the venue list.
   const gatesLoading =
     Boolean(state.selectedVenueId) &&
-    state.authLoading &&
-    sections.length === 0 &&
-    !venuesLoading;
+    state.venueCatalogLoading !== null &&
+    sections.length === 0;
   const floorsLoading =
     Boolean(state.selectedVenueId) &&
-    state.authLoading &&
-    floors.length === 0 &&
-    !venuesLoading;
-  const enteringVenue = state.authLoading && !venuesLoading && !gatesLoading;
+    state.venueCatalogLoading === "floors";
+  const enteringVenue = state.authLoading && !venuesLoading;
 
   const sectionChoices = state.selectedFloorId
     ? `<div class="venue-select-children venue-select-section" aria-labelledby="venue-select-gates-heading">

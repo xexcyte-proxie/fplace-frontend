@@ -172,6 +172,8 @@ import {
   flagForumPost,
   listAllVenues,
   listAllSections,
+  listAllCategories,
+  listAllFloors,
   getForumVenue,
   listForumComments,
   listLocationMessages,
@@ -3584,6 +3586,13 @@ export class MapApp {
           : { _form: "No venues are available right now." },
       });
 
+      // Warm every venue's floors (and the global categories) in the
+      // background, so tapping another venue shows its floors at once.
+      void listAllCategories().catch(() => undefined);
+      for (const venue of venues) {
+        void listAllFloors(venue.id).catch(() => undefined);
+      }
+
       if (selectedVenueId) {
         await this.loadOnboardingSections(selectedVenueId, false);
       }
@@ -3592,6 +3601,14 @@ export class MapApp {
     }
   }
 
+  /** Latest venue-picker catalog load; older ones must not touch the screen. */
+  private onboardingCatalogRequest = 0;
+
+  /**
+   * Venue picker: loads the chosen venue's floors, then the chosen floor's
+   * sections. Only the floor/section area shows as loading — never the whole
+   * screen — so the user can keep tapping venues while this runs.
+   */
   private async loadOnboardingSections(
     venueId: string,
     autoSelectFloor = true,
@@ -3599,11 +3616,25 @@ export class MapApp {
     const numericId = Number(venueId);
     if (!Number.isFinite(numericId) || numericId <= 0) return;
 
-    this.store.patch({ authLoading: true, authFieldErrors: {} });
+    const request = ++this.onboardingCatalogRequest;
+    const isCurrent = () =>
+      request === this.onboardingCatalogRequest &&
+      this.store.get().selectedVenueId === venueId;
+    const floorsKnown = this.store
+      .get()
+      .forumFloors.some((floor) => String(floor.venue) === venueId);
+    this.store.patch({
+      venueCatalogLoading: floorsKnown ? "sections" : "floors",
+      authFieldErrors: {},
+    });
     try {
-      const { floors, categories } = await loadVenueCatalog(numericId);
+      // Categories are not needed to pick a floor or section: fetch them
+      // alongside, and only wait for them at the end.
+      const categoriesPromise = listAllCategories();
+      categoriesPromise.catch(() => undefined);
+      const floors = await listAllFloors(numericId);
+      if (!isCurrent()) return;
       const state = this.store.get();
-      if (state.selectedVenueId !== venueId) return;
 
       const selectedFloorId = floors.some(
         (floor) => String(floor.id) === state.selectedFloorId,
@@ -3612,14 +3643,7 @@ export class MapApp {
         : autoSelectFloor && floors[0]
           ? String(floors[0].id)
           : null;
-      const sections = selectedFloorId
-        ? await listAllSections(numericId, Number(selectedFloorId))
-        : [];
-
-      const sectionStillValid = sections.some(
-        (section) => String(section.id) === state.selectedGateId,
-      );
-
+      // Show the floors now, before sections arrive.
       this.store.patch({
         forumFloors: floors.map((floor) => ({
           id: floor.id,
@@ -3628,6 +3652,28 @@ export class MapApp {
           order: floor.order,
         })),
         selectedFloorId,
+        venueCatalogLoading: selectedFloorId ? "sections" : null,
+      });
+      // Warm the other floors' sections so switching floor is instant.
+      for (const floor of floors) {
+        if (String(floor.id) !== selectedFloorId) {
+          void listAllSections(numericId, floor.id).catch(() => undefined);
+        }
+      }
+
+      const sections = selectedFloorId
+        ? await listAllSections(numericId, Number(selectedFloorId))
+        : [];
+      const categories = await categoriesPromise;
+      if (!isCurrent() || this.store.get().selectedFloorId !== selectedFloorId) {
+        return;
+      }
+
+      const sectionStillValid = sections.some(
+        (section) => String(section.id) === this.store.get().selectedGateId,
+      );
+
+      this.store.patch({
         forumSections: sections.map((section) =>
           this.toSectionSummary(section),
         ),
@@ -3642,15 +3688,17 @@ export class MapApp {
           is_active: category.is_active,
         })),
         selectedGateId: sectionStillValid
-          ? state.selectedGateId
+          ? this.store.get().selectedGateId
           : defaultSectionId(sections),
-        authLoading: false,
+        venueCatalogLoading: null,
         authFieldErrors:
           !selectedFloorId || sections.length
             ? {}
             : { _form: "This venue has no sections yet." },
       });
     } catch (error) {
+      if (request !== this.onboardingCatalogRequest) return;
+      this.store.patch({ venueCatalogLoading: null });
       this.handleAuthFailure(error, "Could not load sections for this venue.");
     }
   }
@@ -3730,9 +3778,11 @@ export class MapApp {
       let categories = state.forumCategories;
       if (sections.length === 0 || categories.length === 0) {
         const catalog = await loadVenueCatalog(venueId);
-        sections = catalog.sections.map((section) =>
-          this.toSectionSummary(section),
-        );
+        if (sections.length === 0) {
+          sections = catalog.sections.map((section) =>
+            this.toSectionSummary(section),
+          );
+        }
         categories = catalog.categories.map((category) => ({
           id: category.id,
           name: category.name,

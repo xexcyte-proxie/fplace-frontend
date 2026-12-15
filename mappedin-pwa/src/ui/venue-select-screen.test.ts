@@ -11,6 +11,7 @@ const emptyListState = {
   forumVenues: [],
   forumSections: [],
   authLoading: false,
+  venueCatalogLoading: null,
   authFieldErrors: {},
   locationPermission: 'undecided' as const,
   userLocation: null,
@@ -53,6 +54,43 @@ describe('renderVenueSelectScreen', () => {
       /id="venue-select-enter-btn"[\s\S]*disabled/,
     );
     expect(html).not.toContain('id="venue-select-gates-heading"');
+  });
+
+  it("keeps venues tappable while the chosen venue's floors load", () => {
+    const html = renderVenueSelectScreen({
+      ...emptyListState,
+      selectedVenueId: '1',
+      venueCatalogLoading: 'floors',
+      forumVenues: [
+        { id: 1, name: 'Riverside', location: 'Lagos' },
+        { id: 2, name: 'Harbour Hall', location: 'Lagos' },
+      ],
+    });
+    const venueButtons = html.match(/<button[^>]*data-venue-id="[^"]*"[^>]*>/g) ?? [];
+    expect(venueButtons).toHaveLength(4); // Phone list and desktop picker both render.
+    for (const button of venueButtons) expect(button).not.toContain('disabled');
+    expect(html).toContain('Loading floors');
+    expect(html).not.toContain('No floors for this venue.');
+    expect(html).toMatch(/id="venue-select-search-input"(?![^>]*disabled)/);
+  });
+
+  it("keeps floors tappable while the chosen floor's sections load", () => {
+    const html = renderVenueSelectScreen({
+      ...emptyListState,
+      selectedVenueId: '1',
+      selectedFloorId: '10',
+      venueCatalogLoading: 'sections',
+      forumVenues: [{ id: 1, name: 'Riverside', location: 'Lagos' }],
+      forumFloors: [
+        { id: 10, venue: 1, name: 'Ground floor', order: 0 },
+        { id: 11, venue: 1, name: 'Upper floor', order: 1 },
+      ],
+    });
+    const floorButtons = html.match(/<button[^>]*data-floor-id="[^"]*"[^>]*>/g) ?? [];
+    expect(floorButtons).toHaveLength(4); // Phone list and desktop picker both render.
+    for (const button of floorButtons) expect(button).not.toContain('disabled');
+    expect(html).toContain('Loading sections');
+    expect(html).not.toContain('Loading floors');
   });
 
   it('shows empty copy when the catalog has no venues', () => {

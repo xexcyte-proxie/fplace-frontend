@@ -407,6 +407,11 @@ export interface AppState {
   /** token from the password-reset email deep link. */
   passwordResetToken: string;
   authLoading: boolean;
+  /**
+   * Venue picker: which part of the chosen venue's catalog is still loading.
+   * Scoped to that part only, so the venue list stays tappable meanwhile.
+   */
+  venueCatalogLoading: "floors" | "sections" | null;
   /** True only while Edit profile is submitting, not during session/venue load. */
   profileEditSaving: boolean;
   authFieldErrors: Record<string, string>;
@@ -637,6 +642,7 @@ export const initialAppState = (): AppState => ({
   legalWebView: null,
   authEmail: "",
   authLoading: false,
+  venueCatalogLoading: null,
   profileEditSaving: false,
   authFieldErrors: {},
   authUser: loadStoredUser(),

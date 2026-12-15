@@ -625,6 +625,7 @@ export class UiRoot {
         forumFloors: state.forumFloors,
         forumSections: state.forumSections,
         authLoading: state.authLoading,
+        venueCatalogLoading: state.venueCatalogLoading,
         authFieldErrors: state.authFieldErrors,
         locationPermission: state.locationPermission,
         userLocation: state.userLocation,
