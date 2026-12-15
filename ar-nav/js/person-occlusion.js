@@ -16,7 +16,7 @@
  */
 (function () {
   const OCCLUDER_NAME = 'fplaces-person-occluder';
-  const WORKER_URL = './js/person-occlusion-worker.mjs?v=20261201-obstacle-occlusion-v1';
+  const WORKER_URL = './js/person-occlusion-worker.mjs?v=20261208-model-cache-v1';
   /** Stop errors from a broken device repeating forever. */
   const MAX_FRAME_ERRORS = 3;
 
@@ -124,7 +124,8 @@
       stats.status = 'running';
       stats.delegate = message.delegate;
       stats.classes = message.classes || [];
-      log('Obstacle segmenter ready', { delegate: message.delegate, classes: stats.classes });
+      // warn level: milestone must survive the telemetry log budget.
+      window.FplacesArDebug?.warn?.('Occlusion', 'Obstacle segmenter ready', { delegate: message.delegate, classes: stats.classes });
       renderLabel();
       return;
     }
@@ -290,11 +291,44 @@
     occluder.material.uniforms.uActive.value = stale || !occluder.material.uniforms.uMask.value ? 0 : 1;
   }
 
+  function saveGlState(gl) {
+    if (!gl?.getParameter) return null;
+    try {
+      return { framebuffer: gl.getParameter(gl.FRAMEBUFFER_BINDING), viewport: gl.getParameter(gl.VIEWPORT) };
+    } catch { return null; }
+  }
+
+  function restoreGlState(gl, state) {
+    if (!gl || !state) return;
+    try {
+      if (gl.getParameter(gl.FRAMEBUFFER_BINDING) !== state.framebuffer) gl.bindFramebuffer(gl.FRAMEBUFFER, state.framebuffer);
+      const v = state.viewport;
+      if (v) gl.viewport(v[0], v[1], v[2], v[3]);
+    } catch { /* context lost: the engine recovers it */ }
+  }
+
   /** XR pipeline modules: the engine's pixel reader, then ours. Empty when off (no cost). */
   function pipelineModules(XR8) {
     if (!enabled() || !XR8?.CameraPixelArray?.pipelineModule) return [];
+    // The engine's pixel reader leaves its own small framebuffer bound (it binds it to read
+    // pixels and never unbinds). Where the compute and display contexts are the same GL
+    // context (Android Chrome), the camera feed and arrows then draw into the wrong target:
+    // a small box in the corner, the rest black. Save the GL state before it runs and put
+    // it back after. On iPhone (separate compute context) this restores nothing.
+    let glCtx = null;
+    let saved = null;
     return [
+      {
+        name: 'fplaces-gl-state-save',
+        onAttach({ computeCtx } = {}) { glCtx = computeCtx || null; },
+        onDetach() { glCtx = null; saved = null; },
+        onProcessGpu() { saved = saveGlState(glCtx); },
+      },
       XR8.CameraPixelArray.pipelineModule({ luminance: false, maxDimension: cfg().personOcclusionMaxDimension ?? 256 }),
+      {
+        name: 'fplaces-gl-state-restore',
+        onProcessGpu() { restoreGlState(glCtx, saved); saved = null; },
+      },
       {
         name: 'fplaces-person-occlusion',
         onProcessCpu({ processGpuResult } = {}) {
@@ -324,6 +358,24 @@
       : `Obstacle mask: ${stats.status}${stats.error ? ` (${stats.error})` : ''}`;
   }
 
+  /**
+   * Load the segmenter as soon as the AR page loads, not when the camera starts. The
+   * app preloads this page in the background, so by the time Live View opens the model
+   * is downloaded and its GPU shaders compiled (that took ~9 s after camera start on an
+   * iPhone, during which nothing was masked). Waits for the page's own load and an idle
+   * moment so it does not delay the XR scripts. personOcclusionPrewarm: false turns it off.
+   */
+  function prewarm() {
+    if (!enabled() || cfg().personOcclusionPrewarm === false) return;
+    const start = () => {
+      if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(() => startWorker(), { timeout: 1500 });
+      else if (typeof setTimeout === 'function') setTimeout(startWorker, 0);
+      else startWorker();
+    };
+    if (document?.readyState === 'complete' || typeof window.addEventListener !== 'function') start();
+    else window.addEventListener('load', start, { once: true });
+  }
+
   window.__fplacesPersonOcclusionStats = stats;
   window.FplacesPersonOcclusion = {
     mode,
@@ -336,4 +388,5 @@
     _onWorkerMessage: onWorkerMessage,
     _tick: tick,
   };
+  prewarm();
 })();

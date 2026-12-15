@@ -12,7 +12,9 @@ import { FilesetResolver, ImageSegmenter } from '../vendor/mediapipe-tasks-visio
 import { buildOccluderMask, classesInFrame, cropCategories, padToSquare, personCoverage } from './person-occlusion-mask.mjs';
 
 const WASM_DIR = new URL('../vendor/mediapipe-tasks-vision-1.2.3/wasm', import.meta.url).href;
-const MODEL_URL = new URL('../models/deeplab_v3.tflite', import.meta.url).href;
+// ?v= is part of the cache key (the app caches the model for a year): bump it when
+// the model file changes, together with AR_MODEL_FILE in mappedin-pwa/src/position/bridge.ts.
+const MODEL_URL = new URL('../models/deeplab_v3.tflite?v=1', import.meta.url).href;
 /** DeepLab v3 (PASCAL VOC) labels, used if the model does not report its own. */
 const VOC_LABELS = ['background', 'aeroplane', 'bicycle', 'bird', 'boat', 'bottle', 'bus', 'car', 'cat', 'chair', 'cow',
   'dining table', 'dog', 'horse', 'motorbike', 'person', 'potted plant', 'sheep', 'sofa', 'train', 'tv'];

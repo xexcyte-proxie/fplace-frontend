@@ -11,6 +11,8 @@ import { appConfig } from './config';
 import { createUpdateWhenSafe } from './pwa/update-when-safe';
 import { capturePasswordResetLinkFromLocation } from './auth/domain/password-reset-link';
 import { applyArPersonOcclusionParam } from './ar/person-occlusion-flag';
+import { installSystemDiagnostics, trackAppState } from './diagnostics/app-diagnostics';
+import { canMountLogOverlay, mountWalkLogOverlay } from './position/physical-walk/log-overlay';
 import {
   clearMockGuestFingerprintRecords,
   listMockGuestFingerprintRecords,
@@ -65,6 +67,7 @@ capturePasswordResetLinkFromLocation();
 const mapContainer = document.querySelector('#mappedin-map') as HTMLDivElement;
 const uiContainer = document.querySelector('#ui-root') as HTMLDivElement;
 
+installSystemDiagnostics();
 installArConsoleHelpers();
 installArDebugRelay();
 
@@ -92,6 +95,7 @@ if (import.meta.env.DEV) {
 }
 
 const store = new AppStore();
+trackAppState((listener) => store.subscribe(listener));
 
 // Check for a new deploy immediately + periodically. A downloaded update waits until it
 // cannot interrupt anyone (no route on screen, AR closed, nothing being typed), then the
@@ -122,6 +126,7 @@ applyUpdate = registerSW({
   },
 });
 const app = new MapApp(store);
+if (canMountLogOverlay()) mountWalkLogOverlay(() => app.currentPhysicalWalk);
 if (import.meta.hot) {
   import.meta.hot.dispose(() => app.disposeLocationPermissionSync());
 }

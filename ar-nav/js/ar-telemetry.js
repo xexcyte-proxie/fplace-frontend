@@ -66,6 +66,7 @@
   let visibilityToggles = 0;
   const arrowState = new Map(); // trailInstanceId → { x, y, z, yaw, visible, revision }
   let maxMoveMm = 0;
+  let maxTiltDeg = 0; // Largest chevron tilt (lean back / stand up) seen in the window.
   let maxYawDeg = 0;
 
   function round(value) {
@@ -88,6 +89,8 @@
       if (id == null) continue;
       seen.add(id);
       if (child.visible) visible++;
+      const tiltRad = child.children?.[0]?.userData?.tiltRad;
+      if (child.visible && Number.isFinite(tiltRad)) maxTiltDeg = Math.max(maxTiltDeg, tiltRad * 180 / Math.PI);
       child.updateMatrixWorld?.();
       const e = child.matrixWorld?.elements;
       const x = e ? e[12] : child.position.x;
@@ -106,6 +109,22 @@
     }
     for (const id of arrowState.keys()) if (!seen.has(id)) arrowState.delete(id);
     return { arrowCount: seen.size, visibleArrows: visible };
+  }
+
+  function occlusionMetrics() {
+    const s = window.FplacesPersonOcclusion?.stats?.();
+    if (!s) return { occlusionStatus: 'absent' };
+    return {
+      occlusionStatus: s.status,
+      occlusionDelegate: s.delegate ?? null,
+      occlusionError: s.error ? String(s.error).slice(0, 120) : null,
+      occlusionInferMs: Math.round(s.inferMs || 0),
+      occlusionRoundTripMs: Math.round(s.roundTripMs || 0),
+      occlusionMasksPerSec: s.masksPerSecond ?? 0,
+      occlusionCoverage: Math.round((s.coverage || 0) * 1000) / 1000,
+      occlusionSeen: (s.seen || []).join(',') || null,
+      occlusionIgnored: !!s.ignored,
+    };
   }
 
   /** Call once per rendered XR frame. */
@@ -143,6 +162,7 @@
         visibilityToggles,
         arrowMaxMoveMm: Math.round(maxMoveMm * 10) / 10,
         arrowMaxYawDeg: Math.round(maxYawDeg * 10) / 10,
+        arrowMaxTiltDeg: Math.round(maxTiltDeg),
         arMode: window.__fplacesArMode ?? null,
         alongMeters: nav?.alongMeters ?? null,
         engineVersion: window.FplacesEngineLoader?.engine?.version ?? null,
@@ -153,9 +173,11 @@
         facingRoute: tracking.facingRoute ?? null,
         arrowsMissing: tracking.arrowsMissing ?? null,
         blocker: tracking.blocker ?? null,
+        // Person/obstacle occlusion: is the segmenter loaded and producing masks?
+        ...occlusionMetrics(),
       },
     });
-    windowStart = now; frameGaps = []; longFrames = 0; visibilityToggles = 0; maxMoveMm = 0; maxYawDeg = 0;
+    windowStart = now; frameGaps = []; longFrames = 0; visibilityToggles = 0; maxMoveMm = 0; maxYawDeg = 0; maxTiltDeg = 0;
   }
 
   window.FplacesArTelemetry = Object.freeze({ log, frame, post });

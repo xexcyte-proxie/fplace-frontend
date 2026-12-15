@@ -31,13 +31,13 @@ export const appConfig = {
   googleClientId: (import.meta.env.VITE_GOOGLE_CLIENT_ID ?? '').trim(),
   arUrl: import.meta.env.VITE_AR_URL ?? '/ar/',
   /** Must match ar-nav/config.js buildId - busts iframe cache after AR deploys. */
-  arBuildId: import.meta.env.VITE_AR_BUILD_ID ?? '20261201-obstacle-occlusion-v1',
+  arBuildId: import.meta.env.VITE_AR_BUILD_ID ?? '20261209-android-feed-v1',
   /**
-   * Experimental AR obstacle occlusion for this build: 'on', 'debug' (magenta mask
-   * + timing) or 'off'. Empty = use the device setting (?ar-occlusion=). Set it in
+   * AR person occlusion for this build: 'on' (default), 'debug' (magenta mask
+   * + timing) or 'off'. Override with VITE_AR_PERSON_OCCLUSION, for example in
    * .env.development so it only applies to `npm run dev`.
    */
-  arPersonOcclusion: parseArPersonOcclusion(import.meta.env.VITE_AR_PERSON_OCCLUSION),
+  arPersonOcclusion: parseArPersonOcclusion(import.meta.env.VITE_AR_PERSON_OCCLUSION ?? 'on'),
   mapInitTimeoutMs: 45_000,
   positioning: {
     bleRssiThresholdDbm: -70,

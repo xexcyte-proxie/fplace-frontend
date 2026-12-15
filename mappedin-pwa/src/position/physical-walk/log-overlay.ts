@@ -1,65 +1,24 @@
 import { PhysicalWalkRecorder } from './recorder';
 import type { PhysicalWalkNavigation } from './navigation';
-import { installArRelay, type ArMetrics } from './ar-relay';
-import { arChannel } from '../ar-channel';
+import { appDiagnostics, installSystemDiagnostics, latestArMetrics } from '../../diagnostics/app-diagnostics';
 
-/**
- * Hidden for now (kept for future debugging): set VITE_PHYSICAL_WALK_LOG_OVERLAY=1 to show
- * the LOG pill again during Physical Walk.
- */
-export function walkLogOverlayEnabled(): boolean {
-  return import.meta.env.VITE_PHYSICAL_WALK_LOG_OVERLAY === '1' &&
-    typeof window !== 'undefined' && typeof document !== 'undefined' && typeof document.createElement === 'function';
+/** The overlay needs a real document (not available under tests or SSR). */
+export function canMountLogOverlay(): boolean {
+  return typeof window !== 'undefined' && typeof document !== 'undefined' && typeof document.createElement === 'function';
 }
 
 const TAIL_LINES = 40;
 
 /**
- * Small floating debug log: a pill that expands to a live tail with Copy / Download / Clear.
- * Also captures system-level events (errors, console warnings, visibility, network, status
- * changes) into the same recorder so one copied report covers the whole session.
+ * Small floating debug log for the whole app session: a pill that expands to a
+ * live tail with Copy / Download / Clear. Shows the running physical walk (if
+ * any) and the AR iframe's latest metrics on top of the shared app log.
  */
-export function mountWalkLogOverlay(controller: PhysicalWalkNavigation): () => void {
-  const recorder = controller.recorder;
+export function mountWalkLogOverlay(currentWalk: () => PhysicalWalkNavigation | null): () => void {
+  const recorder = appDiagnostics;
   const now = () => Date.now();
   const cleanups: Array<() => void> = [];
-
-  // ---- System capture -------------------------------------------------------
-  const trim = (value: unknown) => String(value instanceof Error ? `${value.name}: ${value.message}` : value).slice(0, 300);
-  const onError = (event: ErrorEvent) => recorder.record('system.error', {
-    message: trim(event.error ?? event.message), errorSource: String(event.filename ?? '').split('/').pop() ?? '', line: event.lineno, column: event.colno }, now());
-  const onRejection = (event: PromiseRejectionEvent) => recorder.record('system.unhandled-rejection', { message: trim(event.reason) }, now());
-  const onVisibility = () => recorder.record('system.visibility', { visibility: document.visibilityState }, now());
-  const onOnline = () => recorder.record('system.network', { online: navigator.onLine }, now());
-  window.addEventListener('error', onError);
-  window.addEventListener('unhandledrejection', onRejection);
-  document.addEventListener('visibilitychange', onVisibility);
-  window.addEventListener('online', onOnline);
-  window.addEventListener('offline', onOnline);
-  cleanups.push(() => {
-    window.removeEventListener('error', onError);
-    window.removeEventListener('unhandledrejection', onRejection);
-    document.removeEventListener('visibilitychange', onVisibility);
-    window.removeEventListener('online', onOnline);
-    window.removeEventListener('offline', onOnline);
-  });
-  for (const level of ['warn', 'error'] as const) {
-    const original = console[level];
-    let inside = false;
-    console[level] = (...args: unknown[]) => {
-      if (!inside) {
-        inside = true;
-        try { recorder.record(`console.${level}`, { level, message: args.map(trim).join(' ').slice(0, 300) }, now()); } finally { inside = false; }
-      }
-      original.apply(console, args);
-    };
-    cleanups.push(() => { console[level] = original; });
-  }
-  let arMetrics: ArMetrics | null = null;
-  let arMetricsAt = 0;
-  cleanups.push(installArRelay(recorder, (metrics) => { arMetrics = metrics; arMetricsAt = Date.now(); }));
-  arChannel.setLogger((message, detail) => recorder.record('ar.channel', { side: 'parent', message, ...detail }, now()));
-  cleanups.push(() => arChannel.setLogger(null));
+  installSystemDiagnostics();
   recorder.record('system.log-overlay', { visibility: document.visibilityState, online: navigator.onLine }, now());
 
   // ---- UI -------------------------------------------------------------------
@@ -110,16 +69,27 @@ export function mountWalkLogOverlay(controller: PhysicalWalkNavigation): () => v
 
   let origin: number | null = null;
   const render = () => {
-    const m = controller.metrics;
-    const motion = recorder.currentContext() ?? {};
-    pill.textContent = `LOG ${recorder.size} · ${String(motion.motion ?? '—')}${m ? ` · ${m.alongMeters.toFixed(1)}m` : ''}`;
+    const controller = currentWalk();
+    const m = controller?.metrics ?? null;
+    const motion = (controller ? recorder.currentContext() : null) ?? {};
+    pill.textContent = controller
+      ? `LOG ${recorder.size} · ${String(motion.motion ?? '—')}${m ? ` · ${m.alongMeters.toFixed(1)}m` : ''}`
+      : `LOG ${recorder.size}`;
     if (panel.hidden) return;
-    live.textContent = `${controller.status}\nmotion=${String(motion.motion)} steps=${String(motion.walkedSteps ?? '—')} stride=${Number(motion.strideMeters ?? 0).toFixed(2)}m` +
-      (m ? ` along=${m.alongMeters.toFixed(1)}/${(m.alongMeters + m.remainingMeters).toFixed(1)}m walked=${m.physicalMeters.toFixed(1)}m` : '') +
-      (arMetrics && Date.now() - arMetricsAt < 3000
-        ? `\nAR ${String(arMetrics.fps)}fps p95=${String(arMetrics.frameP95Ms)}ms tracking=${String(arMetrics.trackingStatus)} ` +
-          `aligned=${String(arMetrics.aligned)} rev=${String(arMetrics.anchorRevision)} arrows=${String(arMetrics.visibleArrows)}/${String(arMetrics.arrowCount)} ` +
-          `move=${String(arMetrics.arrowMaxMoveMm)}mm yaw=${String(arMetrics.arrowMaxYawDeg)}°`
+    const ar = latestArMetrics();
+    live.textContent = (controller
+      ? `${controller.status}\nmotion=${String(motion.motion)} steps=${String(motion.walkedSteps ?? '—')} stride=${Number(motion.strideMeters ?? 0).toFixed(2)}m` +
+        (m ? ` along=${m.alongMeters.toFixed(1)}/${(m.alongMeters + m.remainingMeters).toFixed(1)}m walked=${m.physicalMeters.toFixed(1)}m` : '')
+      : 'App log (no walk running)') +
+      (ar
+        ? `\nAR ${String(ar.fps)}fps p95=${String(ar.frameP95Ms)}ms tracking=${String(ar.trackingStatus)} ` +
+          `aligned=${String(ar.aligned)} rev=${String(ar.anchorRevision)} arrows=${String(ar.visibleArrows)}/${String(ar.arrowCount)} ` +
+          `move=${String(ar.arrowMaxMoveMm)}mm yaw=${String(ar.arrowMaxYawDeg)}° tilt=${String(ar.arrowMaxTiltDeg ?? '—')}°` +
+          `\nocclusion=${String(ar.occlusionStatus ?? '—')}` +
+          (ar.occlusionStatus === 'running'
+            ? ` ${String(ar.occlusionDelegate)} ${String(ar.occlusionInferMs)}ms ${String(ar.occlusionMasksPerSec)}/s ` +
+              `cover=${Math.round(Number(ar.occlusionCoverage ?? 0) * 100)}% seen=${String(ar.occlusionSeen ?? 'none')}`
+            : ar.occlusionError ? ` (${String(ar.occlusionError)})` : '')
         : '\nAR —');
     const events = recorder.latest(TAIL_LINES);
     origin ??= events[0]?.at ?? null;
@@ -130,8 +100,9 @@ export function mountWalkLogOverlay(controller: PhysicalWalkNavigation): () => v
 
   let lastStatus = '';
   const timer = setInterval(() => {
-    if (controller.status !== lastStatus) {
-      lastStatus = controller.status;
+    const status = currentWalk()?.status;
+    if (status != null && status !== lastStatus) {
+      lastStatus = status;
       recorder.record('status.change', { status: lastStatus.slice(0, 200) }, now());
     }
     render();

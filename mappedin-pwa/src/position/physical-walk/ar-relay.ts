@@ -5,8 +5,10 @@ export type ArMetrics = Record<string, unknown>;
 
 const METRIC_KEYS = ['fps', 'frameP95Ms', 'longFrames', 'trackingStatus', 'trackingReason', 'trackingSettled', 'needsManual',
   'aligned', 'anchorRevision', 'groundKind', 'arrowCount', 'visibleArrows', 'visibilityToggles', 'arrowMaxMoveMm',
-  'arrowMaxYawDeg', 'arMode', 'alongMeters', 'engineVersion', 'droppedLogs',
-  'headingDeg', 'targetBearingDeg', 'facingDeltaDeg', 'facingRoute', 'arrowsMissing', 'blocker'] as const;
+  'arrowMaxYawDeg', 'arrowMaxTiltDeg', 'arMode', 'alongMeters', 'engineVersion', 'droppedLogs',
+  'headingDeg', 'targetBearingDeg', 'facingDeltaDeg', 'facingRoute', 'arrowsMissing', 'blocker',
+  'occlusionStatus', 'occlusionDelegate', 'occlusionError', 'occlusionInferMs', 'occlusionRoundTripMs',
+  'occlusionMasksPerSec', 'occlusionCoverage', 'occlusionSeen', 'occlusionIgnored'] as const;
 
 /** AR trace messages and the LOG event each one becomes. */
 const TRACE_TYPES: Record<string, string> = { fplaces_ar_channel: 'ar.channel', fplaces_ar_alignment: 'ar.alignment' };

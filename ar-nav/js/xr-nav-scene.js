@@ -777,6 +777,7 @@
             ) {
               window.FplacesWorldRoute?.ensureRibbon?.();
             }
+            window.FplacesStepFollow?.tick?.(xrCamera, navigator);
             updateWorldRoute();
             const worldRouteActive =
               cfg.useWorldRoute !== false &&

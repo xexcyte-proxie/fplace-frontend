@@ -421,16 +421,6 @@ export function applyNotifyBadgeUiPatch(
 
 export function renderToastHtml(message: string): string {
   return `<div class="toast" role="status">
-              <div class="toast-icon" aria-hidden="true">
-                <img
-                  class="toast-icon-logo"
-                  src="/brand/f-logo.svg"
-                  alt=""
-                  width="40"
-                  height="40"
-                  decoding="async"
-                />
-              </div>
               <p class="toast-message">${escapeHtml(message)}</p>
             </div>`;
 }

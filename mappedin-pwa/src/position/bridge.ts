@@ -105,7 +105,7 @@ export function clearRouteHandoff(): void {
   }
 }
 
-function resolveArBaseUrl(): string {
+export function resolveArBaseUrl(): string {
   const configured = appConfig.arUrl.replace(/\/?$/, "/");
   if (/^https?:\/\//i.test(configured)) return configured;
   const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -127,6 +127,18 @@ const AR_IFRAME_ALLOW =
   "camera; geolocation; gyroscope; accelerometer; magnetometer; xr-spatial-tracking; fullscreen";
 
 /** Live View URL: launch flags only. The route reaches AR over the versioned channel. */
+/**
+ * Build-level AR feature flags for the iframe URL: the occlusion setting
+ * (VITE_AR_PERSON_OCCLUSION, not saved on the device) and followSteps=1, which
+ * makes AR advance with the 2D step counter (ar-nav/js/step-follow.js).
+ */
+function arFeatureParams(): string {
+  const occlusion = appConfig.arPersonOcclusion
+    ? `occlusionBuild=${appConfig.arPersonOcclusion}&`
+    : "";
+  return `${occlusion}followSteps=1&`;
+}
+
 export function buildArUrl(options?: { cameraReady?: boolean }): string {
   const base = resolveArBaseUrl();
   const pwaOrigin =
@@ -139,11 +151,8 @@ export function buildArUrl(options?: { cameraReady?: boolean }): string {
   const arDebugParam = "arDebug=0&";
   const arBuildParam = `build=${encodeURIComponent(appConfig.arBuildId)}&`;
   const cameraReadyParam = options?.cameraReady ? "cameraReady=1&" : "";
-  // Build-level occlusion setting (VITE_AR_PERSON_OCCLUSION); not saved on the device.
-  const occlusionParam = appConfig.arPersonOcclusion
-    ? `occlusionBuild=${appConfig.arPersonOcclusion}&`
-    : "";
-  const query = `${xrModeParam}${arDebugParam}${arBuildParam}${cameraReadyParam}${occlusionParam}worldRoute=1&pwaOrigin=${pwaOrigin}`;
+  const featureParams = arFeatureParams();
+  const query = `${xrModeParam}${arDebugParam}${arBuildParam}${cameraReadyParam}${featureParams}worldRoute=1&pwaOrigin=${pwaOrigin}`;
   return base.includes("?") ? `${base}&${query}` : `${base}?${query}`;
 }
 
@@ -258,7 +267,7 @@ let pendingLiveViewActivateTimer: ReturnType<typeof setTimeout> | null = null;
 
 function buildPreloadArSrc(): string {
   const base = resolveArBaseUrl();
-  return `${base}?arDebug=0&preload=1&build=${encodeURIComponent(appConfig.arBuildId)}`;
+  return `${base}?arDebug=0&${arFeatureParams()}preload=1&build=${encodeURIComponent(appConfig.arBuildId)}`;
 }
 
 function readArLiveViewChild(frame: HTMLIFrameElement): ArLiveViewChild | null {

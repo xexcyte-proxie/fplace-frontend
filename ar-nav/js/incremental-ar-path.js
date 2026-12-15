@@ -1,7 +1,8 @@
 /**
  * Incremental AR path — a sliding window of at most N world-anchored chevrons.
- * Meshes are reconciled to the domain slot set; extras are removed. There is
- * no curve fan, ribbon, or append-only frontier, so arrows cannot pile.
+ * Meshes are reconciled to the domain slot set; extras are removed. Corners are
+ * drawn as smooth curves of evenly spaced arrows; occupancy still refuses any
+ * arrow that would overlap another, so arrows cannot pile.
  */
 (function () {
   const TRAIL_GROUP_NAME = "ar_navigation_incremental_path";
@@ -16,6 +17,8 @@
   let nextInstanceId = 1;
   const membershipGate = window.FplacesIncrementalPathSpawn.createMembershipGate();
   let cameraRef = null;
+  /** Route direction where the user is: chevrons turned well away from it stand up. */
+  let userRouteDirection = null;
   let cameraPoint = null;
   let directionOrigin = null;
   let directionTip = null;
@@ -38,87 +41,64 @@
     return `seg:${round2(place.alongM)}`;
   }
 
-  function buildSegmentTable(points) {
-    const segments = [];
-    let accum = 0;
-    for (let i = 0; i < points.length - 1; i++) {
-      const a = points[i];
-      const b = points[i + 1];
-      if (![a?.x, a?.z, b?.x, b?.z].every(Number.isFinite)) {
-        return { segments: [], totalLen: 0 };
-      }
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const segLen = Math.hypot(dx, dz);
-      if (segLen < 0.001) continue;
-      segments.push({
-        index: i,
-        a,
-        b,
-        dx,
-        dz,
-        segLen,
-        startAlong: accum,
-        endAlong: accum + segLen,
-        yaw:
-          window.FplacesQuaternionAlignment?.pathHeadingYawRad?.(dx, dz) ??
-          Math.atan2(dx, dz) + Math.PI,
-      });
-      accum += segLen;
-    }
-    return { segments, totalLen: accum };
+  function spawnApi() {
+    return window.FplacesIncrementalPathSpawn;
   }
 
-  function pointOnSegmentAt(seg, alongM, floorY) {
-    const t = (alongM - seg.startAlong) / seg.segLen;
-    const clamped = Math.max(0, Math.min(1, t));
+  function yawFromDirection(dx, dz) {
+    return window.FplacesQuaternionAlignment?.pathHeadingYawRad?.(dx, dz) ?? Math.atan2(dx, dz) + Math.PI;
+  }
+
+  // The rounded path and its marks are rebuilt only when the route's coordinates
+  // (compared by value: callers may update points in place) or the config change.
+  let filletCache = { signature: null, config: null, path: null, marks: null };
+
+  function pointsSignature(points) {
+    let sig = String(points.length);
+    for (const p of points) sig += `|${p?.x},${p?.z}`;
+    return sig;
+  }
+
+  function filletedPath(points) {
+    const config = cfg().trailPath;
+    const signature = pointsSignature(points);
+    if (filletCache.signature === signature && filletCache.config === config) return filletCache;
+    const api = spawnApi();
+    const path = api?.buildFilletedPath?.(points, cfg()) ?? null;
+    filletCache = { signature, config, path, marks: path ? api.trailMarksOnPath(path, cfg()) : null };
+    return filletCache;
+  }
+
+  /**
+   * One chevron at rounded-path metres `s`: on the arc inside a corner, and yawed
+   * along the path's own direction at that point, so a bend turns step by step.
+   */
+  function placementAtS(path, s, floorY) {
+    const at = spawnApi().pathPointAtS(path, s);
     return {
-      x: seg.a.x + seg.dx * clamped,
+      x: at.x,
       y: floorY,
-      z: seg.a.z + seg.dz * clamped,
-      rotationY: seg.yaw,
-      alongM,
-      kind: "straight",
-      segmentIndex: seg.index,
-      routeDirection: { x: seg.dx / seg.segLen, z: seg.dz / seg.segLen },
+      z: at.z,
+      rotationY: yawFromDirection(at.dirX, at.dirZ),
+      // Millimetre precision: keeps slot keys and logged metres free of float noise.
+      alongM: Math.round(spawnApi().pathUAtS(path, s) * 1000) / 1000,
+      trailS: s,
+      kind: at.kind,
+      segmentIndex: at.segmentIndex,
+      routeDirection: { x: at.dirX, z: at.dirZ },
     };
   }
 
+  /** Placements for marks given in original-polyline metres (2D navigation metres). */
   function placementsAtMarks(points, marks, floorY) {
-    const { segments, totalLen } = buildSegmentTable(points);
-    if (!segments.length || !marks?.length || !Number.isFinite(floorY)) return [];
-    const sampleM = Math.max(0, cfg().trailTangentSampleM ?? 0.75);
-    const maxTurn = (cfg().trailTangentMaxTurnDeg ?? 35) * Math.PI / 180;
-    const pointAt = (along) => {
-      const segment = segments.find((s) => along < s.endAlong) || segments[segments.length - 1];
-      return pointOnSegmentAt(segment, along, floorY);
-    };
+    if (!marks?.length || !Number.isFinite(floorY)) return [];
+    const { path } = filletedPath(points);
+    if (!path) return [];
     const out = [];
     for (const mark of marks) {
-      if (!Number.isFinite(mark) || mark < 0 || mark > totalLen) continue;
-      // At a junction use the outgoing segment, never point back into the approach.
-      const seg = segments.find((s) => mark < s.endAlong) || segments[segments.length - 1];
-      const place = pointOnSegmentAt(seg, mark, floorY);
-      const before = Math.max(0, mark - sampleM);
-      const after = Math.min(totalLen, mark + sampleM);
-      let bend = 0;
-      for (let i = 1; i < segments.length; i++) {
-        const joint = segments[i].startAlong;
-        if (joint <= before || joint >= after) continue;
-        const delta = segments[i].yaw - segments[i - 1].yaw;
-        bend += Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta)));
-      }
-      // Limit TOTAL curvature too: several short segments must not hide a hairpin.
-      if (sampleM > 0 && bend <= maxTurn) {
-        const a = pointAt(before);
-        const b = pointAt(after);
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        if (Math.hypot(dx, dz) > 0.001) {
-          place.rotationY = window.FplacesQuaternionAlignment?.pathHeadingYawRad?.(dx, dz)
-            ?? Math.atan2(dx, dz) + Math.PI;
-        }
-      }
+      if (!Number.isFinite(mark) || mark < 0 || mark > path.totalU) continue;
+      const place = placementAtS(path, spawnApi().pathSAtU(path, mark), floorY);
+      place.alongM = mark;
       out.push(place);
     }
     return out;
@@ -159,13 +139,36 @@
     return trailGroup;
   }
 
-  function spawnPlacement(THREE, group, place, density) {
-    const factory = window.FplacesFloorArrows?.createTrailSegment;
-    if (!factory) return null;
+  /**
+   * Chevrons leaving the window wait here (outside the scene) and are reused for
+   * the next ones entering it, so walking does not create or dispose meshes.
+   */
+  let meshPool = [];
 
+  function poolCapacity() {
+    return Math.max(0, spawnApi()?.trailPathConfig?.(cfg())?.maxChevrons ?? 32);
+  }
+
+  function spawnPlacement(THREE, group, place) {
     const fade = cfg().trailArrowOpacity ?? 0.95;
-    const scale = density?.nearScale ?? 1;
-    const mesh = factory(THREE, place, fade, scale);
+    let mesh = meshPool.pop();
+    if (mesh) {
+      mesh.userData = { kind: place.kind || "straight" };
+      mesh.visible = true;
+      const body = mesh.children[0];
+      if (body) {
+        body.rotation.x = 0;
+        body.rotation.y = 0;
+        body.rotation.z = 0;
+        body.position.y = 0;
+        body.userData.tiltRad = 0;
+      }
+    } else {
+      const factory = window.FplacesFloorArrows?.createTrailSegment;
+      if (!factory) return null;
+      // Chevron size comes from trailPath.chevronWidthM / chevronLengthM, not a scale.
+      mesh = factory(THREE, place, fade, 1);
+    }
     applyPlacement(mesh, place);
     mesh.userData.spawnAt = performance.now();
     mesh.userData.targetOpacity = fade;
@@ -179,11 +182,43 @@
     return mesh;
   }
 
+  /** The trail piece nearest the user is drawn as a solid triangle that heads the trail. */
+  function styleTrailStart(THREE, group) {
+    const style = window.FplacesFloorArrows?.styleTrailSegment;
+    if (!style || !group) return;
+    const useStart = cfg().trailStartTriangle !== false;
+    let first = null;
+    for (const child of group.children) {
+      if (!Number.isFinite(child.userData?.alongM)) continue;
+      if (!first || child.userData.alongM < first.userData.alongM) first = child;
+    }
+    group.children.forEach((child) => style(THREE, child, useStart && child === first ? "start" : "chevron"));
+  }
+
   function applyPlacement(mesh, place) {
     mesh.position.set(place.x, place.y, place.z);
     mesh.rotation.y = place.rotationY ?? 0;
     mesh.userData.segmentIndex = place.segmentIndex;
     mesh.userData.routeDirection = place.routeDirection;
+  }
+
+  /** Take a chevron out of the trail and keep it for reuse (or dispose it if the pool is full). */
+  function releaseTrailChild(child, reason = "slot-window-change") {
+    if (!child) return;
+    if (meshPool.length >= poolCapacity()) {
+      disposeTrailChild(child, reason);
+      return;
+    }
+    window.FplacesTrailDiagnostics?.removed(child, reason);
+    child.visible = false;
+    meshPool.push(child);
+  }
+
+  function disposePool() {
+    meshPool.forEach((child) => child.traverse((obj) => {
+      if (obj.isMesh && obj.material && !Array.isArray(obj.material)) obj.material.dispose?.();
+    }));
+    meshPool = [];
   }
 
   function disposeTrailChild(child, reason = "slot-window-change") {
@@ -219,14 +254,14 @@
         spawnedKeys.delete(child.userData.segmentKey);
       }
       trailGroup.remove(child);
-      disposeTrailChild(child, "arrival-window");
+      releaseTrailChild(child, "arrival-window");
     });
   }
 
   /**
    * Commit stable desired membership, then add missing slots and remove obsolete ones.
    */
-  function reconcileTrail(THREE, group, desired, density) {
+  function reconcileTrail(THREE, group, desired) {
     const desiredKeys = new Set(desired.map((place) => segmentKey(place)));
     const configured = cfg().trailMembershipStableMs;
     const delay = Number.isFinite(configured) ? Math.max(0, Math.min(500, configured)) : 180;
@@ -245,7 +280,7 @@
       if (key && desiredKeys.has(key)) return;
       if (key) spawnedKeys.delete(key);
       group.remove(child);
-      disposeTrailChild(child);
+      releaseTrailChild(child);
     });
 
     const have = new Set(
@@ -262,13 +297,21 @@
         return;
       }
       spawnedKeys.add(key);
-      spawnPlacement(THREE, group, place, density);
+      spawnPlacement(THREE, group, place);
     });
   }
 
   function ensureDestinationMarker(THREE, scene, destPoint, floorY) {
     if (!destPoint) return null;
     if (destinationGroup && scene.getObjectByName(DESTINATION_GROUP_NAME)) {
+      destinationGroup.position.set(destPoint.x, floorY, destPoint.z);
+      destinationGroup.visible = true;
+      return destinationGroup;
+    }
+    if (parkedDestination) {
+      destinationGroup = parkedDestination;
+      parkedDestination = null;
+      scene.add(destinationGroup);
       destinationGroup.position.set(destPoint.x, floorY, destPoint.z);
       destinationGroup.visible = true;
       return destinationGroup;
@@ -403,11 +446,90 @@
     return Math.max(0, Math.min(1, (nearestDepth - minDepth) / fadeM));
   }
 
+  /**
+   * Anti-flattening: a flat chevron far away is seen almost edge-on. Tilt it toward
+   * the camera in proportion to distance (0° at the camera, maxTiltDeg at
+   * tiltFullM), about its centre line, and lift it so no corner sinks below the
+   * floor. Chevrons seen side-on also stand up on edge (up to sideTiltDeg). Only the
+   * body child tilts; the anchor's position and yaw do not change.
+   */
+  function applyTilt(mesh) {
+    const body = mesh.children[0];
+    const cam = cameraRef?.position;
+    if (!body || !cam || ![cam.x, cam.z].every(Number.isFinite)) return;
+    const tp = spawnApi().trailPathConfig(cfg());
+    const dx = cam.x - mesh.position.x;
+    const dz = cam.z - mesh.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (!(dist > 1e-6)) {
+      body.rotation.x = 0; body.rotation.y = 0; body.rotation.z = 0; body.position.y = 0; body.userData.tiltRad = 0;
+      return;
+    }
+    // Direction to the camera in the chevron's own (yawed) frame.
+    const yaw = mesh.rotation.y || 0;
+    const cos = Math.cos(yaw);
+    const sin = Math.sin(yaw);
+    const lx = (cos * dx - sin * dz) / dist;
+    const lz = (sin * dx + cos * dz) / dist;
+    const maxTilt = Math.max(0, tp.maxTiltDeg) * Math.PI / 180;
+    const tiltFullM = tp.tiltFullM > 0 ? tp.tiltFullM : tp.drawDistanceM;
+    const distanceTilt = tiltFullM > 0 ? maxTilt * Math.min(1, dist / tiltFullM) : 0;
+    // Past a turn (its route direction turned well away from the user's own), a chevron
+    // stands up on its edge like a sign, rolled about its own line toward the camera so it
+    // reads as > or <. The whole leg after the turn stands, like the reference; chevrons on
+    // a gentle curve or slight turn stay flat on the floor, so they never stack up.
+    // Only from sideTiltFromM away: chevrons next to the user stay on the floor.
+    const smooth = (t) => { const c = Math.max(0, Math.min(1, t)); return c * c * (3 - 2 * c); };
+    const rd = mesh.userData.routeDirection, ud = userRouteDirection;
+    const turnDeg = rd && ud
+      ? Math.acos(Math.max(-1, Math.min(1, rd.x * ud.x + rd.z * ud.z))) * 180 / Math.PI : 0;
+    // ...and only while the camera sees it broadside: a sign seen end-on (looking along the
+    // new leg, e.g. once the user faces it) is a thin sliver, and oblique ones overlap, so
+    // those lie back down flat.
+    const sinFrom = Math.sin(tp.sideViewFromDeg * Math.PI / 180);
+    const sinFull = Math.sin(tp.sideViewFullDeg * Math.PI / 180);
+    const view = smooth((Math.abs(lx) - sinFrom) / Math.max(0.01, sinFull - sinFrom));
+    const side = view * smooth((turnDeg - tp.sideOnFromDeg) / Math.max(0.01, tp.sideOnFullDeg - tp.sideOnFromDeg));
+    const near = smooth((dist - tp.sideTiltFromM) / Math.max(0.01, tp.sideTiltFullM - tp.sideTiltFromM));
+    const sideTilt = Math.max(0, tp.sideTiltDeg) * Math.PI / 180 * side * near;
+    const tilt = Math.max(distanceTilt, sideTilt);
+    if (!(tilt > 0)) {
+      body.rotation.x = 0; body.rotation.y = 0; body.rotation.z = 0; body.position.y = 0; body.userData.tiltRad = 0;
+      return;
+    }
+    // Standing chevrons roll purely about their own line (toward the camera's side);
+    // the distance lean tips straight toward the camera.
+    const roll = sideTilt >= distanceTilt;
+    const tx = roll ? (lx >= 0 ? 1 : -1) : lx;
+    const tz = roll ? 0 : lz;
+    // Exact rotation of the face normal from straight up toward the camera (lx, lz),
+    // about the horizontal axis perpendicular to that direction: a chevron the camera
+    // sees from behind pitches up, one seen side-on rolls about its own travel line
+    // (standing up like a sign, its point still along the route). Axis-angle → XYZ Euler.
+    body.userData.tiltRad = tilt; // read by telemetry and tests
+    const ax = tz, az = -tx;
+    const c = Math.cos(tilt), s = Math.sin(tilt), C = 1 - c;
+    body.rotation.x = Math.atan2(ax * s, c + az * az * C);
+    body.rotation.y = Math.asin(Math.max(-1, Math.min(1, ax * az * C)));
+    body.rotation.z = Math.atan2(az * s, c + ax * ax * C);
+    // Raise the chevron by its deepest corner so nothing sinks below the floor.
+    // Height of a body-local point (x, 0, z) after the rotation: az·s·x − ax·s·z.
+    if (!body.geometry?.boundingBox) body.geometry?.computeBoundingBox?.();
+    const box = body.geometry?.boundingBox;
+    const xs = box ? [box.min.x, box.max.x] : [-tp.chevronWidthM / 2, tp.chevronWidthM / 2];
+    const zs = box ? [box.min.z, box.max.z] : [-tp.chevronLengthM / 2, tp.chevronLengthM / 2];
+    let lowest = 0;
+    for (const x of xs) for (const z of zs) lowest = Math.min(lowest, az * s * x - ax * s * z);
+    body.position.y = -lowest;
+  }
+
   function applyFadeIn(mesh, now) {
     const spawnAt = mesh.userData.spawnAt ?? now;
     const target = mesh.userData.targetOpacity ?? 1;
     const t = Math.min(1, (now - spawnAt) / FADE_IN_MS);
-    const proximity = validateArrowDirection(mesh) ? cameraProximity(mesh) : 0;
+    const valid = validateArrowDirection(mesh);
+    if (valid) applyTilt(mesh);
+    const proximity = valid ? cameraProximity(mesh) : 0;
     mesh.visible = proximity > 0;
     if (window.FplacesTrailDiagnostics?.enabled) window.FplacesTrailDiagnostics.depthChanged(mesh, now);
     const opacity = target * (0.25 + 0.75 * t) * proximity;
@@ -439,10 +561,21 @@
     });
   }
 
-  function reset(scene, reason = "geometry-change") {
+  /** Destination marker kept (hidden, out of the scene) across a recycle, for reuse. */
+  let parkedDestination = null;
+
+  /**
+   * Clear the trail. recycle (re-align, route moved, section change): chevrons go back to
+   * the pool and the destination marker is parked, materials intact. Disposing them made
+   * iOS recompile the trail shaders on every rebuild (multi-second stalls). Otherwise
+   * (leaving AR) everything is disposed.
+   */
+  function reset(scene, reason = "geometry-change", options = {}) {
+    const recycle = options.recycle === true;
     membershipGate.reset();
     pathKeyCache = null;
     cameraRef = null;
+    userRouteDirection = null;
     cameraPoint = null;
     directionOrigin = null;
     directionTip = null;
@@ -454,14 +587,24 @@
     if (scene) {
       const trail = scene.getObjectByName(TRAIL_GROUP_NAME);
       if (trail) {
-        [...trail.children].forEach((child) => disposeTrailChild(child, reason));
+        [...trail.children].forEach((child) => {
+          trail.remove(child);
+          if (recycle) releaseTrailChild(child, reason);
+          else disposeTrailChild(child, reason);
+        });
         scene.remove(trail);
       }
       const dest = scene.getObjectByName(DESTINATION_GROUP_NAME);
       if (dest) {
-        disposeOwnedMeshes(dest);
         scene.remove(dest);
+        if (recycle) { dest.visible = false; parkedDestination = dest; }
+        else disposeOwnedMeshes(dest);
       }
+    }
+    if (!recycle) {
+      disposePool();
+      if (parkedDestination) disposeOwnedMeshes(parkedDestination);
+      parkedDestination = null;
     }
     trailGroup = null;
     destinationGroup = null;
@@ -470,7 +613,7 @@
   function extend(THREE, scene, points, options) {
     const DBG = window.FplacesArDebug;
     if (!THREE || !scene) return null;
-    if (!points?.length || points.length < 2) { reset(scene); return null; }
+    if (!points?.length || points.length < 2) { reset(scene, "no-route", { recycle: true }); return null; }
 
     const floorY = options?.floorY ?? 0.04;
     const userX = options?.cameraX;
@@ -483,7 +626,8 @@
         previousKey: pathKeyCache,
         pathKey: key,
       });
-      reset(scene);
+      // Keep meshes/materials for reuse: disposing them makes iOS recompile shaders (frame stalls).
+      reset(scene, "route-change", { recycle: true });
       pathKeyCache = key;
     }
 
@@ -502,8 +646,9 @@
       cameraAlongM: camAlong, selectedAlongM: findAlong, selectedSource: navAlong != null ? 'navigation' : 'camera',
     });
 
-    const { segments, totalLen } = buildSegmentTable(points);
-    if (!segments.length || !Number.isFinite(floorY)) { reset(scene, 'invalid-route'); return null; }
+    const { path, marks: allMarks } = filletedPath(points);
+    if (!path || !Number.isFinite(floorY)) { reset(scene, 'invalid-route', { recycle: true }); return null; }
+    const totalLen = path.totalU;
     const density = resolveTrailDensity(findAlong, totalLen);
     const remaining = Math.max(0, totalLen - findAlong);
     const destRevealM = cfg().destinationRevealRemainingM ?? 8;
@@ -522,27 +667,45 @@
       return group;
     }
 
+    // Window on the rounded path, measured from the user's position: start a little
+    // ahead (the spawn window's pass/lead gap), end drawDistanceM ahead. A bend shows
+    // only once its marks fall inside this window.
+    const tp = spawnApi().trailPathConfig(cfg());
+    const userS = spawnApi().pathSAtU(path, findAlong);
+    const here = spawnApi().pathPointAtS(path, Math.min(userS, path.totalS));
+    userRouteDirection = here && Number.isFinite(here.dirX) && Number.isFinite(here.dirZ) ? { x: here.dirX, z: here.dirZ } : null;
+    const fromS = userS + Math.max(0, density.spawnFrom - findAlong);
+    const toS = Math.min(path.totalS - 0.2, userS + tp.drawDistanceM);
+    const raw = [];
+    if (density.canSpawn !== false) {
+      for (const mark of allMarks) {
+        if (mark < fromS - 1e-9) continue;
+        if (mark > toS + 1e-9) break;
+        raw.push(placementAtS(path, mark, floorY));
+      }
+    }
+    // Arrows on different legs of a tight hairpin must not overlap; neighbours along
+    // the path are spaced by construction and are exempt.
     const occupy = window.FplacesIncrementalPathSpawn?.occupyTrailSlots;
-    const raw = placementsAtMarks(
-      points,
-      density.candidates?.length ? density.candidates : density.marks,
-      floorY,
-    );
-    const minSep = density.minSeparationM ?? 1;
     const desired = occupy
-      ? occupy(raw, density.maxVisible, minSep)
-      : raw.slice(0, density.maxVisible);
+      ? occupy(raw, tp.maxChevrons, tp.chevronWidthM, {
+          neighbourAlongM: tp.straightSpacingM * 2.5,
+          neighbourMinSepM: tp.bendSpacingM * 0.5,
+        })
+      : raw.slice(0, tp.maxChevrons);
 
-    reconcileTrail(THREE, group, desired, density);
+    reconcileTrail(THREE, group, desired);
+    styleTrailStart(THREE, group);
 
     DBG?.logThrottled?.(
       "IncrementalPath",
       "Trail slots reconciled",
       {
         alongM: round2(findAlong),
-        marks: (density.marks || []).map(round2),
+        fromS: round2(fromS),
+        toS: round2(toS),
         visible: group.children.length,
-        maxVisible: density.maxVisible,
+        maxChevrons: tp.maxChevrons,
         remaining: round2(density.remaining),
       },
       800,

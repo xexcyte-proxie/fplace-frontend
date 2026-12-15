@@ -6,7 +6,7 @@
 
   window.FPLACES_AR_CONFIG = {
     /** Bumped when AR camera/SLAM boot changes - check console on load. */
-    buildId: "20261201-obstacle-occlusion-v1",
+    buildId: "20261209-android-feed-v1",
     xrMode: "auto",
     arrowDistanceM: 2.5,
     showPathInWorld: true,
@@ -21,21 +21,43 @@
     usePathRibbon: false,
     /** Red current-position pin - off; trail chevrons + HUD carry guidance. */
     showLeadingLocationMarker: false,
-    /** Trail appearance: meters in the existing SLAM frame, local forward -Z. */
-    trailArrowWidthM: 0.75,
-    trailArrowLengthM: 0.6,
-    trailArrowDepthM: 0.018,
-    trailArrowColor: 0x14b8a6,
-    trailArrowEdgeColor: 0x0d9488,
+    /**
+     * Shape of the AR trail (metres in the SLAM frame; chevron forward is -Z).
+     * The route's corners become arcs, chevrons are spaced along the rounded path
+     * from the user's position up to drawDistanceM ahead, each one turned along the
+     * path at its own point, and far ones tilted toward the camera.
+     */
+    trailPath: {
+      filletRadiusM: 2, // Corner arc radius (wide sweep, like a hand-drawn path); smaller where a neighbouring segment is short (never past half of it).
+      maxFilletTurnDeg: 150, // Sharper turns (U-turns) keep their corner.
+      straightSpacingM: 0.9, // Chevron spacing on straight runs.
+      bendSpacingM: 0.9, // Chevron spacing on corner arcs (at least chevronWidthM, so they never overlap).
+      drawDistanceM: 10, // Path drawn this far ahead of the user.
+      maxTiltDeg: 0, // Lean far chevrons back toward the camera (0 = flat on the floor, like floor paint).
+      tiltFullM: 6, // ...reaching maxTiltDeg this far away.
+      sideTiltDeg: 90, // Chevrons seen broadside (the leg past a turn) stand fully upright, like signs: >>>>
+      sideOnFromDeg: 50, // Stand up where the route has turned this far from the user's direction...
+      sideOnFullDeg: 60, // ...fully upright from here (short in-between: half-raised ones look twisted).
+      sideViewFromDeg: 25, // ...and only while seen broadside: end-on or oblique ones (slivers, overlaps)
+      sideViewFullDeg: 40, // lie flat below sideViewFromDeg, stand fully from sideViewFullDeg.
+      sideTiltFromM: 1.5, // Only from this far away (chevrons near the user stay flat on the floor),
+      sideTiltFullM: 4, // fully from here.
+      maxChevrons: 32, // Most chevrons shown at once; also the size of the reusable mesh pool.
+      chevronWidthM: 0.7,
+      chevronLengthM: 0.4, // At most bendSpacingM, so chevrons in a bend do not overlap.
+    },
+    trailArrowDepthM: 0.04, // Visible 3D edge.
+    trailArrowColor: 0x22e5f0, // Bright cyan face.
+    trailArrowEdgeColor: 0x0e8f99, // Darker cyan sides, so the thickness reads.
+    trailOutline: true, // Light glowing rim around each chevron's top face.
+    trailOutlineColor: 0xc9fdff,
+    trailOutlineWidthM: 0.03,
+    trailStartTriangle: true, // The piece nearest the user is a solid triangle heading the trail.
     trailArrowOpacity: 0.95,
-    trailArrowScale: 1.3, // XZ: 0.975 m wide × 0.78 m long.
     trailArrowThicknessScale: 1.12, // Preserve the existing rendered thickness.
-    trailTangentSampleM: 0.75,
-    /** Do not blend across corners sharper than this angle. */
-    trailTangentMaxTurnDeg: 35,
     /** Keep fixed positions; fade/hide the whole mesh near the camera, never billboard. */
-    trailMinCameraDepthM: 0.8,
-    trailCameraFadeM: 0.6,
+    trailMinCameraDepthM: 0.35, // Chevrons stay visible close up (fade only right at the lens)...
+    trailCameraFadeM: 0.3,
     trailMembershipStableMs: 180, // Stable slot set before noncritical creation/removal.
     /** The floor is this far below the camera at alignment (phone held at chest height). */
     estimatedCameraHeightM: 1.5,
@@ -52,7 +74,7 @@
     /** Look-ahead for trail arrows; dropped zigzag marks are refilled up to here. */
     incrementalPathHorizonM: 20,
     /** Drop a chevron once the user is this close along the path (meters). */
-    incrementalPathPassM: 0.8,
+    incrementalPathPassM: 0.5,
     /** Refuse a second chevron closer than this in world XZ (meters). */
     incrementalPathMinSeparationM: 1,
     incrementalPathSpacingM: 1.6,
@@ -61,9 +83,9 @@
     nearFieldStartM: 6,
     nearFieldSpacingM: 1.6,
     nearFieldMaxArrows: 6,
-    /** Legacy scale fallback when trailArrowScale is absent. */
+    /** Legacy floor-arrow scale (the trail sizes chevrons with trailPath instead). */
     nearFieldArrowScale: 1,
-    nearFieldLeadGapM: 2,
+    nearFieldLeadGapM: 1,
     /** When remaining path is short, shrink reveal + density instead of dumping a full trail. */
     shortRemainingThresholdM: 12,
     shortRemainingRevealM: 4,
@@ -146,6 +168,11 @@
   const occlusionBuild = params.get("occlusionBuild");
   if (occlusionBuild === "on" || occlusionBuild === "debug" || occlusionBuild === "off") {
     window.FPLACES_AR_CONFIG.personOcclusion = occlusionBuild;
+  }
+
+  // Testing aid from the app's dev build (VITE_AR_FOLLOW_STEPS): see step-follow.js.
+  if (params.get("followSteps") === "1") {
+    window.FPLACES_AR_CONFIG.followSteps = true;
   }
 
   const urlMode = params.get("xrMode");

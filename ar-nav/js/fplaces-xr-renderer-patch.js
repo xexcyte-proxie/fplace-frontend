@@ -99,11 +99,34 @@
     }
   }
 
+  /**
+   * XRExtras' FullWindowCanvas ignores window resizes on phones (it only re-sizes on
+   * rotation). This page runs in an iframe that changes size (preloaded hidden, minimised
+   * picture-in-picture, full screen), so the camera canvas could keep a stale size: the feed
+   * then fills only part of the screen. Clearing its inline width makes FullWindowCanvas'
+   * own per-frame check re-size it for the current window.
+   */
+  let resizeListening = false;
+  function refitCanvasOnResize() {
+    if (resizeListening || typeof window.addEventListener !== 'function') return;
+    resizeListening = true;
+    const refit = () => {
+      const feed = document.getElementById('camerafeed');
+      if (feed && feed.style.width === '100%') feed.style.width = '';
+    };
+    window.addEventListener('resize', refit);
+    window.visualViewport?.addEventListener?.('resize', refit);
+  }
+
   function createRendererPatchModule() {
     let desktopLogged = false;
 
     return {
       name: 'fplaces-renderer-patch',
+
+      onAttach() {
+        refitCanvasOnResize();
+      },
 
       onStart() {
         restoreSlamCanvas();

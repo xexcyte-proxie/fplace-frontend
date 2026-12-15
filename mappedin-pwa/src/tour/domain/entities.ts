@@ -68,9 +68,9 @@ export const PRODUCT_TOUR_STEPS: readonly ProductTourStep[] = [
     id: 'navigate-tab',
     title: 'Navigate',
     body: 'Find places and plan a walking route.',
-    targetSelector: '#nav-map',
-    placement: 'top',
-    surface: 'home',
+    targetSelector: '',
+    placement: 'center',
+    surface: 'map',
     audience: 'any',
   },
   {
@@ -137,10 +137,11 @@ export function stepsForHomeExperience(
   );
 }
 
-const INITIAL_PRODUCT_TOUR_STEP_IDS = ['navigate-tab', 'social-tab'] as const;
+const INITIAL_PRODUCT_TOUR_STEP_IDS = ['social-tab'] as const;
 
 const CONTEXTUAL_PRODUCT_TOUR_STEP_IDS = [
   'ar-map-view',
+  'navigate-tab',
   'try-ar',
   'map-search',
   'social-composer',

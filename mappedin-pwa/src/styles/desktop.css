@@ -203,16 +203,10 @@
     width: fit-content;
     max-width: min(400px, calc(100% - 48px));
     gap: 12px;
-    padding: 14px 18px 14px 14px;
+    padding: 14px 18px;
     border: 1px solid var(--desktop-border);
     border-radius: 14px;
   }
-  .toast-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
-  }
-  .toast-icon-logo { width: 32px; height: 32px; }
   .toast-message {
     font: 500 13px/1.6 var(--brand-sans);
     letter-spacing: 0;

@@ -879,7 +879,6 @@ export class UiRoot {
     return `
       <div class="splash-screen ${isError ? "splash-screen--error" : ""}" role="status">
         <div class="splash-brand">
-          <img class="splash-logo" src="/brand/f-logo-inverse.svg" alt="" width="72" height="72" />
           <h1 class="splash-title">fplaces</h1>
         </div>
         ${

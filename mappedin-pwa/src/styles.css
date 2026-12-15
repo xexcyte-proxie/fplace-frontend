@@ -312,12 +312,6 @@ body,
   padding: 0 28px;
 }
 
-.splash-logo {
-  display: block;
-  width: 72px;
-  height: 72px;
-}
-
 .splash-title {
   margin: 0;
   font-family: var(--brand-serif);
@@ -2281,30 +2275,12 @@ button.is-loading:disabled,
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 12px 16px 12px 12px;
+  padding: 12px 16px;
   border-radius: 20px;
   background: #ffffff;
   color: #15151f;
   box-shadow: 0 10px 28px rgba(21, 21, 31, 0.14);
   pointer-events: none;
-}
-
-.toast-icon {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  overflow: hidden;
-}
-
-.toast-icon-logo {
-  display: block;
-  width: 40px;
-  height: 40px;
-  object-fit: contain;
 }
 
 .toast-message {

@@ -3,6 +3,7 @@ import { RouteGuidedWalk, ROUTE_GUIDED_WALK_SPEED_MPS, type PhysicalWalkMode } f
 import { PositionPipelineAudit, positionDiagnosticsEnabled } from './position-diagnostics';
 import { PhysicalWalkSession, type VenueFix, type SessionOptions } from './session';
 import { PhysicalWalkRecorder } from './recorder';
+import { appDiagnostics, shareAppDiagnostics } from '../../diagnostics/app-diagnostics';
 import { PHYSICAL_WALK_TUNING } from './tuning';
 import { StepDetector, type StepGate } from './step-detector';
 import { displacement } from './transform';
@@ -25,7 +26,8 @@ export interface WalkHost {
 }
 /** Physical-walk orchestration shared by 2D and AR. Timers maintain freshness/time displays, never motion. */
 export class PhysicalWalkNavigation {
-  readonly recorder = new PhysicalWalkRecorder();
+  /** In the app the walk writes into the shared session log; tests get a private one. */
+  readonly recorder = shareAppDiagnostics() ? appDiagnostics : new PhysicalWalkRecorder();
   readonly positionAudit: PositionPipelineAudit | null;
   private session = new PhysicalWalkSession(true, this.recorder);
   private route: RoutePayload | null = null;

@@ -168,29 +168,70 @@
   // Shared for the document lifetime, like the legacy geometry cache. Each
   // instance owns one material because spawn/near-camera fades are independent.
   let trailGeometry = null;
+  let startGeometry = null;
+  let trailOutlineGeometry = null;
+  let startOutlineGeometry = null;
 
-  function ensureTrailGeometry(THREE) {
-    if (trailGeometry) return trailGeometry;
+  function trailShapeSize() {
     const c = window.FPLACES_AR_CONFIG || {};
-    const halfWidth = (c.trailArrowWidthM ?? 0.75) / 2;
-    const length = c.trailArrowLengthM ?? 0.6;
+    // Size lives with the rest of the trail shape in FPLACES_AR_CONFIG.trailPath.
+    return { halfWidth: (c.trailPath?.chevronWidthM ?? 0.55) / 2, length: c.trailPath?.chevronLengthM ?? 0.3 };
+  }
+
+  /** Outline of the floor chevron (x across, y forward; the tip is at y = length). */
+  function chevronPoints() {
+    const { halfWidth, length } = trailShapeSize();
+    return [[-halfWidth, 0], [0, length], [halfWidth, 0], [halfWidth * 0.52, 0], [0, length * 0.5], [-halfWidth * 0.52, 0]];
+  }
+
+  /** Solid triangle that heads the trail, as wide as a chevron. */
+  function startPoints() {
+    const { halfWidth, length } = trailShapeSize();
+    return [[-halfWidth, 0], [0, Math.max(length, halfWidth * 1.5)], [halfWidth, 0]];
+  }
+
+  /** Polygon grown (d > 0) or shrunk (d < 0) by d along its edge normals (mitred, capped). */
+  function offsetPolygon(points, d) {
+    const n = points.length;
+    let area = 0;
+    for (let i = 0; i < n; i++) {
+      const [x1, y1] = points[i], [x2, y2] = points[(i + 1) % n];
+      area += x1 * y2 - x2 * y1;
+    }
+    const sign = area > 0 ? 1 : -1;
+    const normal = (a, b) => {
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy) || 1;
+      return [sign * dy / len, -sign * dx / len];
+    };
+    return points.map((p, i) => {
+      const n1 = normal(points[(i + n - 1) % n], p), n2 = normal(p, points[(i + 1) % n]);
+      let mx = n1[0] + n2[0], my = n1[1] + n2[1];
+      const ml = Math.hypot(mx, my) || 1;
+      mx /= ml; my /= ml;
+      const cos = Math.max(0.34, mx * n1[0] + my * n1[1]); // cap sharp spikes at ~3x
+      return [p[0] + mx * d / cos, p[1] + my * d / cos];
+    });
+  }
+
+  function shapeFrom(THREE, points) {
     const shape = new THREE.Shape();
-    shape.moveTo(-halfWidth, 0);
-    shape.lineTo(0, length);
-    shape.lineTo(halfWidth, 0);
-    shape.lineTo(halfWidth * 0.52, 0);
-    shape.lineTo(0, length * 0.5);
-    shape.lineTo(-halfWidth * 0.52, 0);
+    points.forEach(([x, y], i) => (i ? shape.lineTo(x, y) : shape.moveTo(x, y)));
     shape.closePath();
-    trailGeometry = new THREE.ExtrudeGeometry(shape, {
+    return shape;
+  }
+
+  /** Extruded chevron/triangle: bright face, darker side walls so the thickness reads. */
+  function buildTrailGeometry(THREE, points) {
+    const c = window.FPLACES_AR_CONFIG || {};
+    const geometry = new THREE.ExtrudeGeometry(shapeFrom(THREE, points), {
       depth: c.trailArrowDepthM ?? 0.018,
       bevelEnabled: false,
       steps: 1,
       curveSegments: 1,
     });
-    trailGeometry.rotateX(-Math.PI / 2);
+    geometry.rotateX(-Math.PI / 2);
     // Color the side walls without a second mesh or material submission.
-    const normals = trailGeometry.getAttribute("normal");
+    const normals = geometry.getAttribute("normal");
     const primary = new THREE.Color(c.trailArrowColor ?? TEAL);
     const edge = new THREE.Color(c.trailArrowEdgeColor ?? TEAL_EDGE);
     const colors = new Float32Array(normals.count * 3);
@@ -198,12 +239,40 @@
       const color = Math.abs(normals.getY(i)) > 0.9 ? primary : edge;
       color.toArray(colors, i * 3);
     }
-    trailGeometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-    trailGeometry.clearGroups();
-    return trailGeometry;
+    geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    geometry.clearGroups();
+    return geometry;
+  }
+
+  /** Thin light rim straddling the top face's edge: the glowing outline. */
+  function buildOutlineGeometry(THREE, points) {
+    const c = window.FPLACES_AR_CONFIG || {};
+    const half = Math.max(0.002, (c.trailOutlineWidthM ?? 0.03) / 2);
+    const shape = shapeFrom(THREE, offsetPolygon(points, half));
+    const hole = new (THREE.Path || THREE.Shape)();
+    offsetPolygon(points, -half).forEach(([x, y], i) => (i ? hole.lineTo(x, y) : hole.moveTo(x, y)));
+    hole.closePath?.();
+    shape.holes.push(hole);
+    const geometry = new THREE.ExtrudeGeometry(shape, { depth: 0.003, bevelEnabled: false, steps: 1, curveSegments: 1 });
+    geometry.rotateX(-Math.PI / 2);
+    return geometry;
+  }
+
+  function ensureTrailGeometry(THREE) {
+    return trailGeometry || (trailGeometry = buildTrailGeometry(THREE, chevronPoints()));
+  }
+
+  function ensureStartGeometry(THREE) {
+    return startGeometry || (startGeometry = buildTrailGeometry(THREE, startPoints()));
+  }
+
+  function ensureOutlineGeometry(THREE, kind) {
+    if (kind === "start") return startOutlineGeometry || (startOutlineGeometry = buildOutlineGeometry(THREE, startPoints()));
+    return trailOutlineGeometry || (trailOutlineGeometry = buildOutlineGeometry(THREE, chevronPoints()));
   }
 
   function createArrowInstance(THREE, opacity, scale) {
+    const cfg = window.FPLACES_AR_CONFIG || {};
     const group = new THREE.Group();
     const material = new THREE.MeshBasicMaterial({
       vertexColors: true,
@@ -215,10 +284,38 @@
     });
     const body = new THREE.Mesh(ensureTrailGeometry(THREE), material);
     body.renderOrder = 512;
+    body.userData.shape = "chevron";
+    if (cfg.trailOutline !== false) {
+      const outline = new THREE.Mesh(ensureOutlineGeometry(THREE, "chevron"), new THREE.MeshBasicMaterial({
+        color: cfg.trailOutlineColor ?? 0xc9fdff,
+        transparent: true,
+        opacity,
+        depthTest: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }));
+      // Just above the top face, so the rim is never hidden by it.
+      outline.position.y = (cfg.trailArrowDepthM ?? 0.018) + 0.001;
+      outline.renderOrder = 513;
+      outline.userData.trailOutline = true;
+      body.add(outline);
+    }
     group.add(body);
-    group.scale.set(scale, (window.FPLACES_AR_CONFIG || {}).trailArrowThicknessScale ?? scale, scale);
+    group.scale.set(scale, cfg.trailArrowThicknessScale ?? scale, scale);
     group.userData.kind = "straight";
     return group;
+  }
+
+  /** Switch a trail mesh between the chevron and the start triangle (shared geometries). */
+  function styleTrailSegment(THREE, mesh, kind) {
+    const body = mesh?.children?.[0];
+    const shape = kind === "start" ? "start" : "chevron";
+    // Only plain trail chevrons (turn arrows and markers keep their own meshes).
+    if (!body || !body.userData.shape || body.userData.shape === shape) return;
+    body.geometry = shape === "start" ? ensureStartGeometry(THREE) : ensureTrailGeometry(THREE);
+    const outline = body.children?.find((child) => child.userData?.trailOutline);
+    if (outline) outline.geometry = ensureOutlineGeometry(THREE, shape);
+    body.userData.shape = shape;
   }
 
   function leadingArrowScale() {
@@ -1018,6 +1115,7 @@
     updateLeadingArrow,
     ensureLeadingArrow,
     createTrailSegment,
+    styleTrailSegment,
     disposeFloorArrows,
     disposePathTrail,
     disposeLeadingArrow,

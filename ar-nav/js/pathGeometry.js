@@ -87,7 +87,10 @@
     lastLeadingUpdateAt = 0;
 
     window.FplacesFloorArrows?.disposeFloorArrows?.(scene);
-    window.FplacesIncrementalPath?.dispose?.(scene, reason);
+    // Leaving AR disposes; every other rebuild (re-align, route moved, new section)
+    // recycles the trail meshes so their shaders are not recompiled.
+    if (reason === "detach" || reason === "dispose") window.FplacesIncrementalPath?.dispose?.(scene, reason);
+    else window.FplacesIncrementalPath?.reset?.(scene, reason, { recycle: true });
 
     disposeTurnMarkers(scene);
   }

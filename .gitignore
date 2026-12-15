@@ -33,3 +33,6 @@ mappedin-pwa/dev-dist/
 *.7z
 
 .vercel/
+
+# Local copies of Netlify deploys (recovery reference, not source)
+netlify-deploys/

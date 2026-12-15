@@ -4,16 +4,14 @@ import { setArArrivalPresentation } from "../position/ar-pip-shell";
 import { mountPositionOverlay } from "../position/physical-walk/position-overlay";
 import { physicalWalkEnabled } from "../position/physical-walk/session";
 import { PhysicalWalkNavigation } from "../position/physical-walk/navigation";
-import {
-  mountWalkLogOverlay,
-  walkLogOverlayEnabled,
-} from "../position/physical-walk/log-overlay";
 import { mountPhysicalWalkControls } from "../position/physical-walk/controls";
 import { recordLocationDiagnostic } from "../location/domain/location-diagnostics";
 import { show3dMap } from "@mappedin/mappedin-js";
 import type { MapData, MapView } from "@mappedin/mappedin-js";
 
 import { appConfig } from "../config";
+import { prefetchArEngine } from "../ar/engine-prefetch";
+import { appEvent } from "../diagnostics/app-diagnostics";
 import { isHeadingOnlyPositionFix } from "../position/domain/heading-only-frame";
 import { FloorOrchestrator } from "../position/debug/floorOrchestrator";
 import { positionTelemetry } from "../position/debug/telemetryLogger";
@@ -350,7 +348,6 @@ export class MapApp {
   private lastPhysicalArSyncAt = 0;
   private removePositionOverlay: (() => void) | null = null;
   private removePhysicalWalkControls: (() => void) | null = null;
-  private removeWalkLogOverlay: (() => void) | null = null;
   private routePlanner: RoutePlanner | null = null;
   private blueDotService: BlueDotService | null = null;
   private positionProvider: PositionProvider | null = null;
@@ -735,6 +732,8 @@ export class MapApp {
       return;
     }
 
+    // Signed-in users are likely to open AR: warm its engine in the background.
+    if (hasStoredAuthTokens()) void prefetchArEngine();
     const returning =
       loadReturningSession() ?? this.inferReturningSessionFromLocalAuth();
     const destination = resolveStartupDestination({
@@ -1022,8 +1021,12 @@ export class MapApp {
         });
       }
 
+      const loadStartedAt = performance.now();
       const mapCredentials = await resolveMappedinMapCredentials(request);
       if (generation !== this.mapLoadGeneration) return;
+      appEvent("map.credentials", {
+        durationMs: Math.round(performance.now() - loadStartedAt),
+      });
       const resolved = await resolveMapData({
         ...toGetMapDataAuth(mapCredentials),
         mapId: mapCredentials.mapId,
@@ -1032,6 +1035,10 @@ export class MapApp {
       });
       if (generation !== this.mapLoadGeneration) return;
       this.mapData = resolved.mapData;
+      appEvent("map.data", {
+        cached: resolved.fromCache,
+        durationMs: Math.round(performance.now() - loadStartedAt),
+      });
 
       this.store.patch({
         loadingMessage: resolved.fromCache
@@ -1054,6 +1061,9 @@ export class MapApp {
         return;
       }
       this.mapView = mapView;
+      appEvent("map.3d-ready", {
+        durationMs: Math.round(performance.now() - loadStartedAt),
+      });
       this.loadedVenueMapId = mapCredentials.mapId;
       this.loadedMapKey = venueMapLoadKey({
         mapId: mapCredentials.mapId,
@@ -1717,7 +1727,7 @@ export class MapApp {
       navigateView: "map",
       homeVenueSearchQuery: "",
     });
-    this.maybeShowContextualProductTour("map-search");
+    this.showMapArrivalTips();
   }
 
   private async waitForMapReadyThenEnterNavigate(): Promise<void> {
@@ -1735,7 +1745,7 @@ export class MapApp {
       navigateView: "map",
       homeVenueSearchQuery: "",
     });
-    this.maybeShowContextualProductTour("map-search");
+    this.showMapArrivalTips();
   }
 
   private async retryMapLoadThenEnterNavigate(): Promise<void> {
@@ -2625,6 +2635,12 @@ export class MapApp {
     return ids.length ? productTourStepsByIds(ids) : initialProductTourSteps();
   }
 
+  /** On reaching the map: the Navigate tip first, then (once dismissed) map search. */
+  private showMapArrivalTips(): void {
+    this.maybeShowContextualProductTour("navigate-tab") ||
+      this.maybeShowContextualProductTour("map-search");
+  }
+
   maybeShowContextualProductTour(stepId: string): boolean {
     const state = this.store.get();
     const step = contextualProductTourStep(stepId);
@@ -2683,6 +2699,14 @@ export class MapApp {
         ],
       });
       this.dismissProductTourOverlay();
+      const after = this.store.get();
+      if (
+        activeStepIds[0] === "navigate-tab" &&
+        after.activeTab === "map" &&
+        after.navigateView === "map"
+      ) {
+        this.maybeShowContextualProductTour("map-search");
+      }
       return;
     }
 
@@ -5237,6 +5261,8 @@ export class MapApp {
 
   private persistSessionUser(user: RegisteredUser): void {
     storeAuthUser(user);
+    appEvent("auth.signed-in");
+    void prefetchArEngine();
   }
 
   private async refreshProfileQuietly(
@@ -7205,6 +7231,7 @@ export class MapApp {
   }
 
   async openAr(): Promise<void> {
+    appEvent("ar.open-requested");
     if (isDesktopArDevice()) {
       this.showToast(AR_MOBILE_MESSAGE);
       return;
@@ -7524,8 +7551,11 @@ export class MapApp {
     controller?.positionAudit?.dispose();
     this.removePhysicalWalkControls?.();
     this.removePhysicalWalkControls = null;
-    this.removeWalkLogOverlay?.();
-    this.removeWalkLogOverlay = null;
+  }
+
+  /** The running physical-walk controller, if any (read by the diagnostics overlay). */
+  get currentPhysicalWalk(): PhysicalWalkNavigation | null {
+    return this.physicalWalk;
   }
 
   private installPhysicalWalk(): void {
@@ -7665,8 +7695,6 @@ export class MapApp {
         },
       );
     }
-    if (walkLogOverlayEnabled())
-      this.removeWalkLogOverlay = mountWalkLogOverlay(controller);
     this.removePhysicalWalkControls = mountPhysicalWalkControls(
       controller,
       () => this.startPhysicalWalkDemo(),

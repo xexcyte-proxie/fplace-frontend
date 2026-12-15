@@ -28,7 +28,14 @@ const FIELDS = new Set(['navigationAuthority', 'simulationSequence', 'mode', 'bu
   'label', 'nextLabel', 'stepIndex', 'distanceToNextMeters', 'positionReliable',
   // AR alignment (ar.alignment / ar.metrics).
   'blocker', 'routeBearingDeg', 'rawYawDeg', 'anchorRevision', 'facingDeltaDeg', 'facingRoute', 'arrowsMissing',
-  'headingDeg', 'targetBearingDeg', 'floorMethod', 'cameraHeightM', 'recoveredAfterMs', 'jumpM', 'gapMs']);
+  'headingDeg', 'targetBearingDeg', 'floorMethod', 'cameraHeightM', 'recoveredAfterMs', 'jumpM', 'gapMs',
+  // AR trail tilt and person-occlusion health (ar.metrics).
+  'arrowMaxTiltDeg', 'occlusionStatus', 'occlusionDelegate', 'occlusionError', 'occlusionInferMs', 'occlusionRoundTripMs',
+  'occlusionMasksPerSec', 'occlusionCoverage', 'occlusionSeen', 'occlusionIgnored',
+  // App-wide diagnostics: state changes, page timing and network.
+  'sinceStartMs', 'field', 'value', 'previous', 'name', 'type', 'path', 'method', 'httpStatus',
+  'ttfbMs', 'domContentLoadedMs', 'loadMs', 'fcpMs', 'lcpMs', 'transferKb', 'cached', 'initiator',
+  'standalone', 'effectiveType', 'downlinkMbps', 'outcome']);
 for (const key of [...Object.keys(PHYSICAL_WALK_TUNING.movement), ...Object.keys(PHYSICAL_WALK_TUNING.interpolation)]) FIELDS.add(key);
 for (const role of ['raw', 'accepted', 'interpolated', 'sdk', 'model', 'candidate', 'projected', 'anchor', 'routeStart', 'green', 'lastDrawn', 'animationStart', 'callback']) {
   FIELDS.add(`${role}Latitude`); FIELDS.add(`${role}Longitude`);
@@ -58,6 +65,8 @@ export class PhysicalWalkRecorder {
   }
   latest(count: number): DiagnosticEvent[] { return this.events.slice(-count); }
   clear(): void { this.events = []; this.counts = {}; this.dropped = 0; this.suppressed = 0; this.recent.clear(); }
+  /** Count a high-volume event (for example a fast successful request) without storing it. */
+  count(type: string): void { this.counts[type] = (this.counts[type] ?? 0) + 1; }
   constructor(private readonly capacity = 5000) {
     if (!Number.isInteger(capacity) || capacity < 1) throw new Error('Invalid recorder capacity');
   }
@@ -104,8 +113,17 @@ export class PhysicalWalkRecorder {
       motionApi: typeof DeviceMotionEvent !== 'undefined', secureContext: typeof isSecureContext === 'boolean' ? isSecureContext : null,
     };
     const first = this.events[0]?.at;
-    return JSON.stringify({ schemaVersion: 2, mode: 'physical-faithful', generatedAt: new Date().toISOString(),
-      firstEventAt: first == null ? null : new Date(first).toISOString(), environment: env, current: context,
+    // The 15 longest waits in the log: timed operations, plus how long the app sat
+    // in a busy state (a field that was true or "loading" before it changed).
+    const slowest = this.events
+      .filter(event => typeof event.data.durationMs === 'number'
+        && (event.type !== 'app.state' || event.data.previous === true || event.data.previous === 'loading'))
+      .sort((a, b) => (b.data.durationMs as number) - (a.data.durationMs as number))
+      .slice(0, 15)
+      .map(event => ({ type: event.type, durationMs: event.data.durationMs, field: event.data.field,
+        path: event.data.path, sequence: event.sequence }));
+    return JSON.stringify({ schemaVersion: 3, mode: 'physical-faithful', generatedAt: new Date().toISOString(),
+      firstEventAt: first == null ? null : new Date(first).toISOString(), environment: env, current: context, slowest,
       privacy: { physicalCoordinates: 'omitted', relativeMovement: 'included' },
       droppedEvents: this.dropped, suppressedRepetitiveEvents: this.suppressed, eventCounts: this.counts, events: this.events }, null, 2);
   }
@@ -119,7 +137,7 @@ export class PhysicalWalkRecorder {
   download(): void {
     const url = URL.createObjectURL(new Blob([this.report()], { type: 'application/json' }));
     const link = document.createElement('a');
-    link.href = url; link.download = 'physical-walk-diagnostics.json';
+    link.href = url; link.download = 'fplaces-diagnostics.json';
     document.body.appendChild(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
