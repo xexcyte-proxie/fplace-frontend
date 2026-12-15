@@ -1,5 +1,6 @@
 :root {
-  color-scheme: light;
+  /* Light theme only. "only" also stops browsers force-darkening the app. */
+  color-scheme: only light;
   /* Brand palette — see src/brand-colors.ts for when to use each. */
   --brand-orange: #e07932; /* Logo, brand surfaces, buttons, icons. */
   --brand-orange-rgb: 224 121 50; /* For tints: rgb(var(--brand-orange-rgb) / 0.12). */
