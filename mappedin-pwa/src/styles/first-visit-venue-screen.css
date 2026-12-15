@@ -1,6 +1,6 @@
 /* First time at the venue - Navigate home experience */
 .first-visit-venue-screen {
-  --fv-orange: #e07932;
+  --fv-orange: var(--brand-orange);
   --fv-teal: #1a6b68;
   --fv-teal-deep: #155e5c;
   --fv-sheet: #f3f1ed;
@@ -293,7 +293,7 @@
 
 .first-visit-post-tag--food {
   background: #ffedd5;
-  color: #c2410c;
+  color: var(--brand-orange-ink);
 }
 
 .first-visit-post-tag--vibe {
@@ -351,7 +351,7 @@
 }
 
 .first-visit-post-meta.is-upvoted {
-  color: var(--fv-orange);
+  color: var(--brand-orange-ink);
 }
 
 .first-visit-post-meta svg {

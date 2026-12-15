@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from '../brand-colors';
 import type { SocialCategory, SocialPost } from '../types';
 
 export const SOCIAL_VENUE = {
@@ -12,7 +13,7 @@ export const SOCIAL_CATEGORIES: Array<{
 }> = [
   { id: 'all', label: 'All' },
   { id: 'lines', label: 'Lines & Crowds', dotColor: '#3b82f6' },
-  { id: 'food', label: 'Food & Drinks', dotColor: '#f97316' },
+  { id: 'food', label: 'Food & Drinks', dotColor: BRAND_COLORS.orange },
   { id: 'vibe', label: 'Fan Vibe', dotColor: '#ef4444' },
 ];
 
@@ -20,7 +21,7 @@ export const SOCIAL_LOCATIONS = [
   { id: 'section-114', label: 'Section 114', postCount: 38, countColor: '#ef4444' },
   { id: 'section-118', label: 'Section 118', postCount: 52, countColor: '#ef4444' },
   { id: 'section-104', label: 'Section 104', postCount: 18, countColor: '#ef4444' },
-  { id: 'food-court', label: 'Food Court', postCount: 22, countColor: '#f97316' },
+  { id: 'food-court', label: 'Food Court', postCount: 22, countColor: BRAND_COLORS.orange },
   { id: 'gate-a', label: 'Gate A', postCount: 4, countColor: '#8e8e93' },
 ] as const;
 

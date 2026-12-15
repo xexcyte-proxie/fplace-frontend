@@ -13,11 +13,11 @@
   --sm-map-line: rgba(21, 21, 31, 0.06);
 
   /* Category accents (matches social feed / app tokens) */
-  --sm-vibe: #c2410c;
+  --sm-vibe: var(--brand-orange-ink);
   --sm-lines: #3a5ba0;
-  --sm-food: #e07932;
-  --sm-live: #e07932;
-  --sm-trending: #e07932;
+  --sm-food: var(--brand-orange);
+  --sm-live: var(--brand-orange);
+  --sm-trending: var(--brand-orange);
   --sm-new: #3a5ba0;
   --sm-viewed: #c7cad1;
 
@@ -405,7 +405,7 @@
 }
 
 .social-map-marker--food {
-  --sm-halo-tint: #fed7aa;
+  --sm-halo-tint: var(--brand-orange-tint);
   --sm-status-color: var(--sm-food);
   --sm-secondary-color: var(--sm-food);
 }
@@ -441,7 +441,7 @@
 
 /* Live / active */
 .social-map-marker--live {
-  --sm-halo-tint: #fed7aa;
+  --sm-halo-tint: var(--brand-orange-tint);
   --sm-status-color: var(--sm-live);
   --sm-secondary-color: var(--sm-live);
 }
@@ -471,7 +471,7 @@
 }
 
 .social-map-marker--heat-medium {
-  --sm-halo-tint: #fed7aa;
+  --sm-halo-tint: var(--brand-orange-tint);
   --sm-status-color: var(--sm-heat-medium);
   --sm-secondary-color: var(--sm-heat-medium);
 }

@@ -111,7 +111,7 @@
   cursor: pointer;
   transition: background 150ms ease, transform 150ms ease;
 }
-.arrival-dialog-ok:hover { background: #d96f28; }
+.arrival-dialog-ok:hover { background: var(--brand-orange-pressed, #c7631e); }
 .arrival-dialog-ok:active { transform: scale(.985); }
 .arrival-dialog-ok:focus-visible { outline: 3px solid #156068; outline-offset: 4px; }
 @keyframes arrival-reveal { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }

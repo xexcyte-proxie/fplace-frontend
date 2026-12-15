@@ -305,11 +305,11 @@ html[data-ar-device="desktop"] .ar-desktop-copy { display: inline; }
   .venue-picker-options { flex: 1; min-height: 0; padding: 14px; gap: 10px; overflow-y: auto; overscroll-behavior: contain; }
   .venue-picker-options .venue-select-card { flex-shrink: 0; min-height: 76px; padding: 14px; gap: 10px; border-radius: 12px; }
   .venue-picker-options .venue-select-card:hover:not(:disabled) { background: rgba(21, 21, 31, 0.03); }
-  .venue-picker-options .venue-select-card--selected { background: rgba(224, 122, 51, 0.06); }
+  .venue-picker-options .venue-select-card--selected { background: rgb(var(--brand-orange-rgb) / 0.06); }
   .venue-picker-options .venue-select-card-title { font-family: var(--brand-sans); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
   .venue-picker-options .venue-select-card-subtitle { margin-top: 2px; font-size: 11px; line-height: 1.5; }
   .venue-picker-options .venue-select-card-icon, .venue-picker-options .venue-select-gate-badge { width: 34px; height: 34px; border-radius: 10px; font-size: 12px; }
-  .venue-picker-options .venue-select-card--selected .venue-select-card-icon, .venue-picker-options .venue-select-card--selected .venue-select-gate-badge { background: rgba(224, 122, 51, 0.12); color: var(--brand-orange); }
+  .venue-picker-options .venue-select-card--selected .venue-select-card-icon, .venue-picker-options .venue-select-card--selected .venue-select-gate-badge { background: rgb(var(--brand-orange-rgb) / 0.12); color: var(--brand-orange-ink); }
   .venue-picker-options .venue-select-card--selected .venue-select-card-check { color: var(--brand-orange); }
   .venue-picker-column--waiting { background: rgba(255, 255, 255, 0.45); border-style: dashed; }
   .venue-picker-column--waiting .venue-picker-step { color: var(--bottom-nav-inactive); }

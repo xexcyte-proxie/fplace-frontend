@@ -9,8 +9,8 @@
   --vf-card-radius: 16px;
   --vf-accent-blue: #3a5ba0;
   --vf-accent-green: #2e9e68;
-  --vf-brand-orange: #e07932;
-  --vf-hype-orange: #c2410c;
+  --vf-brand-orange: var(--brand-orange);
+  --vf-hype-orange: var(--brand-orange-ink);
   --vf-hype-bg: #ffedd5;
   --vf-help-red: #c81e1e;
   --vf-help-bg: #fde8e8;
@@ -245,7 +245,7 @@
 
 .venue-feed-live-dot--pending {
   background: var(--vf-brand-orange);
-  box-shadow: 0 0 0 3px rgba(224, 122, 51, 0.18);
+  box-shadow: 0 0 0 3px rgb(var(--brand-orange-rgb) / 0.18);
   animation: venue-feed-live-pulse 1.4s ease-in-out infinite;
 }
 
@@ -273,7 +273,7 @@
   border: none;
   background: none;
   padding: 4px 6px;
-  color: var(--vf-brand-orange);
+  color: var(--brand-orange-ink);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
@@ -399,10 +399,10 @@
   gap: 8px;
   margin: 0 var(--vf-padding-x) 14px;
   padding: 14px 18px;
-  border: 1px solid rgba(224, 122, 51, 0.28);
+  border: 1px solid rgb(var(--brand-orange-rgb) / 0.28);
   border-radius: 14px;
   background: #fff7ed;
-  color: #9a3412;
+  color: var(--brand-orange-ink);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -530,7 +530,7 @@
 
 .venue-feed-badge--food {
   background: #ffedd5;
-  color: #ea580c;
+  color: var(--brand-orange-ink);
 }
 
 .venue-feed-badge--lines {
@@ -873,7 +873,7 @@
   flex-shrink: 0;
   border: 0;
   border-radius: 14px;
-  background: var(--vf-brand-orange);
+  background: var(--brand-orange);
   color: #ffffff;
   cursor: pointer;
 }

@@ -160,8 +160,8 @@
   width: 52px;
   height: 52px;
   border-radius: 16px;
-  background: rgba(224, 122, 51, 0.2);
-  color: var(--brand-orange, #e07932);
+  background: rgb(var(--brand-orange-rgb) / 0.2);
+  color: var(--brand-orange);
   font-size: 22px;
   flex-shrink: 0;
 }

@@ -1,5 +1,5 @@
 .navigate-hub-screen {
-  --fv-orange: #e07932;
+  --fv-orange: var(--brand-orange);
   --fv-teal: #1a6b68;
   --fv-teal-deep: #155e5c;
   --fv-sheet: #f3f1ed;
@@ -56,10 +56,10 @@
 }
 
 .navigate-hub-screen .first-visit-action--discover {
-  background: var(--brand-orange, #e07932);
+  background: var(--brand-orange);
   border-color: rgba(255, 255, 255, 0.2);
   color: #ffffff;
-  box-shadow: 0 10px 22px rgba(224, 122, 51, 0.22);
+  box-shadow: 0 10px 22px rgb(var(--brand-orange-rgb) / 0.22);
 }
 
 .navigate-hub-screen .first-visit-action--discover .first-visit-action-icon {
@@ -94,7 +94,7 @@
 }
 
 .navigate-stage-card--warning {
-  border-color: rgba(224, 122, 51, 0.38);
+  border-color: rgb(var(--brand-orange-rgb) / 0.38);
 }
 
 .navigate-stage-label {
@@ -181,7 +181,7 @@
   margin-left: 6px;
   border-radius: 999px;
   background: var(--brand-orange);
-  box-shadow: 0 0 0 4px rgba(224, 122, 51, 0.14);
+  box-shadow: 0 0 0 4px rgb(var(--brand-orange-rgb) / 0.14);
 }
 
 .navigate-destination-copy {

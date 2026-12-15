@@ -20,7 +20,7 @@
   z-index: 81;
   pointer-events: none;
   box-shadow: 0 0 0 9999px rgba(21, 21, 31, 0.58);
-  outline: 2px solid #e07932;
+  outline: 2px solid var(--brand-orange);
   outline-offset: 0;
   background: transparent;
   transition:

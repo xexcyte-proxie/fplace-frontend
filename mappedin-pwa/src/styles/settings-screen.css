@@ -13,7 +13,7 @@
   --settings-danger-muted: #d46a6a;
   --settings-danger-bg: #fde8e8;
   --settings-toggle-on: #2e9e68;
-  --settings-accent-orange: #e07932;
+  --settings-accent-orange: var(--brand-orange);
   --settings-accent-blue: #3a5ba0;
 
   position: absolute;
@@ -134,7 +134,7 @@
 }
 
 .settings-row-icon--orange {
-  background: rgba(224, 122, 51, 0.14);
+  background: rgb(var(--brand-orange-rgb) / 0.14);
   color: var(--settings-accent-orange);
 }
 
