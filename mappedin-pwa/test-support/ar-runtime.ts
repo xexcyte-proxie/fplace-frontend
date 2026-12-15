@@ -28,6 +28,7 @@ class Group {
 }
 class Shape {
   points: Array<{ x: number; y: number }> = [];
+  holes: Shape[] = [];
   moveTo(x: number, y: number) { this.points.push({ x, y }); }
   lineTo(x: number, y: number) { this.points.push({ x, y }); }
   closePath() {}
@@ -70,7 +71,7 @@ const doubles = {
 };
 const require = createRequire(import.meta.url);
 export const THREE = process.env.FPLACES_TEST_THREE ? require(process.env.FPLACES_TEST_THREE) : doubles;
-export function runtime(overrides: Record<string, number> = {}) {
+export function runtime(overrides: Record<string, unknown> = {}) {
   let time = 1000;
   const context: any = { THREE, performance: { now: () => time }, URLSearchParams, location: { search: '' }, isSecureContext: true };
   context.window = context;
@@ -78,8 +79,12 @@ export function runtime(overrides: Record<string, number> = {}) {
   for (const file of ['config.js', 'js/ar-quaternion-alignment.js', 'js/incremental-path-spawn.js', 'js/world-floor-arrows.js', 'js/incremental-ar-path.js']) {
     vm.runInContext(readFileSync(new URL(`../../ar-nav/${file}`, import.meta.url), 'utf8'), context);
   }
-  // Trail-mechanics fixtures are written on a 2 m grid; the product spacing is
-  // checked separately (see trail-rendering "product spacing").
-  Object.assign(context.FPLACES_AR_CONFIG, { incrementalPathSpacingM: 2, nearFieldSpacingM: 2 }, overrides);
+  // Trail-mechanics fixtures are written on a 2 m grid: chevrons every 2 m from
+  // 2 m to 12 m ahead (six slots). The shipped trail shape is checked separately
+  // (see trail-rendering "shipped trail shape").
+  const { trailPath, ...flat } = overrides as Record<string, any>;
+  const config = context.FPLACES_AR_CONFIG;
+  Object.assign(config, { incrementalPathSpacingM: 2, nearFieldSpacingM: 2 }, flat);
+  config.trailPath = { ...config.trailPath, straightSpacingM: 2, bendSpacingM: 2, drawDistanceM: 12, ...trailPath };
   return { c: context, tick: (ms = 500) => { time += ms; context.FplacesIncrementalPath.updateVisuals(time); } };
 }

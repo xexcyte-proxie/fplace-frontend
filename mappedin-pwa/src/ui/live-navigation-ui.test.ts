@@ -518,13 +518,13 @@ describe('myLocationFabPresentation', () => {
 });
 
 describe('renderToastHtml', () => {
-  it('keeps toast status markup and the map-pin icon', () => {
+  it('keeps toast status markup, text only (no logo)', () => {
     const html = renderToastHtml('You are here.');
     expect(html).toContain('class="toast"');
     expect(html).toContain('role="status"');
     expect(html).toContain('class="toast-message"');
     expect(html).toContain('You are here.');
-    expect(html).toContain('src="/brand/f-logo.svg"');
+    expect(html).not.toContain('<img');
   });
 
   it('escapes toast copy that looks like HTML', () => {

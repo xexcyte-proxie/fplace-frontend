@@ -142,8 +142,13 @@ describe('AR person occlusion', () => {
   it('sends throttled frames to the worker and draws the returned mask in front of the arrows', () => {
     const { api, advance } = loadOcclusion('on');
     const XR8 = { CameraPixelArray: { pipelineModule: vi.fn(() => ({ name: 'camerapixelarray' })) } };
-    const modules = api.pipelineModules(XR8);
+    const pipeline = api.pipelineModules(XR8);
     expect(XR8.CameraPixelArray.pipelineModule).toHaveBeenCalledWith({ luminance: false, maxDimension: 256 });
+    // GL state is saved before the engine's pixel reader runs and restored after it.
+    expect(pipeline.map((m: any) => m.name)).toEqual([
+      'fplaces-gl-state-save', 'camerapixelarray', 'fplaces-gl-state-restore', 'fplaces-person-occlusion',
+    ]);
+    const occlusion = pipeline.find((m: any) => m.name === 'fplaces-person-occlusion');
     const scene = { children: [] as any[], add(o: any) { this.children.push(o); }, getObjectByName: () => null };
     expect(api.attach({ THREE, scene, renderer: { domElement: { width: 200, height: 100 }, capabilities: { isWebGL2: true } } })).toBe(true);
     const occluder = scene.children[0];
@@ -153,15 +158,15 @@ describe('AR person occlusion', () => {
     const worker = FakeWorker.last!;
     expect(worker.posted[0]).toMatchObject({ type: 'init', classes: ['person'] });
     const frame = { rows: 2, cols: 4, rowBytes: 16, pixels: new Uint8Array(32) };
-    modules[1].onProcessCpu({ processGpuResult: { camerapixelarray: frame } });
+    occlusion.onProcessCpu({ processGpuResult: { camerapixelarray: frame } });
     expect(worker.posted).toHaveLength(1); // not ready yet
 
     worker.onmessage!({ data: { type: 'ready', delegate: 'GPU', classes: ['person'] } });
     advance(200);
-    modules[1].onProcessCpu({ processGpuResult: { camerapixelarray: frame } });
+    occlusion.onProcessCpu({ processGpuResult: { camerapixelarray: frame } });
     expect(worker.posted[1]).toMatchObject({ type: 'frame', width: 4, height: 2 });
     advance(200);
-    modules[1].onProcessCpu({ processGpuResult: { camerapixelarray: frame } });
+    occlusion.onProcessCpu({ processGpuResult: { camerapixelarray: frame } });
     expect(worker.posted).toHaveLength(2); // waits for the mask before sending another
 
     const mask = new Uint8Array([255, 0, 0, 0, 0, 0, 0, 0]);
@@ -172,14 +177,14 @@ describe('AR person occlusion', () => {
 
     // A mask over most of the view is treated as a misreading: nothing is hidden.
     advance(200);
-    modules[1].onProcessCpu({ processGpuResult: { camerapixelarray: frame } });
+    occlusion.onProcessCpu({ processGpuResult: { camerapixelarray: frame } });
     const full = new Uint8Array(8).fill(255);
     worker.onmessage!({ data: { type: 'mask', width: 4, height: 2, mask: full.buffer, inferMs: 40, coverage: 1, classes: ['sofa'] } });
     expect(Array.from(occluder.material.uniforms.uMask.value.image.data)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
     expect(api.stats().ignored).toBe(true);
 
     advance(700);
-    modules[1].onUpdate();
+    occlusion.onUpdate();
     expect(occluder.material.uniforms.uActive.value).toBe(0); // stale mask is hidden
   });
 

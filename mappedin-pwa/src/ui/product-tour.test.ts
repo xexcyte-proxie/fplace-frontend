@@ -11,11 +11,11 @@ import { renderProductTour } from './product-tour';
 
 describe('product tour overlay', () => {
   it('renders skip, next, and the first-step copy', () => {
-    const steps = initialProductTourSteps();
+    const steps = [...initialProductTourSteps(), contextualProductTourStep('map-search')!];
     const step = steps[0]!;
     const html = renderProductTour({ step, index: 0, total: steps.length });
 
-    expect(html).toContain('Navigate');
+    expect(html).toContain('Social');
     expect(html).not.toContain('product-tour--center');
     expect(html).toContain('id="product-tour-skip-btn"');
     expect(html).toContain('id="product-tour-next-btn"');
@@ -28,7 +28,7 @@ describe('product tour overlay', () => {
   });
 
   it('uses Got it on the last step and shows Back', () => {
-    const steps = initialProductTourSteps();
+    const steps = [contextualProductTourStep('map-search')!, ...initialProductTourSteps()];
     const last = steps.length - 1;
     const html = renderProductTour({
       step: steps[last]!,

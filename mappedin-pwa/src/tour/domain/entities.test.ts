@@ -51,11 +51,13 @@ describe('product tour steps', () => {
     }
   });
 
-  it('uses only Navigate and Social for the first-launch intro', () => {
-    expect(initialProductTourSteps().map((step) => step.id)).toEqual([
-      'navigate-tab',
-      'social-tab',
-    ]);
+  it('uses only Social for the first-launch intro; Navigate is shown on reaching the map', () => {
+    expect(initialProductTourSteps().map((step) => step.id)).toEqual(['social-tab']);
+    expect(contextualProductTourStep('navigate-tab')).toMatchObject({
+      surface: 'map',
+      placement: 'center',
+      targetSelector: '',
+    });
     expect(productTourStepsByIds(['social-composer']).map((step) => step.id)).toEqual([
       'social-composer',
     ]);

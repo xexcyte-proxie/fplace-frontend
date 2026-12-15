@@ -31,20 +31,28 @@ function setup(config = {}) {
   return { c, scene, camera, nav, advance, extend, events, load };
 }
 
+// The chevron at 6 m leaves once the user is within incrementalPathPassM of it:
+// progress jittering between 5 m and `past` crosses that threshold every sample.
+const passM = runtime().c.FPLACES_AR_CONFIG.incrementalPathPassM as number;
+const past = 6 - passM + .1;
+
 describe('deterministic visibility sequences', () => {
   it('reproduces pre-fix slot oscillation with stabilization disabled', () => {
     const { advance, extend, events } = setup({ trailMembershipStableMs: 0 });
-    for (const along of [5, 5.4, 5, 5.4, 5]) { advance(); extend(along); }
+    for (const along of [5, past, 5, past, 5]) { advance(); extend(along); }
     expect(events('remove').filter((e: any) => e.slot === 'seg:6')).toHaveLength(2);
     expect(events('create').filter((e: any) => e.slot === 'seg:6')).toHaveLength(3);
   });
   it('retains exact identities across threshold jitter, then commits sustained progress', () => {
     const { advance, extend, events } = setup(); const group = extend();
     const initial = [...group.children];
-    for (let i = 0; i < 20; i++) { advance(); extend(i % 2 ? 5 : 5.4); }
+    for (let i = 0; i < 20; i++) { advance(); extend(i % 2 ? 5 : past); }
     expect(group.children).toEqual(initial); expect(events('remove')).toHaveLength(0);
-    advance(); extend(5.4); advance(240); extend(5.4);
-    expect(group.children).not.toContain(initial[0]); expect(group.children[0]).toBe(initial[1]);
+    advance(); extend(past); advance(240); extend(past);
+    // The 6 m chevron leaves the trail (kept hidden in the mesh pool for reuse).
+    expect(group.children.map((a: any) => a.userData.segmentKey)).not.toContain('seg:6');
+    expect(group.children).not.toContain(initial[0]); expect(initial[0].visible).toBe(false);
+    expect(group.children).toContain(initial[1]); expect(initial[1].userData.segmentKey).toBe('seg:8');
     expect(events('remove')).toMatchObject([{ slot: 'seg:6', reason: 'slot-window-change' }]);
   });
   it('replenishes the six-arrow grid along the entire route without rebuilding stable geometry', () => {
@@ -93,20 +101,20 @@ describe('deterministic visibility sequences', () => {
   });
   it('bypasses pending membership immediately on route replacement and recalibration', () => {
     const { c, scene, advance, extend, events } = setup(); const old = extend();
-    advance(); extend(5.4);
-    const replacement = [pt(2, 0), pt(2, -40)]; const next = extend(5.4, replacement);
+    advance(); extend(past);
+    const replacement = [pt(2, 0), pt(2, -40)]; const next = extend(past, replacement);
     expect(next).not.toBe(old); expect(next.children.length).toBeGreaterThan(0);
     c.FplacesIncrementalPath.dispose(scene, 'recalibration');
-    const restored = extend(5.4, replacement, -1);
+    const restored = extend(past, replacement, -1);
     expect(restored.children.every((a: any) => a.position.y === -1)).toBe(true);
     const ids = restored.children.map((a: any) => a.userData.trailInstanceId);
-    advance(240); extend(5.4, replacement, -1);
+    advance(240); extend(past, replacement, -1);
     expect(restored.children.map((a: any) => a.userData.trailInstanceId)).toEqual(ids);
     expect(events('remove').some((e: any) => e.reason === 'recalibration')).toBe(true);
   });
   it('keeps arrival clearing immediate even while a membership change is pending', () => {
     const { advance, extend, events } = setup(); const group = extend();
-    advance(); extend(5.4); extend(39);
+    advance(); extend(past); extend(39);
     expect(group.children).toHaveLength(0);
     expect(events('remove').every((e: any) => e.reason === 'arrival-window')).toBe(true);
   });

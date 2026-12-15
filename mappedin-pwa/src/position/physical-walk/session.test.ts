@@ -101,7 +101,7 @@ describe('physical walk foundation', () => {
     vi.useFakeTimers();
     try {
       await r.copy(); expect(writeText).toHaveBeenCalledWith(r.report());
-      r.download(); expect(link.download).toBe('physical-walk-diagnostics.json');
+      r.download(); expect(link.download).toBe('fplaces-diagnostics.json');
       expect(link.click).toHaveBeenCalledOnce(); vi.runAllTimers();
       expect(revoke).toHaveBeenCalledWith('blob:report');
     } finally { create.mockRestore(); revoke.mockRestore(); vi.useRealTimers(); vi.unstubAllGlobals(); }

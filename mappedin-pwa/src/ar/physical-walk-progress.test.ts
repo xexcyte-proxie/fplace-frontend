@@ -64,9 +64,14 @@ describe('AR displays committed 2D progress and guidance', () => {
   it('updates the existing six-arrow trail from committed metres, preserving fixed spacing and retained meshes', () => {
     const h = setup(); h.update();
     const initial = [...h.trail().children]; expect(initial).toHaveLength(6);
+    const initialMarks = initial.map((m: any) => m.userData.alongM);
     h.walk(4); h.camera.position.z -= 4; h.update(); // walked 4 m north, physically and in 2D
     const next = h.trail().children; expect(next).toHaveLength(6);
-    expect(next).not.toContain(initial[0]); expect(next.some((m: any) => initial.includes(m))).toBe(true);
+    // The passed chevrons leave; the rest keep their meshes (passed meshes are pooled for reuse).
+    const nextMarks = next.map((m: any) => m.userData.alongM);
+    expect(nextMarks).not.toContain(initialMarks[0]);
+    expect(nextMarks[0]).toBeGreaterThan(initialMarks[0]);
+    expect(next.some((m: any) => initial.includes(m))).toBe(true);
     for (let i = 1; i < next.length; i++) {
       const a = next[i - 1].position, b = next[i].position;
       // Consecutive points straddling the right angle have chord <= the 2m arc spacing.
@@ -133,7 +138,15 @@ it('Align Route aligns to the camera at committed progress and restores the trai
   expect(h.c.FplacesAnchorEngine.instance.yawOffsetDeg).toBeCloseTo(15 - 90, 0);
   expect(h.c.FplacesSlamHeading.calibrate).toHaveBeenCalledWith(h.camera, expect.closeTo(90, 0));
   expect(h.snapshot()).toEqual(committed);
-  h.update(); expect(h.trail().children).toHaveLength(6);
+  // The trail comes back ahead of the committed 12 m, on the fixture's 2 m grid, within
+  // the draw window (the rounded corner at 10 m makes the path slightly shorter than the
+  // route, so the window holds five chevrons here rather than six).
+  h.update();
+  const marks = h.trail().children.map((m: any) => m.userData.alongM);
+  expect(marks.length).toBeGreaterThanOrEqual(5);
+  expect(marks[0]).toBe(14);
+  marks.slice(1).forEach((m: number, i: number) => expect(m - marks[i]).toBe(2));
+  expect(marks[marks.length - 1]).toBeLessThanOrEqual(12 + h.c.FPLACES_AR_CONFIG.trailPath.drawDistanceM);
   h.walk(3); h.update(); expect(h.nav.getDisplayAlongPathMeters()).toBe(15); expect(h.engine.progress).toBe(15);
 });
 
