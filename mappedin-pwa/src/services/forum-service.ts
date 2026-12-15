@@ -29,6 +29,10 @@ import type {
   VenueLiveSubscription,
 } from "../forum/domain/entities";
 import { forumRepository } from "../forum/data/forum-repository-impl";
+import { cachedRequest } from "./request-cache";
+
+/** Venues, floors, sections and categories rarely change: reuse them for 5 minutes. */
+const CATALOG_TTL_MS = 5 * 60_000;
 import {
   mergeLocationMessageLists,
   sortLocationMessagesNewestFirst,
@@ -92,7 +96,8 @@ async function collectAllPages<T>(
 }
 
 export async function listAllVenues(): Promise<ForumVenue[]> {
-  return collectAllPages((page) => forumRepository.listVenues(page));
+  return cachedRequest("forum:venues", CATALOG_TTL_MS, () =>
+    collectAllPages((page) => forumRepository.listVenues(page)));
 }
 
 export async function getForumVenue(venueId: number): Promise<ForumVenue> {
@@ -103,11 +108,13 @@ export async function listAllSections(
   venueId: number,
   floorId?: number,
 ): Promise<ForumSection[]> {
-  return collectAllPages((page) => forumRepository.listSections(venueId, floorId, page));
+  return cachedRequest(`forum:sections:${venueId}:${floorId ?? "all"}`, CATALOG_TTL_MS, () =>
+    collectAllPages((page) => forumRepository.listSections(venueId, floorId, page)));
 }
 
 export async function listAllFloors(venueId: number): Promise<ForumFloor[]> {
-  return collectAllPages((page) => forumRepository.listFloors(venueId, page));
+  return cachedRequest(`forum:floors:${venueId}`, CATALOG_TTL_MS, () =>
+    collectAllPages((page) => forumRepository.listFloors(venueId, page)));
 }
 
 export async function getForumSection(
@@ -117,10 +124,9 @@ export async function getForumSection(
 }
 
 export async function listAllCategories(): Promise<ForumCategory[]> {
-  const categories = await collectAllPages((page) =>
-    forumRepository.listCategories(page),
-  );
-  return categories
+  const categories = await cachedRequest("forum:categories", CATALOG_TTL_MS, () =>
+    collectAllPages((page) => forumRepository.listCategories(page)));
+  return [...categories]
     .filter((category) => category.is_active)
     .sort((a, b) => a.order - b.order);
 }

@@ -117,6 +117,7 @@ import {
   validateCurrentGuestAccess,
 } from "./guest-access-service";
 import {
+  prefetchMapsToken,
   resolveMappedinMapCredentials,
   toGetMapDataAuth,
 } from "./maps-service";
@@ -732,8 +733,6 @@ export class MapApp {
       return;
     }
 
-    // Signed-in users are likely to open AR: warm its engine in the background.
-    if (hasStoredAuthTokens()) void prefetchArEngine();
     const returning =
       loadReturningSession() ?? this.inferReturningSessionFromLocalAuth();
     const destination = resolveStartupDestination({
@@ -1064,6 +1063,8 @@ export class MapApp {
       appEvent("map.3d-ready", {
         durationMs: Math.round(performance.now() - loadStartedAt),
       });
+      // Warm the AR engine only now: during startup it competed with the map for bandwidth.
+      if (hasStoredAuthTokens()) void prefetchArEngine({ delayMs: 1500 });
       this.loadedVenueMapId = mapCredentials.mapId;
       this.loadedMapKey = venueMapLoadKey({
         mapId: mapCredentials.mapId,
@@ -3700,6 +3701,17 @@ export class MapApp {
       venueFeedLoading: true,
     });
     try {
+      // Start the independent requests together rather than one after another
+      // (each is ~1 s from Nigeria to the API): feed, profile, map token, map.
+      const feedPromise = loadInitialVenueFeed(venueId);
+      feedPromise.catch(() => { /* Awaited below; avoids an unhandled rejection if an earlier step fails. */ });
+      const profilePromise = state.authUser
+        ? this.refreshProfileQuietly(state.authUser)
+        : Promise.resolve(null);
+      prefetchMapsToken();
+      // The venue's map id is already known: download the map now. The await further
+      // down joins this load (same key) instead of starting a second one.
+      if (venue) void this.ensureMapForSelectedVenue();
       if (!venue) {
         try {
           const fetched = await getForumVenue(venueId);
@@ -3733,7 +3745,7 @@ export class MapApp {
         }));
       }
 
-      const feed = await loadInitialVenueFeed(venueId);
+      const feed = await feedPromise;
       if (sessionGeneration !== this.authSessionGeneration) return;
       const venueFeedPosts = mapForumPostsToVenueFeed(
         feed.results,
@@ -3749,9 +3761,7 @@ export class MapApp {
         saveVenueSelection(user.id, selection);
       }
 
-      const refreshedUser = user
-        ? await this.refreshProfileQuietly(user)
-        : null;
+      const refreshedUser = await profilePromise;
       if (sessionGeneration !== this.authSessionGeneration) return;
 
       this.store.patch({
@@ -5262,7 +5272,6 @@ export class MapApp {
   private persistSessionUser(user: RegisteredUser): void {
     storeAuthUser(user);
     appEvent("auth.signed-in");
-    void prefetchArEngine();
   }
 
   private async refreshProfileQuietly(

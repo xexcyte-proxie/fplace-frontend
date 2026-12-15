@@ -22,6 +22,11 @@ import {
 import { authRepository } from '../auth/data/auth-repository-impl';
 import { passwordCredentialDatasource } from '../auth/data/datasources/password-credential-datasource';
 import { tokenLocalDatasource } from '../auth/data/datasources/token-local-datasource';
+import { cachedRequest, clearCachedRequests } from './request-cache';
+
+/** One profile fetch serves every caller for 30 s; any profile change or sign-in clears it. */
+const PROFILE_TTL_MS = 30_000;
+const PROFILE_KEY = 'auth:profile:';
 import { venuePreferenceLocalDatasource } from '../auth/data/datasources/venue-preference-local-datasource';
 import type { SavedPasswordCredential } from '../auth/domain/saved-password-credential';
 import {
@@ -116,12 +121,14 @@ export async function changePassword(
 }
 
 export async function loginUser(payload: LoginPayload): Promise<AuthSession> {
+  clearCachedRequests(PROFILE_KEY);
   return authRepository.login(payload);
 }
 
 export async function loginWithGoogle(
   idToken: string,
 ): Promise<AuthSession> {
+  clearCachedRequests(PROFILE_KEY);
   return authRepository.loginWithGoogle(idToken);
 }
 
@@ -134,20 +141,25 @@ export async function signInWithGoogle(): Promise<AuthSession> {
 export async function updateCurrentUser(
   payload: UpdateProfilePayload,
 ): Promise<AuthUser> {
+  clearCachedRequests(PROFILE_KEY);
   return authRepository.updateProfile(payload);
 }
 
 export async function replaceCurrentUser(
   payload: UpdateProfilePayload,
 ): Promise<AuthUser> {
+  clearCachedRequests(PROFILE_KEY);
   return authRepository.replaceProfile(payload);
 }
 
 export async function fetchCurrentUser(): Promise<AuthUser> {
-  return authRepository.getProfile();
+  // Keyed by the access token, so another account's profile is never reused.
+  const token = tokenLocalDatasource.getAccessToken() ?? 'none';
+  return cachedRequest(PROFILE_KEY + token, PROFILE_TTL_MS, () => authRepository.getProfile());
 }
 
 export async function logoutUser(): Promise<void> {
+  clearCachedRequests();
   const refresh = tokenLocalDatasource.getRefreshToken();
   if (!refresh) {
     tokenLocalDatasource.clear();

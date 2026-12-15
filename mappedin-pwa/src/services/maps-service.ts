@@ -18,6 +18,7 @@ import {
 } from './guest-access-service';
 import type { MapsToken } from '../maps/domain/entities';
 import { mapsRepository } from '../maps/data/maps-repository-impl';
+import { cachedRequest } from './request-cache';
 
 export type { MapsToken };
 
@@ -31,7 +32,18 @@ export type MappedinGetMapDataAuth = { accessToken: string };
 
 /** GET /api/maps/token/ - short-lived Mappedin credentials (registered users). */
 export function fetchMapsToken(): Promise<MapsToken> {
-  return mapsRepository.getToken();
+  // Shared with prefetchMapsToken: entering a venue asks for it early, alongside the feed.
+  const token = tokenLocalDatasource.getAccessToken() ?? 'none';
+  return cachedRequest(`maps:token:${token}`, MAPS_TOKEN_TTL_MS, () => mapsRepository.getToken());
+}
+
+/** Map credentials stay valid far longer than this; reuse them only across one venue entry. */
+const MAPS_TOKEN_TTL_MS = 60_000;
+
+/** Start fetching map credentials now (registered users) so the map load finds them ready. */
+export function prefetchMapsToken(): void {
+  if (!hasStoredAuthTokens() || tokenLocalDatasource.isGuestToken()) return;
+  fetchMapsToken().catch(() => { /* The map load retries and reports errors itself. */ });
 }
 
 export function toGetMapDataAuth(
