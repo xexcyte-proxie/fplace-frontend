@@ -9,9 +9,6 @@
   const DESTINATION_GROUP_NAME = "ar_navigation_destination";
   const FADE_IN_MS = 280;
 
-  const GOOGLE_BLUE = 0x1a73e8;
-  const GOOGLE_BLUE_BRIGHT = 0x4285f4;
-  const GOAL_GOLD = 0xffc107;
 
   let pathKeyCache = null;
   let nextInstanceId = 1;
@@ -301,6 +298,41 @@
     });
   }
 
+  /** Size, colour and motion of the destination pin (config destinationPin overrides). */
+  function destinationPinConfig() {
+    return {
+      heightM: 1.4, // Tip to top of the pin head.
+      headRadiusM: 0.42,
+      depthM: 0.14, // Thickness, so the spinning pin never turns paper-thin.
+      hoverM: 0.12, // Tip floats this far above the floor.
+      bobM: 0.05,
+      spinDegPerSec: 120,
+      color: 0xe53935, // Red face.
+      edgeColor: 0x9e1b1b, // Darker red sides.
+      dotColor: 0xffffff, // White dot in the head.
+      ...(cfg().destinationPin || {}),
+    };
+  }
+
+  /**
+   * Classic map-pin outline in the XY plane: a round head on a point, tip at the origin.
+   * The sides run tangent from the tip to the head, so the outline is one smooth teardrop.
+   */
+  function pinOutline(THREE, heightM, radiusM, segments = 40) {
+    const centreY = heightM - radiusM;
+    const phi = Math.acos(Math.min(1, radiusM / centreY)); // Tangent points either side of straight down.
+    const start = -Math.PI / 2 + phi;
+    const sweep = 2 * Math.PI - 2 * phi;
+    const shape = new THREE.Shape();
+    shape.moveTo(0, 0);
+    for (let i = 0; i <= segments; i++) {
+      const a = start + (sweep * i) / segments;
+      shape.lineTo(Math.cos(a) * radiusM, centreY + Math.sin(a) * radiusM);
+    }
+    shape.closePath();
+    return shape;
+  }
+
   function ensureDestinationMarker(THREE, scene, destPoint, floorY) {
     if (!destPoint) return null;
     if (destinationGroup && scene.getObjectByName(DESTINATION_GROUP_NAME)) {
@@ -319,52 +351,36 @@
 
     destinationGroup = new THREE.Group();
     destinationGroup.name = DESTINATION_GROUP_NAME;
+    const pc = destinationPinConfig();
+    const unlit = (color, extra) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.97, depthTest: true, ...extra });
 
-    const coreGeom = new THREE.SphereGeometry(0.22, 20, 20);
-    const coreMat = new THREE.MeshBasicMaterial({
-      color: GOAL_GOLD,
-      transparent: true,
-      opacity: 0.95,
-      depthTest: true,
+    // Big red location pin standing on the destination, spinning in updateVisuals.
+    const pin = new THREE.Group();
+    pin.name = "ar_navigation_destination_pin";
+    const bodyGeom = new THREE.ExtrudeGeometry(pinOutline(THREE, pc.heightM, pc.headRadiusM), {
+      depth: pc.depthM, bevelEnabled: false, steps: 1, curveSegments: 1,
     });
-    const core = new THREE.Mesh(coreGeom, coreMat);
-    core.position.y = 0.55;
-    core.renderOrder = 620;
+    const body = new THREE.Mesh(bodyGeom, [unlit(pc.color), unlit(pc.edgeColor)]);
+    body.position.z = -pc.depthM / 2; // Centre the thickness on the spin axis.
+    body.renderOrder = 620;
+    const dotGeom = new THREE.CylinderGeometry(pc.headRadiusM * 0.42, pc.headRadiusM * 0.42, pc.depthM + 0.01, 32);
+    const dot = new THREE.Mesh(dotGeom, unlit(pc.dotColor, { opacity: 1 }));
+    dot.rotation.x = Math.PI / 2; // Face out of both sides of the head.
+    dot.position.y = pc.heightM - pc.headRadiusM;
+    dot.renderOrder = 621;
+    pin.add(body, dot);
+    pin.position.y = pc.hoverM;
 
-    const glowGeom = new THREE.SphereGeometry(0.38, 16, 16);
-    const glowMat = new THREE.MeshBasicMaterial({
-      color: GOOGLE_BLUE_BRIGHT,
-      transparent: true,
-      opacity: 0.35,
-      depthWrite: false,
-    });
-    const glow = new THREE.Mesh(glowGeom, glowMat);
-    glow.position.y = 0.55;
-    glow.renderOrder = 619;
-
-    const pinGeom = new THREE.CylinderGeometry(0.06, 0.09, 0.5, 12);
-    const pinMat = new THREE.MeshBasicMaterial({
-      color: GOOGLE_BLUE,
-      transparent: true,
-      opacity: 0.88,
-    });
-    const pin = new THREE.Mesh(pinGeom, pinMat);
-    pin.position.y = 0.25;
-    pin.renderOrder = 618;
-
-    const ringGeom = new THREE.RingGeometry(0.42, 0.52, 32);
-    const ringMat = new THREE.MeshBasicMaterial({
-      color: GOAL_GOLD,
-      transparent: true,
-      opacity: 0.7,
-      side: THREE.DoubleSide,
-    });
-    const ring = new THREE.Mesh(ringGeom, ringMat);
+    // Pulsing red ring on the floor under the pin.
+    const ringGeom = new THREE.RingGeometry(0.4, 0.5, 40);
+    const ring = new THREE.Mesh(ringGeom, unlit(pc.color, { opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.03;
+    ring.position.y = 0.02;
     ring.renderOrder = 617;
 
-    destinationGroup.add(ring, pin, glow, core);
+    destinationGroup.add(ring, pin);
+    destinationGroup.userData.pin = pin;
+    destinationGroup.userData.ring = ring;
     destinationGroup.position.set(destPoint.x, floorY, destPoint.z);
     destinationGroup.userData.isDestination = true;
     destinationGroup.visible = true;
@@ -548,17 +564,18 @@
     window.FplacesSpatialAlignment?.sampleArrowVisibility?.(cameraRef, trailGroup, now);
 
     if (window.FplacesTrailDiagnostics?.enabled) window.FplacesTrailDiagnostics.sample(cameraRef, trailGroup, now);
-    if (!destinationGroup) return;
-    const dt = lastPulseAt ? (now - lastPulseAt) / 1000 : 0;
+    if (!destinationGroup?.visible) return;
+    const dt = lastPulseAt ? Math.min(0.1, (now - lastPulseAt) / 1000) : 0;
     lastPulseAt = now;
     pulsePhase += dt * 2.4;
-
-    const pulse = 0.85 + Math.sin(pulsePhase) * 0.15;
-    destinationGroup.children.forEach((child, i) => {
-      if (!child.isMesh) return;
-      if (i === 2) child.scale.setScalar(pulse);
-      if (i === 3) child.position.y = 0.55 + Math.sin(pulsePhase * 1.3) * 0.04;
-    });
+    const { pin, ring } = destinationGroup.userData;
+    const pc = destinationPinConfig();
+    // Spin about its own vertical axis, bobbing gently; the floor ring pulses.
+    if (pin) {
+      pin.rotation.y = (pin.rotation.y + dt * pc.spinDegPerSec * Math.PI / 180) % (Math.PI * 2);
+      pin.position.y = pc.hoverM + Math.sin(pulsePhase * 1.3) * pc.bobM;
+    }
+    if (ring) ring.scale.setScalar(0.85 + Math.sin(pulsePhase) * 0.15);
   }
 
   /** Destination marker kept (hidden, out of the scene) across a recycle, for reuse. */

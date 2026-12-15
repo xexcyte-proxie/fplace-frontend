@@ -32,7 +32,7 @@
       maxFilletTurnDeg: 150, // Sharper turns (U-turns) keep their corner.
       straightSpacingM: 0.9, // Chevron spacing on straight runs.
       bendSpacingM: 0.9, // Chevron spacing on corner arcs (at least chevronWidthM, so they never overlap).
-      drawDistanceM: 10, // Path drawn this far ahead of the user.
+      drawDistanceM: 6.4, // Path drawn this far ahead of the user (about 7 chevrons at 0.9 m spacing).
       maxTiltDeg: 0, // Lean far chevrons back toward the camera (0 = flat on the floor, like floor paint).
       tiltFullM: 6, // ...reaching maxTiltDeg this far away.
       sideTiltDeg: 90, // Chevrons seen broadside (the leg past a turn) stand fully upright, like signs: >>>>
@@ -91,8 +91,20 @@
     shortRemainingRevealM: 4,
     /** Hide trail when this close to destination (arrival imminent). */
     arrivalClearRemainingM: 1.8,
-    /** Gold destination pin only when remaining walk is this close. */
+    /** Destination pin appears when the remaining walk is this close. */
     destinationRevealRemainingM: 8,
+    /** Big red location pin spinning over the destination (any field overrides the default). */
+    destinationPin: {
+      heightM: 1.4, // Tip to top of the head.
+      headRadiusM: 0.42,
+      depthM: 0.14, // Thickness, so it never turns paper-thin as it spins.
+      hoverM: 0.12, // Tip floats this far above the floor.
+      bobM: 0.05,
+      spinDegPerSec: 120, // One full turn every 3 seconds.
+      color: 0xe53935, // Red face.
+      edgeColor: 0x9e1b1b, // Darker red sides.
+      dotColor: 0xffffff, // White dot in the head.
+    },
     floorArrowSpacingM: 3,
     floorArrowCount: 6,
     floorArrowLeadInM: 1.1,

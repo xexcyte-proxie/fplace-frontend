@@ -107,9 +107,10 @@ const forward = (yaw: number) => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) });
     expect(trail.children).toHaveLength(0);
     const dest = scene.getObjectByName(c.FplacesIncrementalPath.DESTINATION_GROUP_NAME);
     let disposed = 0;
-    dest.children.forEach((m: any) => { m.geometry.dispose = () => disposed++; });
+    // Floor ring, plus the pin's body and white dot (nested in the spinning pin group).
+    dest.traverse((m: any) => { if (m.isMesh) m.geometry.dispose = () => disposed++; });
     c.FplacesIncrementalPath.dispose(scene);
-    expect(disposed).toBe(4);
+    expect(disposed).toBe(3);
   });
 });
 
@@ -351,10 +352,10 @@ describe('shipped trail shape', () => {
     return { cfg: context.FPLACES_AR_CONFIG, spawn: context.FplacesIncrementalPathSpawn };
   }
 
-  it('uses 0.7 x 0.4 m chevrons with a lit outline, up to 32, drawn 10 m ahead', async () => {
+  it('uses 0.7 x 0.4 m chevrons with a lit outline, up to 32, drawn 6.4 m ahead', async () => {
     const { cfg, spawn } = await shipped();
     const tp = spawn.trailPathConfig(cfg);
-    expect(tp).toMatchObject({ chevronWidthM: .7, chevronLengthM: .4, maxChevrons: 32, drawDistanceM: 10, filletRadiusM: 2 });
+    expect(tp).toMatchObject({ chevronWidthM: .7, chevronLengthM: .4, maxChevrons: 32, drawDistanceM: 6.4, filletRadiusM: 2 });
     expect(cfg.trailArrowDepthM).toBe(.04);
     expect(cfg.trailOutline).toBe(true);
     // Chevrons in a bend never overlap.
@@ -367,5 +368,13 @@ describe('shipped trail shape', () => {
     const marks = spawn.trailMarksOnPath(path, cfg) as number[];
     for (let i = 1; i < marks.length; i++) expect(marks[i] - marks[i - 1]).toBeCloseTo(40 / Math.round(40 / .9), 5);
     expect(marks[1] - marks[0]).toBeCloseTo(.9, 1);
+  });
+
+  it('shows 4 fewer chevrons ahead than the 10 m trail did', async () => {
+    const { cfg, spawn } = await shipped();
+    const path = spawn.buildFilletedPath([{ x: 0, z: 0 }, { x: 0, z: -40 }], cfg);
+    const marks = spawn.trailMarksOnPath(path, cfg) as number[];
+    const within = (m: number) => marks.filter(d => d <= m + 1e-6).length;
+    expect(within(10) - within(spawn.trailPathConfig(cfg).drawDistanceM)).toBe(4);
   });
 });
