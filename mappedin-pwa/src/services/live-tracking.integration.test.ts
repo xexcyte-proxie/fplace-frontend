@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PositionProviderRegistry } from '../position/providerRegistry';
 import { MapApp } from './map-app';
 import { initialAppState } from '../types';
@@ -7,6 +7,9 @@ import { LiveAlongPathStabilizer } from '../routing/route-progress';
 vi.mock('@mappedin/mappedin-js', () => ({}));
 vi.mock('@mappedin/blue-dot', () => ({}));
 vi.mock('./ar-service', () => ({ isArFrameVisible: () => false }));
+// Live device tracking only runs outside the physical-walk demo (a local .env may enable it).
+beforeEach(() => vi.stubEnv('VITE_PHYSICAL_WALK_DEMO', '0'));
+afterEach(() => vi.unstubAllEnvs());
 
 function harness() {
   const state = initialAppState();

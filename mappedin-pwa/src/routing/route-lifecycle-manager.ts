@@ -3,12 +3,14 @@ import type { RouteLifecycleMetadata, RouteLifecycleState } from '../types';
 const VALID_TRANSITIONS: Record<RouteLifecycleState, RouteLifecycleState[]> = {
   generating: ['generated', 'cancelled'],
   generated: ['ready', 'cancelled', 'expired'],
-  ready: ['sentToAR', 'navigating', 'cancelled', 'expired'],
-  sentToAR: ['accepted', 'ready', 'cancelled', 'expired'],
+  // A route can be re-planned before it is walked (new destination, AR reopened).
+  ready: ['sentToAR', 'navigating', 'recalculating', 'cancelled', 'expired'],
+  sentToAR: ['accepted', 'ready', 'recalculating', 'cancelled', 'expired'],
   accepted: ['navigating', 'paused', 'recalculating', 'completed', 'cancelled'],
   navigating: ['paused', 'recalculating', 'completed', 'cancelled'],
   paused: ['navigating', 'recalculating', 'cancelled', 'completed'],
-  recalculating: ['generated', 'ready', 'cancelled'],
+  // Recalculating rebuilds the payload, which starts at 'generating'.
+  recalculating: ['generating', 'generated', 'ready', 'cancelled'],
   completed: [],
   cancelled: [],
   expired: [],

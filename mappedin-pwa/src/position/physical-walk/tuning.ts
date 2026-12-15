@@ -22,7 +22,7 @@ export const PHYSICAL_WALK_TUNING = Object.freeze({
     confirmationRadiusMeters: 3,
   }),
   stride: Object.freeze({
-    defaultMeters: 0.7, // Typical adult walking stride until GPS calibrates it.
+    defaultMeters: 0.65, // Fixed demo stride (typical adult step); the demo never uses GPS.
     minMeters: 0.45,
     maxMeters: 1.0,
     calibrationMinSteps: 3, // GPS increment must span this many steps to calibrate.

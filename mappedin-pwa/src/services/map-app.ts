@@ -7161,6 +7161,12 @@ export class MapApp {
     }
   }
 
+  /** Walk-stopped dialog: close it and reset navigation, like the Reset button. */
+  async resetAfterWalkStopped(): Promise<void> {
+    this.store.patch({ walkStopReason: null });
+    await this.clearRoutePoints();
+  }
+
   async clearRoutePoints(): Promise<void> {
     if (!this.routePlanner) return;
     await this.clearRoute();
@@ -7623,7 +7629,7 @@ export class MapApp {
           Date.now(),
         );
       },
-      release: () => {
+      release: (reason) => {
         this.store.patch({ routeGuidedDemoRemainingSeconds: null });
         this.blueDotService?.setPhysicalWalkRoute?.(null);
         this.blueDotService?.setSimulatorParallelMode(false);
@@ -7643,9 +7649,12 @@ export class MapApp {
             });
           }
           sharedSessionId = undefined;
-          const path = this.store.get().route?.pathCoordinates;
-          if (path?.length) this.startPositionProvider(path);
-          else void this.maybeAutoStartBlueDot();
+          // Never hand the dot back to live device GPS: in the walk demo the user is
+          // usually nowhere near the venue, so the dot would leave the map and vanish.
+          if (reason === "gps-failure" || reason === "motion-unavailable") {
+            if (this.store.get().arPresentation === "fullscreen") this.closeAr();
+            this.store.patch({ walkStopReason: reason });
+          }
         }
       },
       render: (position) => {
@@ -8583,6 +8592,9 @@ export class MapApp {
   }
 
   private startPositionProvider(path: RoutePayload["pathCoordinates"]): void {
+    // The physical-walk demo owns the blue dot; live device GPS (often nowhere near the
+    // venue) must never drive it, or the dot leaves the map and disappears.
+    if (physicalWalkEnabled()) return;
     if (this.physicalWalk?.running) return;
     this.stopPositionProvider({ preserveProgress: true });
     this.activePositionSource = this.resolveNavigationSource();
@@ -8751,6 +8763,7 @@ export class MapApp {
   private handleLivePositionStatus(status: PositionProviderStatus): void {
     if (this.physicalWalk?.running) return;
     if (status === "active") return; // Only accepted fixes restore live UI status.
+    if (physicalWalkEnabled()) return; // The walk demo never uses device location.
     const previous = this.store.get().blueDotStatus;
     this.store.patch({ blueDotStatus: status });
     if ((status === "error" || status === "inactive") && previous !== status) {
@@ -8877,6 +8890,7 @@ export class MapApp {
 
   private async maybeAutoStartBlueDot(): Promise<void> {
     if (
+      physicalWalkEnabled() ||
       !this.locationAttempted ||
       this.store.get().routeSimulating ||
       this.physicalWalk?.running

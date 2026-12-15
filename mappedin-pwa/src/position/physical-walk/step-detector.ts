@@ -44,6 +44,8 @@ export class StepDetector implements StepGate {
   private lastStepAt: number | null = null;
   private chain = 0;
   private sensorSeen = false;
+  /** iOS answered the Motion & Fitness request with "denied": no step data will come. */
+  private denied = false;
   private detach: (() => void) | null = null;
   steps = 0;
   walkedSteps = 0;
@@ -104,7 +106,7 @@ export class StepDetector implements StepGate {
   }
 
   status(now = this.clock()): MotionStatus {
-    if (!this.sensorSeen) return this.detach || StepDetector.supported() ? 'waiting' : 'unavailable';
+    if (!this.sensorSeen) return !this.denied && (this.detach || StepDetector.supported()) ? 'waiting' : 'unavailable';
     return this.lastStepAt != null && now - this.lastStepAt <= this.tuning.idleMs &&
       this.chain >= this.tuning.stepsToStart ? 'stepping' : 'still';
   }
@@ -119,7 +121,7 @@ export class StepDetector implements StepGate {
     const ctor = (typeof DeviceMotionEvent === 'undefined' ? undefined : DeviceMotionEvent) as MotionCtor | undefined;
     const request = () => {
       void ctor?.requestPermission?.()
-        .then(permission => this.emit('motion.permission', { permission }))
+        .then(permission => { if (permission === 'denied') this.denied = true; this.emit('motion.permission', { permission }); })
         .catch((error: unknown) => this.emit('motion.permission', { permission: 'error', message: String(error).slice(0, 200) }));
     };
     const onTap = () => { if (!this.sensorSeen) request(); };
@@ -139,7 +141,7 @@ export class StepDetector implements StepGate {
   stop(): void {
     this.detach?.(); this.detach = null;
     this.baseline = null; this.smooth = 0; this.armed = true;
-    this.lastStepAt = null; this.chain = 0; this.sensorSeen = false;
+    this.lastStepAt = null; this.chain = 0; this.sensorSeen = false; this.denied = false;
     this.steps = 0; this.walkedSteps = 0;
   }
 }

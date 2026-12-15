@@ -22,21 +22,29 @@ function harness() {
   return { app, state, normalStart, stop };
 }
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
+/** A phone with a motion sensor (no permission prompt), so the demo walk can run on steps. */
+function stubMotionSensor() {
+  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  vi.stubGlobal('DeviceMotionEvent', class {});
+}
 describe('Physical Walk MapApp wiring', () => {
   it('does not mount controls or replace providers when flag is disabled', () => {
     vi.stubEnv('VITE_PHYSICAL_WALK_DEMO', '0'); const { app } = harness(); app.installPhysicalWalk();
     expect(app.physicalWalk).toBeNull(); expect(controls.mount).not.toHaveBeenCalled();
   });
-  it('acquires dot exclusively, retains real location, ignores competing callbacks and restores on end', () => {
+  it('acquires dot exclusively, retains real location, ignores competing callbacks, never hands it to live GPS', () => {
     vi.stubEnv('VITE_PHYSICAL_WALK_DEMO', '1');
     const watch = vi.fn(() => 1); const clear = vi.fn();
     vi.stubGlobal('navigator', { geolocation: { watchPosition: watch, clearWatch: clear } });
+    stubMotionSensor();
     const { app, state, normalStart, stop } = harness(); const real = state.userLocation;
     app.installPhysicalWalk();
     expect(app.physicalWalk.mode).toBe('route-guided');
     try {
       controls.start!();
-      expect(stop).toHaveBeenCalled(); expect(watch).toHaveBeenCalledOnce();
+      expect(app.physicalWalk.running).toBe(true);
+      // Location is asked for by the app as in the real PWA; the demo walk never watches it.
+      expect(stop).toHaveBeenCalled(); expect(watch).not.toHaveBeenCalled();
       expect(app.blueDotService.setSimulatorParallelMode).toHaveBeenLastCalledWith(true, { compassGlow: true });
       const calls = app.blueDotService.applyProviderFrame.mock.calls.length;
       app.handleProviderFrame({ latitude: 6.6, longitude: 3.4, accuracy: 5, source: 'gps', timestamp: Date.now() });
@@ -44,8 +52,9 @@ describe('Physical Walk MapApp wiring', () => {
       app.handleBlueDotAnimatedPosition({ coordinate: { latitude: 6, longitude: 3 }, heading: 180 });
       expect(app.blueDotService.applyProviderFrame).toHaveBeenCalledTimes(calls);
       expect(app.ingestPositionFrame).not.toHaveBeenCalled(); expect(state.userLocation).toBe(real);
-      app.physicalWalk.end(); expect(normalStart).toHaveBeenCalledWith(state.route!.pathCoordinates);
-      expect(clear).toHaveBeenCalledWith(1);
+      app.physicalWalk.end(); expect(normalStart).not.toHaveBeenCalled();
+      expect(state.walkStopReason).toBeNull(); // An ordinary end opens no dialog.
+      expect(clear).not.toHaveBeenCalled();
     } finally { app.disposePhysicalWalk(); }
   });
   it('permits remote demo route planning without changing real presence or AR gates', async () => {
@@ -59,7 +68,48 @@ describe('Physical Walk MapApp wiring', () => {
     expect(await app.blockNavigationOutsideVenue('ar')).toBe(false);
     expect(app.showToast).not.toHaveBeenCalled();
   });
+  it.each(['motion-unavailable', 'gps-failure'] as const)('shows the walk-stopped dialog (%s), without starting live GPS', reason => {
+    vi.stubEnv('VITE_PHYSICAL_WALK_DEMO', '1');
+    vi.stubGlobal('navigator', { geolocation: { watchPosition: vi.fn(() => 1), clearWatch: vi.fn() } });
+    stubMotionSensor();
+    const { app, state, normalStart } = harness(); app.closeAr = vi.fn();
+    app.installPhysicalWalk();
+    try {
+      controls.start!();
+      app.physicalWalk.end(reason);
+      expect(state.walkStopReason).toBe(reason);
+      expect(normalStart).not.toHaveBeenCalled();
+      expect(app.closeAr).not.toHaveBeenCalled(); // AR was not open.
+    } finally { app.disposePhysicalWalk(); }
+  });
+  it('without a motion sensor the walk stops with the motion dialog, not live GPS', () => {
+    vi.stubEnv('VITE_PHYSICAL_WALK_DEMO', '1');
+    const watch = vi.fn(() => 1); vi.stubGlobal('navigator', { geolocation: { watchPosition: watch, clearWatch: vi.fn() } });
+    const { app, state, normalStart } = harness(); app.closeAr = vi.fn();
+    app.installPhysicalWalk();
+    try {
+      controls.start!();
+      expect(app.physicalWalk.running).toBe(false);
+      expect(state.walkStopReason).toBe('motion-unavailable');
+      expect(normalStart).not.toHaveBeenCalled(); expect(watch).not.toHaveBeenCalled();
+    } finally { app.disposePhysicalWalk(); }
+  });
+  it('the dialog button closes it and resets navigation', async () => {
+    const { app, state } = harness(); state.walkStopReason = 'motion-unavailable';
+    app.clearRoutePoints = vi.fn().mockResolvedValue(undefined);
+    await app.resetAfterWalkStopped();
+    expect(state.walkStopReason).toBeNull();
+    expect(app.clearRoutePoints).toHaveBeenCalledOnce();
+  });
+  it('never auto-starts the live GPS dot in the walk demo', async () => {
+    vi.stubEnv('VITE_PHYSICAL_WALK_DEMO', '1');
+    const { app, state } = harness(); state.locationPermission = 'granted'; app.locationAttempted = true;
+    app.blueDotService.startTracking = vi.fn();
+    await app.maybeAutoStartBlueDot();
+    expect(app.blueDotService.startTracking).not.toHaveBeenCalled();
+  });
   it('reclaims ownership if an earlier user-requested sensor enable resolves during the demo', async () => {
+    vi.stubEnv('VITE_PHYSICAL_WALK_DEMO', '0'); // Live GPS path: only reachable outside the demo build.
     const { app, state } = harness(); state.locationPermission = 'granted';
     app.locationAttempted = true;
     let finish!: () => void;
@@ -132,10 +182,11 @@ describe('Physical Walk MapApp wiring', () => {
     vi.stubEnv('VITE_PHYSICAL_WALK_POSITION_DIAGNOSTICS', '1');
     vi.stubEnv('VITE_PHYSICAL_WALK_POSITION_OVERLAY', '0');
     const watch = vi.fn(() => 1); vi.stubGlobal('navigator', { geolocation: { watchPosition: watch, clearWatch: vi.fn() } });
+    stubMotionSensor();
     const { app } = harness(); app.installPhysicalWalk();
     try {
       controls.start!(); expect(app.physicalWalk.running).toBe(true);
-      expect(watch).toHaveBeenCalledOnce();
+      expect(watch).not.toHaveBeenCalled();
       const hook = app.blueDotService.setPositionDiagnostics.mock.calls.at(-1)[0];
       hook('position.audit.marker-frame', { sdkLatitude: 43, sdkLongitude: -80 });
       expect(app.physicalWalk.positionAudit.snapshot().points.sdk).toMatchObject({ latitude: 43, longitude: -80 });
@@ -148,6 +199,7 @@ describe('Physical Walk MapApp wiring', () => {
 it('wires guided route rendering and stops publishing when the selected route is replaced', () => {
   vi.stubEnv('VITE_PHYSICAL_WALK_DEMO', '1');
   vi.stubGlobal('navigator', { geolocation: { watchPosition: vi.fn(() => 1), clearWatch: vi.fn() } });
+  stubMotionSensor();
   const { app, state } = harness(); app.blueDotService.setPhysicalWalkRoute = vi.fn();
   app.installPhysicalWalk(); app.physicalWalk.mode = 'route-guided';
   try {

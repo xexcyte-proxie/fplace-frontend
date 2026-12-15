@@ -44,7 +44,7 @@ const TRACKED_FIELDS = [
   'mapStatus', 'loadingMessage', 'selectedVenueId', 'venueSwitchStatus', 'locationPermission', 'locationGateLoading',
   'blueDotStatus', 'isSearching', 'isCalculatingRoute', 'routeNotFound', 'arPresentation', 'arRouteSetupActive',
   'guestContinueLoading', 'guestArGateLoading', 'profileEditSaving', 'notificationsLoading', 'routeSimulating',
-  'arrivalDialogOpen', 'mapLanguageCode',
+  'arrivalDialogOpen', 'walkStopReason', 'mapLanguageCode',
 ] as const;
 
 type Watched = { key: string; value: (state: AppState) => unknown };
@@ -91,8 +91,18 @@ export function trackAppState(subscribe: (listener: (state: AppState) => void) =
 
 // ---- System capture ------------------------------------------------------------
 
-const describe = (value: unknown) =>
-  String(value instanceof Error ? `${value.name}: ${value.message}` : value).slice(0, 300);
+const describe = (value: unknown) => {
+  if (value instanceof Error) return `${value.name}: ${value.message}`.slice(0, 300);
+  if (value && typeof value === 'object') {
+    // Logged details (e.g. appWarn's data object) would otherwise read "[object Object]".
+    try {
+      return JSON.stringify(value).slice(0, 300);
+    } catch {
+      return Object.prototype.toString.call(value);
+    }
+  }
+  return String(value).slice(0, 300);
+};
 
 /** Same-origin paths only, without query strings (they can carry tokens). */
 function safePath(url: string): string {

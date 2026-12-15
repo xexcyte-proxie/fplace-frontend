@@ -536,7 +536,18 @@ describe('renderToastHtml', () => {
 
 
 describe('tracking signal feedback', () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it('never shows a GPS signal message in the walk demo (it runs on steps)', () => {
+    vi.stubEnv('VITE_PHYSICAL_WALK_DEMO', '1');
+    const state = initialAppState();
+    state.route = {} as NonNullable<typeof state.route>;
+    for (const status of ['inactive', 'error', 'starting'] as const) {
+      state.blueDotStatus = status;
+      expect(liveTrackingMessage(state)).toBe('');
+    }
+  });
   it('keeps an unavailable message until tracking recovers', () => {
+    vi.stubEnv('VITE_PHYSICAL_WALK_DEMO', '0');
     const state = initialAppState();
     state.route = {} as NonNullable<typeof state.route>;
     state.blueDotStatus = 'inactive';

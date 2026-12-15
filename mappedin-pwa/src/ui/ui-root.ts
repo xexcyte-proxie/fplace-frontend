@@ -68,6 +68,7 @@ import { renderNotificationDetailScreen } from "./notification-detail-screen";
 import { renderGuestArGateDialog } from "./guest-ar-gate-dialog";
 import { renderInvalidTokenDialog } from "./invalid-token-dialog";
 import { renderArrivalDialog } from "./arrival-dialog";
+import { renderWalkStoppedDialog } from "./walk-stopped-dialog";
 import { renderReturningHomeScreen } from "./returning-home-screen";
 import { renderFirstVisitVenueScreen } from "./first-visit-venue-screen";
 import { renderNavigateHubScreen } from "./navigate-hub-screen";
@@ -693,6 +694,7 @@ export class UiRoot {
             )
           : ""
       }
+      ${state.walkStopReason ? renderWalkStoppedDialog(state.walkStopReason) : ""}
       ${showTermsWebView ? renderTermsWebViewSheet() : ""}
       ${state.toast ? renderToastHtml(state.toast) : ""}
       ${

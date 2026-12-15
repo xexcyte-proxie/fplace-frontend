@@ -3153,3 +3153,12 @@ button.is-loading:disabled,
   color: var(--app-text);
   z-index: 5;
 }
+
+/* Walk-stopped dialog: the shared arrival dialog, in warning colours. */
+.walk-stopped-dialog-icon {
+  border-color: rgba(217, 111, 40, .2);
+  background: #fdf0e6;
+  color: #c25e1c;
+  box-shadow: 0 0 0 8px rgba(217, 111, 40, .06);
+}
+.walk-stopped-dialog-eyebrow { color: #a5531c; }

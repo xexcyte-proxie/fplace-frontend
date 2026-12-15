@@ -488,6 +488,8 @@ export interface AppState {
   arrivalDialogOpen: boolean;
   /** User already dismissed the arrival dialog for this route. */
   arrivalDialogHandled: boolean;
+  /** Physical walk stopped and nothing can move it; the dialog says why. Reset to continue. */
+  walkStopReason: "motion-unavailable" | "gps-failure" | null;
   routeNotFound: boolean;
   routeTraveledMeters: number;
   routeRemainingMeters: number | null;
@@ -684,6 +686,7 @@ export const initialAppState = (): AppState => ({
   routeSimulationComplete: false,
   arrivalDialogOpen: false,
   arrivalDialogHandled: false,
+  walkStopReason: null,
   routeNotFound: false,
   routeTraveledMeters: 0,
   routeRemainingMeters: null,

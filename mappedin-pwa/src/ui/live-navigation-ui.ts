@@ -1,4 +1,5 @@
 import type { AppState } from '../types';
+import { physicalWalkEnabled } from '../position/physical-walk/session';
 import {
   remoteArEnabled,
   userVenuePresence,
@@ -336,7 +337,8 @@ function setTextContent(el: Element | null, value: string): void {
 }
 
 export function liveTrackingMessage(state: Pick<AppState, 'blueDotStatus' | 'route'>): string {
-  if (!state.route) return '';
+  // The walk demo runs on steps and never uses device location, so GPS signal is irrelevant.
+  if (!state.route || physicalWalkEnabled()) return '';
   if (state.blueDotStatus === 'error') return 'Location unavailable. Try again or check device and browser location access.';
   if (state.blueDotStatus === 'inactive') return 'Location signal is weak or lost. Waiting for an accurate location.';
   if (state.blueDotStatus === 'starting') return 'Finding your location…';

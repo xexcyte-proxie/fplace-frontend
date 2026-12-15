@@ -5,6 +5,7 @@ import { initialAppState, type RoutePayload } from '../types';
 import { offset } from '../position/physical-walk/transform';
 import { openArFullscreen, closeArFullscreen, buildArRoutePayloadForHandoff, syncNavigationToAr } from './ar-service';
 import { navigationStateSynchronizer } from '../routing/navigation-state-synchronizer';
+import type { StepDetector } from '../position/physical-walk/step-detector';
 vi.mock('@mappedin/mappedin-js', () => ({}));
 vi.mock('@mappedin/blue-dot', () => ({}));
 vi.mock('../position/physical-walk/controls', () => ({ mountPhysicalWalkControls: vi.fn(() => () => {}) }));
@@ -105,7 +106,10 @@ function liveHarness() {
   ];
   state.route!.distanceMeters = 50;
   const geo = { watchPosition: vi.fn(() => 7), clearWatch: vi.fn() };
-  vi.stubGlobal('navigator', { geolocation: geo });
+  vi.stubGlobal('navigator', { geolocation: geo, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', maxTouchPoints: 5 });
+  // A phone with a motion sensor: the demo walk runs on steps.
+  vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn() });
+  vi.stubGlobal('DeviceMotionEvent', class {});
   let last: any;
   const blueDot = { applyProviderFrame: vi.fn(p => { last = { coordinate: p, heading: last?.heading ?? 90 }; }),
     getLastPosition: vi.fn(() => last), setPhysicalWalkRoute: vi.fn(), setSimulatorParallelMode: vi.fn(),
@@ -124,47 +128,59 @@ function liveHarness() {
     const fix = offset({ latitude: 6.5, longitude: 3.4 }, { east: 0, north: meters });
     app.physicalWalk.ingest({ ...fix, source: 'gps', accuracy: 4, timestamp: Date.now() });
   };
-  send(0, 0); send(0); send(0);
-  return { app, state, geo, blueDot, send };
+  const detector = app.physicalWalk['steps'] as StepDetector;
+  /** Accelerometer at 50 Hz: a walking bounce at `hz` steps per second, or a steady phone. */
+  const move = (seconds: number, hz: number) => {
+    for (let i = 0; i < seconds * 50; i++) {
+      vi.advanceTimersByTime(20);
+      detector.sample(0, 0, 9.81 + (hz ? 3 * Math.sin(2 * Math.PI * hz * (i / 50)) : 0.05 * Math.sin(i)), Date.now());
+    }
+  };
+  const walk = (seconds: number) => move(seconds, 1.8);
+  const stand = (seconds: number) => move(seconds, 0);
+  stand(1);
+  return { app, state, geo, blueDot, send, walk, stand };
 }
 describe('shared physical-walk authority across the AR lifecycle', () => {
-  it('keeps the same physical session and GPS watch across open, close, reopen and continued walking', async () => {
+  it('keeps the same step-driven walk across open, close, reopen and continued walking', async () => {
     const h = liveHarness();
     try {
-      for (let m = 1; m <= 8; m++) h.send(m);
+      h.walk(4);
       const before = h.app.getNavigationProgressSnapshot(); const rendered = h.blueDot.applyProviderFrame.mock.calls.length;
+      expect(before.alongPathMeters).toBeGreaterThan(0);
       await h.app.openAr();
-      expect(h.app.physicalWalk.running).toBe(true); expect(h.geo.clearWatch).not.toHaveBeenCalled();
+      expect(h.app.physicalWalk.running).toBe(true);
       expect(h.app.getNavigationProgressSnapshot()).toEqual(before);
       expect(vi.mocked(syncNavigationToAr).mock.calls.at(-1)![0]).toEqual(before);
-      for (let m = 9; m <= 16; m++) h.send(m);
+      h.walk(6);
       const during = h.app.getNavigationProgressSnapshot();
       expect(during.alongPathMeters).toBeGreaterThan(before.alongPathMeters);
       expect(h.blueDot.applyProviderFrame.mock.calls.length).toBeGreaterThan(rendered);
       expect(during.routeTraveledMeters).toBe(h.state.routeTraveledMeters);
       expect(during.routeRemainingMeters).toBe(h.state.routeRemainingMeters);
       expect(during.simulationSessionId).toBe(before.simulationSessionId);
-      expect(during.longitude).toBeGreaterThan(h.state.route!.pathCoordinates[1].longitude); // Virtual corner; physical direction unchanged.
-      h.app.closeAr(); for (let m = 17; m <= 22; m++) h.send(m);
+      expect(during.longitude).toBeGreaterThan(h.state.route!.pathCoordinates[1].longitude); // Past the route's corner.
+      h.app.closeAr(); h.walk(4);
       const after = h.app.getNavigationProgressSnapshot(); expect(after.alongPathMeters).toBeGreaterThan(during.alongPathMeters);
       await h.app.openAr(); expect(h.app.getNavigationProgressSnapshot()).toEqual(after);
-      expect(h.geo.watchPosition).toHaveBeenCalledOnce(); expect(h.geo.clearWatch).not.toHaveBeenCalled();
+      // Location is asked for by the app as in the real PWA; the demo walk never watches it.
+      expect(h.geo.watchPosition).not.toHaveBeenCalled();
       expect(h.blueDot.startTracking).not.toHaveBeenCalled(); expect(h.app.startPositionProvider).not.toHaveBeenCalled();
       expect(h.blueDot.enableHeading).toHaveBeenCalledWith({ forceDuringSimulator: true });
     } finally { h.app.disposePhysicalWalk(); }
   });
-  it('ignores competing raw GPS, holds committed progress while stationary, and shares arrival exactly', async () => {
+  it('ignores raw GPS, holds committed progress while standing, and shares arrival exactly', async () => {
     const h = liveHarness();
     try {
-      await h.app.openAr(); for (let m = 1; m <= 8; m++) h.send(m);
+      await h.app.openAr(); h.walk(4);
       const before = h.app.getNavigationProgressSnapshot(); const renders = h.blueDot.applyProviderFrame.mock.calls.length;
       h.app.handleProviderFrame({ latitude: 6, longitude: 3, source: 'gps', accuracy: 4, timestamp: Date.now() });
-      for (let i = 0; i < 6; i++) h.send(8);
+      for (let m = 1; m <= 20; m++) h.send(m * 1.2); // Walking-speed GPS while the phone is still.
+      h.stand(6);
       expect(h.app.getNavigationProgressSnapshot()).toEqual(before); expect(h.blueDot.applyProviderFrame).toHaveBeenCalledTimes(renders);
-      for (let m = 9; m <= 48; m++) h.send(m);
-      // More than the 1 m arrival radius left: still walking.
+      h.walk(20);
       expect(h.app.getNavigationProgressSnapshot().routeSimulationComplete).toBe(false);
-      for (let m = 49; m <= 54; m++) h.send(m);
+      h.walk(40);
       const final = h.app.getNavigationProgressSnapshot();
       expect(final.routeSimulationComplete).toBe(true); expect(final.routeRemainingMeters).toBe(0);
       expect(h.state.routeSimulationComplete).toBe(true); expect(vi.mocked(syncNavigationToAr).mock.calls.at(-1)![0]).toEqual(final);

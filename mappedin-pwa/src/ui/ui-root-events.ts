@@ -395,6 +395,9 @@ function handleClick(event: Event, host: UiRootEventHost): void {
     case 'arrival-dialog-done-btn':
       void app.dismissArrivalDialog();
       return;
+    case 'walk-stopped-dialog-reset-btn':
+      void app.resetAfterWalkStopped();
+      return;
     case 'ar-nav-close-btn':
       app.closeAr();
       return;

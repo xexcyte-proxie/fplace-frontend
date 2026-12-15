@@ -17,10 +17,15 @@ export interface WalkMetrics {
   percent: number; speedMps: number; elapsedSeconds: number; remainingSeconds: number | null;
   eta: number | null; offRouteMeters: number; arrived: boolean;
 }
+/**
+ * Why a walk let go of the blue dot. 'motion-unavailable': the route-guided demo has no
+ * step data (no sensor, or Motion access denied). 'gps-failure': raw GPS mode only.
+ */
+export type WalkEndReason = 'ended' | 'gps-failure' | 'motion-unavailable';
 export interface WalkHost {
   isCurrentRoute?(route: RoutePayload): boolean;
   acquire(): void;
-  release(): void;
+  release(reason?: WalkEndReason): void;
   render(position: VenueFix): void;
   progress(metrics: WalkMetrics, projected: RouteCoordinate | null): void;
 }
@@ -33,12 +38,10 @@ export class PhysicalWalkNavigation {
   private route: RoutePayload | null = null;
   mode: PhysicalWalkMode = 'raw';
   private guided: RouteGuidedWalk | null = null;
-  private guidedSequence = 0;
   /** Monotonic per committed progress change; the AR rejects older sequences. */
   private publishSequence = 0;
   private strideMeters: number = PHYSICAL_WALK_TUNING.stride.defaultMeters;
   private stepsCommitted = 0;
-  private stepsCalibrated = 0;
   private stepSequence = 0;
   private lastMotion: string | null = null;
   private sessionId = '';
@@ -55,7 +58,7 @@ export class PhysicalWalkNavigation {
     } else if (!hidden && this.paused) {
       this.paused = false;
       // Anything counted while hidden is not trusted walking distance.
-      this.stepsCommitted = this.stepsCalibrated = this.steps?.walkedSteps ?? this.stepsCommitted;
+      this.stepsCommitted = this.steps?.walkedSteps ?? this.stepsCommitted;
       this.recorder.record('walk.resumed', { reason: 'page-visible', alongMeters: this.guided?.progress ?? null }, this.clock());
       this.update();
     }
@@ -76,10 +79,8 @@ export class PhysicalWalkNavigation {
   get progressSnapshot(): NavigationProgressSnapshot | null {
     if (!this.running || !this.guided || !this.route) return null;
     const point = this.guided.at();
-    const motion = this.steps?.status(this.clock()) ?? 'unavailable';
-    // Step-driven walks depend on the motion sensor, not GPS freshness.
-    const positionReliable = motion !== 'unavailable' ? motion !== 'waiting' && !this.paused
-      : this.session.snapshot(this.clock()).positionFresh;
+    // The route-guided demo runs on steps alone: reliable once the motion sensor delivers.
+    const positionReliable = stepsReady(this.steps?.status(this.clock()) ?? 'unavailable') && !this.paused;
     return { positionReliable,
       alongPathMeters: this.guided.progress, routeTraveledMeters: this.guided.progress,
       routeRemainingMeters: this.guided.remaining, routeSimulating: false,
@@ -109,13 +110,13 @@ export class PhysicalWalkNavigation {
     if (this.guided && typeof document !== 'undefined' && document.visibilityState === 'hidden') {
       this.status = 'Route-Guided Physical Walk requires a visible page — restart when foregrounded'; return;
     }
-    this.guidedSequence = 0; this.publishSequence = 0; this.stepSequence = 0; this.lastMotion = null; this.paused = false;
+    this.publishSequence = 0; this.stepSequence = 0; this.lastMotion = null; this.paused = false;
     this.strideMeters = PHYSICAL_WALK_TUNING.stride.defaultMeters;
     this.routeSignature = JSON.stringify(route.pathCoordinates);
     if (this.guided) options = { ...options, anchor: this.guided.path[0] };
     this.session = new PhysicalWalkSession(true, this.recorder, undefined, this.guided ? 3000 : undefined, this.steps);
     this.stopSteps = this.steps?.attach?.() ?? null;
-    this.stepsCommitted = this.stepsCalibrated = this.steps?.walkedSteps ?? 0;
+    this.stepsCommitted = this.steps?.walkedSteps ?? 0;
     if (this.steps && this.guided) this.steps.onStep = () => this.update();
     this.recorder.record('demo.mode', { mode, buildFingerprint: import.meta.env.VITE_BUILD_FINGERPRINT ?? __WALK_BUILD_FINGERPRINT__, speedMps: this.guided ? ROUTE_GUIDED_WALK_SPEED_MPS : 0 }, this.clock());
     this.positionAudit?.begin(options, route);
@@ -132,23 +133,29 @@ export class PhysicalWalkNavigation {
         source: 'physical-gps-transformed', physicalSource: 'gps', sessionId: options.sessionId,
         timestamp: this.clock(), accuracy: 30, ...(this.guided ? { distanceAlongRoute: 0 } : {}) }); // Explicit preview placement, never movement evidence.
       this.recorder.record('blue-dot.preview', { venueLatitude: options.anchor.latitude, venueLongitude: options.anchor.longitude, reason: 'selected-start-not-gps-evidence' }, this.clock());
-      this.status = 'Capturing physical origin (up to 30 seconds)…';
-      if (this.guided && typeof document !== 'undefined') document.addEventListener('visibilitychange', this.visibilityHandler);
-      this.session.watch(geo, () => this.update());
+      if (this.guided) {
+        // Demo: location is asked for by the app as in the real PWA, but never used here;
+        // the user is usually nowhere near the venue. Steps alone move the walk.
+        this.status = 'Start walking to move along the route';
+        if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.visibilityHandler);
+      } else {
+        this.status = 'Capturing physical origin (up to 30 seconds)…';
+        this.session.watch(geo, () => this.update());
+      }
       this.timer = setInterval(() => this.update(), 250);
       this.update();
     } catch {
-      this.end(); this.status = 'GPS unavailable — check permission and retry';
+      this.end('gps-failure'); this.status = 'GPS unavailable — check permission and retry';
     }
   }
-  end(): void {
+  end(reason: WalkEndReason = 'ended'): void {
     if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.visibilityHandler);
     const owned = this.running; this.running = false;
     if (this.timer) clearInterval(this.timer); this.timer = null;
     this.stopSteps?.(); this.stopSteps = null;
     if (this.steps) this.steps.onStep = null;
     this.session.end(this.clock());
-    if (owned) { this.recorder.record('provider.release', { provider: 'physical-walk' }, this.clock()); this.host.release(); this.status = 'Ended — start again to reset'; }
+    if (owned) { this.recorder.record('provider.release', { provider: 'physical-walk', reason }, this.clock()); this.host.release(reason); this.status = 'Ended — start again to reset'; }
   }
   /** Public deterministic entry point; hardware and fixtures share the same session contract. */
   ingest(fix: Parameters<PhysicalWalkSession['ingest']>[0]): void {
@@ -166,8 +173,10 @@ export class PhysicalWalkNavigation {
       this.recorder.record('motion.status', { motion: snapshot.motion, previousMotion: this.lastMotion, walkedSteps: this.steps?.walkedSteps ?? null }, now);
       this.lastMotion = snapshot.motion;
     }
+    if (this.guided) { this.updateGuided(snapshot, now); return; }
+    // Raw GPS mode (developer diagnostic) from here on.
     if (!snapshot.acceptedPosition && now - this.captureAt >= 30000) {
-      this.end(); this.status = 'Origin capture timed out — hold still outdoors and Retry'; return;
+      this.end('gps-failure'); this.status = 'Origin capture timed out — hold still outdoors and Retry'; return;
     }
     this.status = snapshot.acceptedPosition ? (snapshot.positionFresh ? 'Physical walk active' : 'GPS degraded — position retained') : `Capturing physical origin… ${snapshot.originSamples}/3 samples (stable for 2 seconds)`;
     if (!snapshot.acceptedPosition && snapshot.sensorHealth === 'degraded') this.status = 'GPS unavailable during origin capture — Retry or Cancel';
@@ -187,7 +196,6 @@ export class PhysicalWalkNavigation {
         positionFresh: snapshot.positionFresh, sensorHealth: snapshot.sensorHealth,
         movementEvidence: snapshot.movementEvidence }, now);
     }
-    if (this.guided) { this.updateGuided(snapshot, now); return; }
     let projection: RouteCoordinate | null = null;
     const position = snapshot.acceptedPosition;
     if (position && position.timestamp !== this.movementAt && snapshot.positionFresh && !this.metrics.arrived) {
@@ -225,70 +233,45 @@ export class PhysicalWalkNavigation {
   }
   private updateGuided(snapshot: ReturnType<PhysicalWalkSession['snapshot']>, now: number): void {
     const engine = this.guided!; const metrics = this.metrics!;
-    const event = snapshot.walkingIncrement;
-    let committed = 0;
-    const newlyAccepted = event != null && event.sequence !== this.guidedSequence;
-    const stepDriven = snapshot.motion !== 'unavailable' && this.steps?.walkedSteps != null;
-    if (stepDriven) committed = this.commitSteps(engine, snapshot, newlyAccepted ? event : null, now);
-    else if (event && snapshot.positionFresh && snapshot.movementEvidence === 'accepted' && now - event.timestamp <= 3000) committed = engine.commit(event);
-    if (newlyAccepted) this.guidedSequence = event!.sequence;
+    // No step data at all (no sensor, or Motion access denied): nothing can move the walk.
+    if (snapshot.motion === 'unavailable' || this.steps?.walkedSteps == null) {
+      this.end('motion-unavailable'); this.status = 'Motion access needed — allow Motion & Fitness and start again'; return;
+    }
+    const committed = this.commitSteps(engine, snapshot, now);
     if (committed > 0) this.publishSequence++;
+    const ready = stepsReady(snapshot.motion);
     const point = engine.at();
     metrics.physicalMeters = engine.totalWalked; metrics.alongMeters = engine.progress;
     metrics.remainingMeters = engine.remaining; metrics.percent = engine.progress / engine.length * 100;
     metrics.offRouteMeters = 0; metrics.arrived = engine.arrived;
     metrics.remainingSeconds = engine.remaining / ROUTE_GUIDED_WALK_SPEED_MPS;
-    metrics.speedMps = !engine.arrived && snapshot.positionFresh ? ROUTE_GUIDED_WALK_SPEED_MPS : 0;
-    metrics.eta = snapshot.positionFresh ? now + metrics.remainingSeconds * 1000 : null;
-    if (!this.startedAt && (snapshot.acceptedPosition || committed > 0)) this.startedAt = now;
+    metrics.speedMps = !engine.arrived && ready ? ROUTE_GUIDED_WALK_SPEED_MPS : 0;
+    metrics.eta = ready ? now + metrics.remainingSeconds * 1000 : null;
+    if (!this.startedAt && committed > 0) this.startedAt = now;
     metrics.elapsedSeconds = this.startedAt ? (now - this.startedAt) / 1000 : 0;
-    if (newlyAccepted) this.recorder.record('route-guided.distance', {
-      candidateMeters: event?.meters, committedMeters: committed, physicalMeters: engine.totalWalked,
-      alongMeters: engine.progress, routeLength: engine.length, remainingMeters: engine.remaining,
-      accuracy: snapshot.observation?.accuracy, observationFresh: snapshot.observationFresh,
-      fixTimestamp: event?.timestamp, fixAgeMs: event ? now - event.timestamp : null,
-      movementEvidence: snapshot.movementEvidence }, now);
     if (committed > 0) {
-      // Steps move the dot even before GPS has captured a start point.
-      const base: VenueFix = snapshot.acceptedPosition ?? { ...point, east: 0, north: 0, accuracy: 30, timestamp: now,
-        source: 'physical-gps-transformed', physicalSource: 'gps', sessionId: this.sessionId, floorId: point.floorId ?? '' };
-      this.host.render({ ...base, ...point });
-      this.recorder.record('route-guided.commit', { candidateMeters: event?.meters, committedMeters: committed,
+      this.host.render({ ...point, east: 0, north: 0, accuracy: 5, timestamp: now,
+        source: 'physical-gps-transformed', physicalSource: 'gps', sessionId: this.sessionId, floorId: point.floorId ?? '' });
+      this.recorder.record('route-guided.commit', { committedMeters: committed,
         physicalMeters: engine.totalWalked, alongMeters: engine.progress, routeLength: engine.length,
         remainingMeters: engine.remaining, segmentIndex: point.segmentIndex, venueLatitude: point.latitude,
-        venueLongitude: point.longitude, accuracy: snapshot.observation?.accuracy, observationFresh: snapshot.observationFresh,
-        movementEvidence: snapshot.movementEvidence, arrived: engine.arrived,
-        reason: engine.arrived ? 'credible-walking-distance-reached-route-end' : 'accepted-walking-distance' }, now);
+        venueLongitude: point.longitude, arrived: engine.arrived,
+        reason: engine.arrived ? 'steps-reached-route-end' : 'steps' }, now);
     }
-    if (engine.arrived) { if (this.session.state !== 'ended') this.session.end(now); if (this.timer) clearInterval(this.timer); this.timer = null; this.status = 'Route-Guided Physical Walk arrived — held at route end'; }
-    else if (this.paused) this.status = 'Route-Guided Physical Walk paused while the app is hidden — progress kept';
-    else this.status = `Route-Guided Physical Walk · simulated route-guided walk · ${this.status}`;
+    if (engine.arrived) { if (this.session.state !== 'ended') this.session.end(now); if (this.timer) clearInterval(this.timer); this.timer = null; this.status = 'Arrived — held at route end'; }
+    else if (this.paused) this.status = 'Paused while the app is hidden — progress kept';
+    else if (snapshot.motion === 'waiting') this.status = 'Waiting for motion sensor — tap the screen to allow motion access';
+    else if (snapshot.motion === 'stepping') this.status = 'Walking along the route';
+    else this.status = 'Start walking to move along the route';
     this.host.progress({ ...metrics }, point);
     this.positionAudit?.sample(metrics);
   }
-  /**
-   * Realtime mode: every counted step moves the dot one stride immediately. GPS never
-   * moves the dot here; accepted GPS distance only calibrates the stride length.
-   */
-  private commitSteps(engine: RouteGuidedWalk, snapshot: ReturnType<PhysicalWalkSession['snapshot']>,
-    gps: { meters: number } | null, now: number): number {
+  /** Every counted step moves the dot one fixed stride along the route, immediately. */
+  private commitSteps(engine: RouteGuidedWalk, snapshot: ReturnType<PhysicalWalkSession['snapshot']>, now: number): number {
     const count = this.steps!.walkedSteps!;
-    const t = PHYSICAL_WALK_TUNING.stride;
-    // Standing still rebases the session's GPS reference, so calibration restarts with it.
-    if (snapshot.motion !== 'stepping' && !gps) this.stepsCalibrated = count;
-    if (gps) {
-      const steps = count - this.stepsCalibrated;
-      if (steps >= t.calibrationMinSteps && gps.meters > 0) {
-        const sample = Math.max(t.minMeters, Math.min(t.maxMeters, gps.meters / steps));
-        this.strideMeters += (sample - this.strideMeters) * t.calibrationAlpha;
-        this.recorder.record('stride.calibrated', { gpsMeters: gps.meters, steps, sample, strideMeters: this.strideMeters }, now);
-      }
-      this.stepsCalibrated = count;
-    }
     const steps = count - this.stepsCommitted;
     this.stepsCommitted = count;
-    // Steps count from the start of the walk; GPS only calibrates the stride.
-    if (steps <= 0 || this.paused) return 0;
+    if (steps <= 0 || this.paused || snapshot.motion === 'waiting') return 0;
     const committed = engine.commit({ sequence: ++this.stepSequence, meters: steps * this.strideMeters, timestamp: now });
     this.recorder.record('step.commit', { steps, strideMeters: this.strideMeters, committedMeters: committed, alongMeters: engine.progress }, now);
     return committed;
@@ -316,4 +299,9 @@ export class PhysicalWalkNavigation {
       remainingSeconds: metrics.remainingSeconds, arrived: metrics.arrived }, this.clock());
     return metrics.offRouteMeters <= 30 ? snap : null;
   }
+}
+
+/** The motion sensor is delivering, so the step-driven walk can move. */
+function stepsReady(motion: string): boolean {
+  return motion === 'still' || motion === 'stepping';
 }

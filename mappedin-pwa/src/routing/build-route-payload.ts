@@ -14,6 +14,7 @@ import { resolveCanonicalRouteDistanceMeters } from './route-progress';
 import { routeValidationService } from './route-validation-service';
 import { routeVersionManager } from './route-version-manager';
 import { coordinateTransformationService } from './coordinate-transformation-service';
+import { removeRouteSpurs } from './remove-route-spurs';
 
 export interface BuildRoutePayloadOptions {
   destinationName: string;
@@ -38,8 +39,10 @@ export function buildProductionRoutePayload(
 
   const serializedOrigin = coordinateTransformationService.serializeCoordinate(options.origin);
   const serializedDestination = coordinateTransformationService.serializeCoordinate(options.destination);
-  const rawPath = coordinateTransformationService.serializePathCoordinates(
-    directions.coordinates as unknown[],
+  // Dead-end spurs (out to a path node past the door and back) would run progress
+  // backwards and point AR chevrons at the user; see remove-route-spurs.ts.
+  const rawPath = removeRouteSpurs(
+    coordinateTransformationService.serializePathCoordinates(directions.coordinates as unknown[]),
   );
 
   const provisionalLegs = buildIntelligentLegs(directions.instructions, rawPath, 'provisional');

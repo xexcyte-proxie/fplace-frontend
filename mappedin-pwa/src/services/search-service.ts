@@ -106,8 +106,11 @@ function collectNamedLocations(mapData: MapData): string[] {
   for (const profile of mapData.getByType('location-profile')) {
     addName(profile.name);
   }
-  for (const location of mapData.getByType('enterprise-location')) {
-    addName(location.name);
+  // Maker maps have no enterprise locations; asking for them only logs an SDK warning.
+  if ((mapData as { isEnterpriseMode?: boolean }).isEnterpriseMode) {
+    for (const location of mapData.getByType('enterprise-location')) {
+      addName(location.name);
+    }
   }
   for (const space of mapData.getByType('space')) {
     addName(space.name);
