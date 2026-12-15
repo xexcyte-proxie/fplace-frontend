@@ -518,13 +518,15 @@ describe('myLocationFabPresentation', () => {
 });
 
 describe('renderToastHtml', () => {
-  it('keeps toast status markup, text only (no logo)', () => {
+  it('keeps toast status markup, led by the decorative brand mark', () => {
     const html = renderToastHtml('You are here.');
     expect(html).toContain('class="toast"');
     expect(html).toContain('role="status"');
     expect(html).toContain('class="toast-message"');
     expect(html).toContain('You are here.');
-    expect(html).not.toContain('<img');
+    // One small official mark, hidden from screen readers so only the message is announced.
+    expect(html.match(/<img/g)).toHaveLength(1);
+    expect(html).toMatch(/<img class="toast-logo" src="\/brand\/fplaces-mark\.svg" alt="" aria-hidden="true"/);
   });
 
   it('escapes toast copy that looks like HTML', () => {

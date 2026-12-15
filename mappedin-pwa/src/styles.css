@@ -1,6 +1,6 @@
 :root {
   color-scheme: light;
-  --brand-orange: #e07a33;
+  --brand-orange: #e07932;
   /* Self-hosted via @fontsource-variable/source-serif-4 - never fall back to Times. */
   --brand-serif:
     "Source Serif 4 Variable", "Source Serif 4", Georgia, ui-serif, serif;
@@ -314,12 +314,14 @@ body,
 
 .splash-title {
   margin: 0;
-  font-family: var(--brand-serif);
-  font-size: 48px;
-  font-weight: 700;
-  letter-spacing: -1px;
-  line-height: 1;
-  color: #ffffff;
+  line-height: 0;
+}
+
+/* Official vertical logo, white on the brand orange (same size as the pre-JS splash in index.html). */
+.splash-logo {
+  display: block;
+  width: 168px;
+  height: auto;
 }
 
 .splash-progress {
@@ -374,6 +376,13 @@ body,
   pointer-events: none;
 }
 
+/* Brand mark above the spinner while the venue map loads. */
+.map-boot-logo {
+  display: block;
+  width: auto;
+  height: 48px;
+}
+
 .map-boot-overlay .busy-indicator {
   width: 36px;
   height: 36px;
@@ -421,8 +430,17 @@ body,
   z-index: 1;
   flex: 1;
   display: flex;
+  flex-direction: column;
+  gap: 32px;
   align-items: flex-start;
   padding-top: clamp(88px, 18vh, 148px);
+}
+
+/* Official horizontal logo above the welcome tagline. */
+.onboarding-logo {
+  display: block;
+  width: auto;
+  height: 34px;
 }
 
 .onboarding-title {
@@ -693,6 +711,14 @@ button.is-loading:disabled,
 
 .auth-header {
   margin-top: 26px;
+}
+
+/* Brand mark heading the sign-in and create-account screens. */
+.auth-brand-mark {
+  display: block;
+  width: auto;
+  height: 36px;
+  margin-bottom: 20px;
 }
 
 .auth-title {
@@ -2281,6 +2307,14 @@ button.is-loading:disabled,
   color: #15151f;
   box-shadow: 0 10px 28px rgba(21, 21, 31, 0.14);
   pointer-events: none;
+}
+
+/* Small brand mark leading each toast. */
+.toast-logo {
+  display: block;
+  flex-shrink: 0;
+  width: auto;
+  height: 20px;
 }
 
 .toast-message {

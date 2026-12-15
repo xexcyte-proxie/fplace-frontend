@@ -30,6 +30,7 @@ import { renderPseudoNameScreen } from "./pseudo-name-screen";
 import { buildSearchResultViews } from "./search-results-data";
 import { renderBusyLabel, renderContentLoadingOverlay } from "./content-loading-overlay";
 import { renderMapBootOverlay } from "./map-boot-overlay";
+import { renderBrandLogo } from "./brand";
 import {
   applyVenueSelectGatePatch,
   renderVenueSelectScreen,
@@ -881,7 +882,7 @@ export class UiRoot {
     return `
       <div class="splash-screen ${isError ? "splash-screen--error" : ""}" role="status">
         <div class="splash-brand">
-          <h1 class="splash-title">fplaces</h1>
+          <h1 class="splash-title">${renderBrandLogo("vertical-white", { height: 117, className: "splash-logo", label: "fplaces" })}</h1>
         </div>
         ${
           isError
@@ -1172,7 +1173,7 @@ export class UiRoot {
 
     return `
       <nav class="bottom-nav${desktopOnly ? " bottom-nav--desktop-only" : ""}" aria-label="Main navigation">
-        <div class="desktop-nav-brand"><img class="desktop-nav-mark" src="/brand/f-logo.svg" alt="" width="40" height="40" /><span>fplaces</span></div>
+        <div class="desktop-nav-brand">${renderBrandLogo("horizontal", { height: 34, className: "desktop-nav-logo", label: "fplaces" })}</div>
         <span class="desktop-nav-section">Your space</span>
         <button
           type="button"

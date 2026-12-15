@@ -44,8 +44,8 @@ function profileAnchor(profile: {
 }
 
 const CHIP_TAG_COLORS: Record<string, string> = {
-  food: '#e07a33',
-  'food stall': '#e07a33',
+  food: '#e07932',
+  'food stall': '#e07932',
   retail: '#3a5ba0',
   store: '#3a5ba0',
   merch: '#3a5ba0',
@@ -57,7 +57,7 @@ const CHIP_TAG_COLORS: Record<string, string> = {
 };
 
 const CHIP_DEFAULT_COLORS = [
-  '#e07a33',
+  '#e07932',
   '#3a5ba0',
   '#2e9e68',
   '#7c5cbf',

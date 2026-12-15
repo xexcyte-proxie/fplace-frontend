@@ -1,5 +1,6 @@
 import type { AppState } from '../types';
 import { renderBusyLabel } from './content-loading-overlay';
+import { renderBrandLogo } from './brand';
 
 export function renderOnboardingScreen(
   state: Pick<AppState, 'guestAccessAllowed' | 'authLoading'>,
@@ -9,6 +10,7 @@ export function renderOnboardingScreen(
   return `
     <div class="onboarding-screen">
       <div class="onboarding-copy">
+        ${renderBrandLogo('horizontal', { height: 34, className: 'onboarding-logo', label: 'fplaces' })}
         <h1 class="onboarding-title">
           Find places.<br />
           Find people.<br />

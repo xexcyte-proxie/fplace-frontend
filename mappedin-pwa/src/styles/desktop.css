@@ -46,8 +46,8 @@
     background: var(--bottom-nav-bg);
     box-shadow: none;
   }
-  .desktop-nav-brand { display: flex; align-items: center; gap: 11px; padding: 0 10px; margin-bottom: 52px; font-size: 27px; font-weight: 700; letter-spacing: -1.2px; color: var(--app-text); }
-  .desktop-nav-mark { display: block; width: 40px; height: 40px; flex-shrink: 0; }
+  .desktop-nav-brand { display: flex; align-items: center; padding: 0 10px; margin-bottom: 52px; }
+  .desktop-nav-logo { display: block; width: auto; height: 34px; }
   .desktop-nav-section { display: block; margin: 0 14px 12px; font-size: 10px; text-transform: uppercase; font-weight: 700; letter-spacing: .12em; color: var(--bottom-nav-inactive); }
   .bottom-nav-item { flex: 0 0 auto; flex-direction: row; justify-content: flex-start; gap: 14px; min-height: 52px; max-width: none; width: 100%; padding: 14px 18px; border: 1px solid transparent; border-radius: 12px; color: var(--bottom-nav-inactive); }
   .bottom-nav-label { font-size: 13px; font-weight: 600; }
@@ -105,7 +105,10 @@
     color: var(--app-text);
     font-family: var(--brand-sans);
   }
-  .desktop-stage-brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; letter-spacing: -0.03em; }
+  .desktop-stage-brand { display: flex; align-items: center; }
+  .desktop-stage-logo { display: block; width: auto; height: 30px; }
+  /* The side panel carries the logo on desktop; do not repeat it beside the form. */
+  .onboarding-logo, .auth-brand-mark { display: none; }
   .desktop-stage-orbit {
     position: relative;
     flex: 0 1 auto;
@@ -283,8 +286,8 @@ html[data-ar-device="desktop"] .ar-desktop-copy { display: inline; }
     padding: 36px max(40px, calc((100% - 1200px) / 2)) 28px;
   }
   .venue-select-screen .auth-header { position: relative; margin-top: 24px; }
-  .venue-picker-eyebrow { display: block; margin: 0 0 12px; color: var(--app-text-muted); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
-  .venue-picker-eyebrow span { text-transform: none; letter-spacing: -.03em; font-size: 13px; font-weight: 700; }
+  .venue-picker-eyebrow { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; color: var(--app-text-muted); font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+  .venue-picker-logo { display: block; width: auto; height: 18px; }
   .venue-select-screen .auth-title { font: 500 42px/1.2 var(--brand-serif); letter-spacing: -1.2px; }
   .venue-select-screen .auth-subtitle { max-width: none; margin-top: 10px; font-size: 13px; }
   .venue-select-screen .auth-back-btn { width: 40px; height: 40px; border-radius: 12px; }

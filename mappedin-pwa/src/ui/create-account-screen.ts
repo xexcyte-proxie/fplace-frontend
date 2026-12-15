@@ -4,6 +4,7 @@ import { AUTH_AUTOCOMPLETE } from './auth-autofill';
 import { authFieldError } from './auth-field-error';
 import { renderBusyLabel } from './content-loading-overlay';
 import { escapeHtml } from './escape-html';
+import { renderBrandLogo } from './brand';
 
 const AUTH_ASSETS = {
   back: '/auth/back-chevron.svg',
@@ -49,6 +50,7 @@ export function renderCreateAccountScreen(
       </button>
 
       <div class="auth-header">
+        ${renderBrandLogo('mark', { height: 36, className: 'auth-brand-mark' })}
         <h1 class="auth-title">Create your account</h1>
         <p class="auth-subtitle">
           You will stay anonymous inside the venue.

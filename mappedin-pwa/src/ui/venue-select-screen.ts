@@ -5,6 +5,7 @@ import {
   sectionToOption,
   venuesForPicker,
 } from './venue-select-data';
+import { renderBrandLogo } from './brand';
 
 function selectedCheckIcon(): string {
   return `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M8 12.5l2.5 2.5L16 9.5" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
@@ -184,7 +185,7 @@ export function renderVenueSelectScreen(
         ${backChevronIcon()}
       </button>
 
-      <div class="auth-header"><p class="venue-picker-eyebrow"><span>fplaces</span> · Explore a place</p>
+      <div class="auth-header"><p class="venue-picker-eyebrow">${renderBrandLogo('horizontal', { height: 18, className: 'venue-picker-logo', label: 'fplaces' })}<span aria-hidden="true">·</span> Explore a place</p>
         <h1 class="auth-title auth-title--sans">Where are you today?</h1>
         <p class="auth-subtitle">
           Select your venue, floor, then section.

@@ -169,13 +169,13 @@ export default defineConfig(({ mode }) => {
       // AR closed) instead of reloading the page mid-route.
       registerType: 'prompt',
       injectRegister: false,
-      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'brand/f-logo.svg', 'brand/f-logo-inverse.svg'],
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'brand/*.svg'],
       manifest: {
         name: 'fplaces',
         short_name: 'fplaces',
         description: 'Find places. Find people. Find your way.',
-        theme_color: '#e07a33',
-        background_color: '#e07a33',
+        theme_color: '#e07932',
+        background_color: '#e07932',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',

@@ -7,6 +7,7 @@ import {
 } from '../location/domain/venue-presence';
 import { buildArNavigationViewModel } from './ar-navigation-data';
 import { escapeHtml } from './escape-html';
+import { renderBrandLogo } from './brand';
 import { formatUnreadBadge } from './notifications-data';
 import { buildRouteSheetSummary } from './route-summary';
 
@@ -423,6 +424,7 @@ export function applyNotifyBadgeUiPatch(
 
 export function renderToastHtml(message: string): string {
   return `<div class="toast" role="status">
+              ${renderBrandLogo('mark', { height: 20, className: 'toast-logo' })}
               <p class="toast-message">${escapeHtml(message)}</p>
             </div>`;
 }
