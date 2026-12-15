@@ -225,7 +225,7 @@ export default defineConfig(({ mode }) => {
             handler: 'CacheFirst',
             options: {
               cacheName: 'ar-engine-cdn',
-              expiration: { maxEntries: 24, maxAgeSeconds: 60 * 60 * 24 * 14 },
+              expiration: { maxEntries: 24, maxAgeSeconds: 60 * 60 * 24 * 365 },
               cacheableResponse: { statuses: [0, 200] },
             },
           },
@@ -235,7 +235,17 @@ export default defineConfig(({ mode }) => {
             handler: 'CacheFirst',
             options: {
               cacheName: 'ar-engine-vendor',
-              expiration: { maxEntries: 16, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              expiration: { maxEntries: 48, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+          {
+            // Person-occlusion model: large and versioned (?v=), so cache it for good.
+            urlPattern: /\/ar\/models\/.*/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'ar-models',
+              expiration: { maxEntries: 8, maxAgeSeconds: 60 * 60 * 24 * 365 },
               cacheableResponse: { statuses: [200] },
             },
           },
