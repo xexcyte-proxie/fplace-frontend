@@ -6,6 +6,7 @@ import {
   formatFansHereLabel,
   resolveFirstVisitCategory,
   resolveHomeExperience,
+  FIRST_VISIT_DASHBOARD_ENABLED,
 } from '../home/domain/entities';
 import {
   buildFirstVisitVenueHomeContent,
@@ -120,9 +121,10 @@ describe('first-visit venue home', () => {
     expect(ds.list()).toEqual(['12']);
   });
 
-  it('sends signed-in returners to Recently visited, not first-visit', () => {
+  it('uses the returning-user home (4 tabs) for every visit while the first-visit dashboard is off', () => {
+    expect(FIRST_VISIT_DASHBOARD_ENABLED).toBe(false);
     expect(resolveHomeExperience(null, false)).toBe('returning');
-    expect(resolveHomeExperience('12', false)).toBe('first-visit');
+    expect(resolveHomeExperience('12', false)).toBe('returning');
     expect(resolveHomeExperience('12', true)).toBe('returning');
   });
 

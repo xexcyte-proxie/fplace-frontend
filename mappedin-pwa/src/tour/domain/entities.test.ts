@@ -31,38 +31,36 @@ describe('product tour steps', () => {
     }
   });
 
-  it('includes first-visit navigation tips only for first-visit homes', () => {
-    const firstVisit = stepsForHomeExperience('first-visit').map((s) => s.id);
-    const returning = stepsForHomeExperience('returning').map((s) => s.id);
-
-    expect(firstVisit).toContain('try-ar');
-    expect(firstVisit).not.toContain('venue-search');
-
-    expect(returning).toContain('venue-search');
-    expect(returning).toContain('recent-venues');
-    expect(returning).not.toContain('try-ar');
-
+  it('keeps the tour to the essentials: same steps for every visit', () => {
     for (const experience of ['first-visit', 'returning'] as HomeExperience[]) {
-      const ids = stepsForHomeExperience(experience).map((s) => s.id);
-      expect(ids[0]).toBe('welcome');
-      expect(ids).toContain('map-search');
-      expect(ids).toContain('social-tab');
-      expect(ids).toContain('profile-settings');
+      expect(stepsForHomeExperience(experience).map((s) => s.id)).toEqual([
+        'welcome',
+        'navigate-tab',
+        'social-tab',
+        'map-search',
+        'try-ar',
+      ]);
     }
+    // 3 welcome cards + 3 one-time tips, no more.
+    expect(PRODUCT_TOUR_STEPS).toHaveLength(6);
   });
 
-  it('uses only Social for the first-launch intro; Navigate is shown on reaching the map', () => {
-    expect(initialProductTourSteps().map((step) => step.id)).toEqual(['social-tab']);
-    expect(contextualProductTourStep('navigate-tab')).toMatchObject({
-      surface: 'map',
-      placement: 'center',
-      targetSelector: '',
-    });
-    expect(productTourStepsByIds(['social-composer']).map((step) => step.id)).toEqual([
-      'social-composer',
-    ]);
+  it('welcome tour is 3 cards that point at the tab bar without changing screens', () => {
+    const steps = initialProductTourSteps();
+    expect(steps.map((step) => step.id)).toEqual(['welcome', 'navigate-tab', 'social-tab']);
+    expect(steps.every((step) => step.surface === 'current')).toBe(true);
+    expect(steps[1]?.targetSelector).toBe('#nav-map');
+    expect(steps[2]?.targetSelector).toBe('#nav-social');
+  });
+
+  it('shows one-time tips only for map search, Try AR and the AR map view', () => {
+    expect(contextualProductTourStep('map-search')?.id).toBe('map-search');
     expect(contextualProductTourStep('try-ar')?.id).toBe('try-ar');
-    expect(contextualProductTourStep('welcome')).toBeNull();
+    expect(contextualProductTourStep('ar-map-view')?.id).toBe('ar-map-view');
+    for (const removed of ['welcome', 'navigate-tab', 'my-location', 'social-composer', 'profile-settings']) {
+      expect(contextualProductTourStep(removed)).toBeNull();
+    }
+    expect(productTourStepsByIds(['social-composer'])).toEqual([]);
   });
 
   it('advances, wraps back, and completes at the end', () => {

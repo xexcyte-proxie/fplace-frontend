@@ -139,6 +139,7 @@ import { partitionHomeVenues } from "../home/domain/home-venues";
 import { homeVenueRowFromCatalog } from "../home/presentation/returning-home-data";
 import {
   resolveHomeExperience,
+  FIRST_VISIT_DASHBOARD_ENABLED,
   type HomeExperience,
   type RecentVenueVisit,
 } from "../home/domain/entities";
@@ -1889,7 +1890,8 @@ export class MapApp {
       await this.enterSelectedVenue({
         skipLocationGate: true,
         welcomeToast: false,
-        homeExperience: stayOnFirstVisit ? "first-visit" : "returning",
+        homeExperience:
+          stayOnFirstVisit && FIRST_VISIT_DASHBOARD_ENABLED ? "first-visit" : "returning",
         landOn: "home",
         ...(fromNavigate ? { activeTab: "map" as const } : {}),
         holdEnterLock: true,
@@ -2022,7 +2024,6 @@ export class MapApp {
   }
 
   openProfileSettings(): void {
-    if (this.maybeShowContextualProductTour("profile-settings")) return;
     this.store.patch({
       activeTab: "profile",
       profileView: "settings",
@@ -2638,10 +2639,9 @@ export class MapApp {
     return ids.length ? productTourStepsByIds(ids) : initialProductTourSteps();
   }
 
-  /** On reaching the map: the Navigate tip first, then (once dismissed) map search. */
+  /** On reaching the map: the one-time map search tip. */
   private showMapArrivalTips(): void {
-    this.maybeShowContextualProductTour("navigate-tab") ||
-      this.maybeShowContextualProductTour("map-search");
+    this.maybeShowContextualProductTour("map-search");
   }
 
   maybeShowContextualProductTour(stepId: string): boolean {
@@ -2702,14 +2702,6 @@ export class MapApp {
         ],
       });
       this.dismissProductTourOverlay();
-      const after = this.store.get();
-      if (
-        activeStepIds[0] === "navigate-tab" &&
-        after.activeTab === "map" &&
-        after.navigateView === "map"
-      ) {
-        this.maybeShowContextualProductTour("map-search");
-      }
       return;
     }
 
@@ -2728,6 +2720,12 @@ export class MapApp {
       productTourStepIndex: null,
       productTourStepIds: [],
     });
+    // The welcome tour never leaves the screen the user is on; if that is
+    // the map, follow it with the one-time map search tip.
+    const after = this.store.get();
+    if (after.activeTab === "map" && after.navigateView === "map") {
+      this.maybeShowContextualProductTour("map-search");
+    }
   }
 
   private optOutProductTour(): void {
@@ -2751,12 +2749,6 @@ export class MapApp {
       productTourCompleted: true,
       productTourStepIndex: null,
       productTourStepIds: [],
-      activeTab: "home",
-      navigateView: "home",
-      profileView: "main",
-      settingsConfirm: null,
-      notificationsOpen: false,
-      postCommentsOpen: false,
     });
   }
 
@@ -2768,15 +2760,11 @@ export class MapApp {
       });
       return;
     }
+    // The welcome tour stays on the user's current screen, so closing it
+    // leaves them there.
     this.store.patch({
       productTourStepIndex: null,
       productTourStepIds: [],
-      activeTab: "home",
-      navigateView: "home",
-      profileView: "main",
-      settingsConfirm: null,
-      notificationsOpen: false,
-      postCommentsOpen: false,
     });
   }
 
@@ -2835,6 +2823,8 @@ export class MapApp {
     switch (surface) {
       case "ar":
         return {}; // Keep the live AR presentation and route untouched.
+      case "current":
+        return common; // Tab-bar steps: stay on the user's screen.
       case "home":
         return { ...common, activeTab: "home", navigateView: "home" };
       case "navigate":
@@ -7113,7 +7103,6 @@ export class MapApp {
       return;
     }
 
-    if (this.maybeShowContextualProductTour("my-location")) return;
 
     if (!(await this.ensureLocationEnabledForAction("my-location"))) return;
 

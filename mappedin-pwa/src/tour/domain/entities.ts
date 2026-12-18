@@ -1,7 +1,17 @@
 import type { HomeExperience } from '../../home/domain/entities';
 
-/** Screen the tour must show before highlighting a control. */
-export type ProductTourSurface = 'home' | 'navigate' | 'map' | 'social' | 'profile' | 'ar';
+/**
+ * Screen the tour must show before highlighting a control. 'current' keeps the
+ * user on the screen they are on (used for the tab bar, visible everywhere).
+ */
+export type ProductTourSurface =
+  | 'current'
+  | 'home'
+  | 'navigate'
+  | 'map'
+  | 'social'
+  | 'profile'
+  | 'ar';
 
 export type ProductTourPlacement = 'top' | 'bottom' | 'left' | 'center';
 
@@ -18,59 +28,38 @@ export interface ProductTourStep {
   audience: ProductTourAudience;
 }
 
+/**
+ * Essentials only:
+ * - Welcome tour (once, after entering the first venue): 3 cards.
+ * - One-time tips, each shown the first time that feature is reached:
+ *   map search, Try AR, and the AR + map view.
+ */
 export const PRODUCT_TOUR_STEPS: readonly ProductTourStep[] = [
   {
-    id: 'ar-map-view',
-    title: 'Show AR with the map',
-    body: 'Tap Map to minimize AR. Tap the small AR view to expand it.',
-    targetSelector: '',
-    placement: 'center',
-    surface: 'ar',
-    audience: 'any',
-  },
-  {
     id: 'welcome',
-    title: 'Quick tour',
-    body: 'Explore the main controls. Skip anytime.',
+    title: 'Welcome to fplaces',
+    body: 'A quick look at the two tabs that matter most. Skip anytime.',
     targetSelector: '',
     placement: 'center',
-    surface: 'home',
+    surface: 'current',
     audience: 'any',
-  },
-  {
-    id: 'try-ar',
-    title: 'Try AR navigation',
-    body: 'Choose a route, then open AR for camera guidance.',
-    targetSelector: '#navigate-ar-btn',
-    placement: 'bottom',
-    surface: 'navigate',
-    audience: 'first-visit',
-  },
-  {
-    id: 'venue-search',
-    title: 'Find a venue',
-    body: 'Search for a stadium, mall, or campus.',
-    targetSelector: '[data-tour-id="returning-search"]',
-    placement: 'bottom',
-    surface: 'home',
-    audience: 'returning',
-  },
-  {
-    id: 'recent-venues',
-    title: 'Recently visited',
-    body: 'Tap a venue to reopen it.',
-    targetSelector: '[data-tour-id="returning-recent"]',
-    placement: 'top',
-    surface: 'home',
-    audience: 'returning',
   },
   {
     id: 'navigate-tab',
     title: 'Navigate',
-    body: 'Find places and plan a walking route.',
-    targetSelector: '',
-    placement: 'center',
-    surface: 'map',
+    body: 'Find any place in the venue and get a walking route, in 2D or AR.',
+    targetSelector: '#nav-map',
+    placement: 'top',
+    surface: 'current',
+    audience: 'any',
+  },
+  {
+    id: 'social-tab',
+    title: 'Social',
+    body: 'See what fans at your venue are sharing, and post your own updates.',
+    targetSelector: '#nav-social',
+    placement: 'top',
+    surface: 'current',
     audience: 'any',
   },
   {
@@ -83,48 +72,21 @@ export const PRODUCT_TOUR_STEPS: readonly ProductTourStep[] = [
     audience: 'any',
   },
   {
-    id: 'my-location',
-    title: 'Your location',
-    body: 'Center the map on your location to set your route’s start.',
-    targetSelector: '#my-location-btn',
-    placement: 'left',
-    surface: 'map',
-    audience: 'any',
-  },
-  {
-    id: 'social-tab',
-    title: 'Social',
-    body: 'See what fans are sharing at your venue.',
-    targetSelector: '#nav-social',
-    placement: 'top',
-    surface: 'social',
-    audience: 'any',
-  },
-  {
-    id: 'social-composer',
-    title: 'Shout out',
-    body: 'Share an update with your section, up to 140 characters.',
-    targetSelector: '[data-tour-id="venue-composer"]',
-    placement: 'top',
-    surface: 'social',
-    audience: 'any',
-  },
-  {
-    id: 'profile-tab',
-    title: 'Profile',
-    body: 'Manage your display name, venue, and account.',
-    targetSelector: '#nav-profile',
-    placement: 'top',
-    surface: 'profile',
-    audience: 'any',
-  },
-  {
-    id: 'profile-settings',
-    title: 'Settings',
-    body: 'Manage notifications, tours, and your venue.',
-    targetSelector: '#profile-settings-btn',
+    id: 'try-ar',
+    title: 'Try AR navigation',
+    body: 'Choose a route, then open AR for camera guidance.',
+    targetSelector: '#navigate-ar-btn',
     placement: 'bottom',
-    surface: 'profile',
+    surface: 'navigate',
+    audience: 'any',
+  },
+  {
+    id: 'ar-map-view',
+    title: 'Show AR with the map',
+    body: 'Tap Map to minimize AR. Tap the small AR view to expand it.',
+    targetSelector: '',
+    placement: 'center',
+    surface: 'ar',
     audience: 'any',
   },
 ];
@@ -137,17 +99,9 @@ export function stepsForHomeExperience(
   );
 }
 
-const INITIAL_PRODUCT_TOUR_STEP_IDS = ['social-tab'] as const;
+const INITIAL_PRODUCT_TOUR_STEP_IDS = ['welcome', 'navigate-tab', 'social-tab'] as const;
 
-const CONTEXTUAL_PRODUCT_TOUR_STEP_IDS = [
-  'ar-map-view',
-  'navigate-tab',
-  'try-ar',
-  'map-search',
-  'social-composer',
-  'my-location',
-  'profile-settings',
-] as const;
+const CONTEXTUAL_PRODUCT_TOUR_STEP_IDS = ['map-search', 'try-ar', 'ar-map-view'] as const;
 
 export function productTourStepsByIds(ids: readonly string[]): ProductTourStep[] {
   return ids

@@ -30,10 +30,18 @@ export type HomeExperience = 'first-visit' | 'returning';
  * Returning-app sessions (already visited this venue, or no venue yet) land on
  * Recently visited. First enter of a venue still uses the first-visit dashboard.
  */
+/**
+ * The separate first-visit venue dashboard (3 tabs, no Navigate) is switched
+ * off for now: every visit, first or not, uses the returning-user home with
+ * all 4 tabs. Set to true to bring the first-visit dashboard back.
+ */
+export const FIRST_VISIT_DASHBOARD_ENABLED = false;
+
 export function resolveHomeExperience(
   venueId: string | null | undefined,
   hasVisitedVenue: boolean,
 ): HomeExperience {
+  if (!FIRST_VISIT_DASHBOARD_ENABLED) return 'returning';
   if (!venueId?.trim()) return 'returning';
   return hasVisitedVenue ? 'returning' : 'first-visit';
 }

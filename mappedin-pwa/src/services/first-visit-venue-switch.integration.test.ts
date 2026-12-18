@@ -7,7 +7,7 @@ vi.mock('@mappedin/blue-dot', () => ({}));
 vi.mock('./ar-service', () => ({ isArFrameVisible: () => false }));
 
 describe('first-visit venue switching', () => {
-  it('loads the new venue and remains on first-visit home', async () => {
+  it('loads the new venue and stays on home, using the returning-user flow', async () => {
     const state = { ...initialAppState(), selectedVenueId: '1' };
     const venue = { id: 2, name: 'New venue', location: 'Lagos' };
     const app = Object.create(MapApp.prototype) as any;
@@ -26,7 +26,7 @@ describe('first-visit venue switching', () => {
     expect(app.beginBackgroundVenueMapSwitch).toHaveBeenCalledWith(venue);
     expect(app.loadOnboardingSections).toHaveBeenCalledWith('2');
     expect(app.enterSelectedVenue).toHaveBeenCalledWith(expect.objectContaining({
-      homeExperience: 'first-visit', landOn: 'home', skipLocationGate: true,
+      homeExperience: 'returning', landOn: 'home', skipLocationGate: true,
     }));
     expect(state.activeTab).toBe('home');
     expect(state.navigateView).toBe('home');

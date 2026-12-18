@@ -15,8 +15,8 @@ describe('product tour overlay', () => {
     const step = steps[0]!;
     const html = renderProductTour({ step, index: 0, total: steps.length });
 
-    expect(html).toContain('Social');
-    expect(html).not.toContain('product-tour--center');
+    expect(html).toContain('Welcome to fplaces');
+    expect(html).toContain('product-tour--center');
     expect(html).toContain('id="product-tour-skip-btn"');
     expect(html).toContain('id="product-tour-next-btn"');
     expect(html).toContain('id="product-tour-dont-show"');

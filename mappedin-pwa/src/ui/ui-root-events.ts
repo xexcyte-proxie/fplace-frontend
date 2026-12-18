@@ -142,7 +142,6 @@ function handleClick(event: Event, host: UiRootEventHost): void {
     target instanceof HTMLInputElement &&
     target.id === 'venue-feed-input'
   ) {
-    if (app.maybeShowContextualProductTour('social-composer')) return;
     if (target.dataset.requiresCategory !== 'true') return;
     app.showToast('Pick a category before posting.');
     return;
