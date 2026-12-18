@@ -12,7 +12,7 @@ import { createUpdateWhenSafe } from './pwa/update-when-safe';
 import { capturePasswordResetLinkFromLocation } from './auth/domain/password-reset-link';
 import { applyArPersonOcclusionParam } from './ar/person-occlusion-flag';
 import { installSystemDiagnostics, trackAppState } from './diagnostics/app-diagnostics';
-import { canMountLogOverlay, mountWalkLogOverlay } from './position/physical-walk/log-overlay';
+import { canMountLogOverlay, mountWalkLogOverlay, shouldShowLogOverlay } from './position/physical-walk/log-overlay';
 import {
   clearMockGuestFingerprintRecords,
   listMockGuestFingerprintRecords,
@@ -126,7 +126,11 @@ applyUpdate = registerSW({
   },
 });
 const app = new MapApp(store);
-if (canMountLogOverlay()) mountWalkLogOverlay(() => app.currentPhysicalWalk);
+// The app keeps recording its diagnostics log, but the floating LOG button is
+// hidden. Add ?log=1 to the URL to show it for a field test.
+if (canMountLogOverlay() && shouldShowLogOverlay(window.location.search)) {
+  mountWalkLogOverlay(() => app.currentPhysicalWalk);
+}
 if (import.meta.hot) {
   import.meta.hot.dispose(() => app.disposeLocationPermissionSync());
 }

@@ -7,6 +7,12 @@ export function canMountLogOverlay(): boolean {
   return typeof window !== 'undefined' && typeof document !== 'undefined' && typeof document.createElement === 'function';
 }
 
+/** The LOG button is hidden unless the URL asks for it with ?log=1. */
+export function shouldShowLogOverlay(search: string): boolean {
+  const value = new URLSearchParams(search).get('log');
+  return value === '1' || value === 'true';
+}
+
 const TAIL_LINES = 40;
 
 /**
